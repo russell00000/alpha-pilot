@@ -41,6 +41,10 @@ export default {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
         },
+        "model-input": {
+          DEFAULT: "hsl(var(--model-input))",
+          foreground: "hsl(var(--model-input-foreground))",
+        },
         warning: {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",

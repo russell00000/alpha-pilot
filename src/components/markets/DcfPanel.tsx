@@ -1,5 +1,11 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, Calculator, Loader2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, ChevronDown, Info, Loader2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
+import { fmtMoney, fmtMultiple, fmtPct, fmtPerShare } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +20,7 @@ interface Result {
   implied_share_price: number; difference_pct: number; current_price: number;
   fiscal_year: number; deviation_warning: boolean; market_price_source: string; market_price_as_of: string | null;
   treasury: { date: string; rate: number; refreshed_at: string; cache: { hit: boolean; stale: boolean } }; assumptions: { beta: number; cost_of_debt: number; cost_of_debt_estimated: boolean; revenue_growth_rate: number; ebit_margin: number; share_count_change: number; tax_rate_normalized: boolean; exit_multiple: number | null; exit_multiple_source: string };
-  projections: { year: number; fiscal_year: number; revenue_growth_rate: number; diluted_shares: number; balance_check: { balanced: boolean; gap: number; assets: number; liabilities: number; equity: number } }[];
+  projections: { year: number; fiscal_year: number; revenue: number; revenue_growth_rate: number; operating_income: number; nopat: number; depreciation_amortization: number; capex: number; change_nwc: number; ufcf: number; discounted_ufcf: number; beginning_balances: { cash: number; total_debt: number }; diluted_shares: number; balance_check: { balanced: boolean; gap: number; assets: number; liabilities: number; equity: number } }[];
   terminal: {
     gordon: { terminal_value: number; discounted_terminal_value: number; terminal_pct_of_ev: number; implied_multiple: number | null };
     exit_multiple: { terminal_value: number; discounted_terminal_value: number; enterprise_value: number; equity_value: number; implied_share_price: number; terminal_pct_of_ev: number; exit_multiple: number; exit_multiple_source: string; ebitda_year_10: number } | null;
@@ -33,8 +39,6 @@ interface Preparation {
   beta_input: { suggested: number | null; source: string | null; peers_used?: number };
   company_type: CompanyType;
 }
-const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value);
-const largeMoney = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 }).format(value);
 const pct = (value: number) => `${(value * 100).toFixed(4)}%`;
 const differs = (used: number, prefill: number | undefined) => prefill === undefined || Math.abs(used - prefill) > 1e-9;
 function assumptionRows(result: Result, preparation: Preparation | null): [string, string, string][] {
@@ -58,7 +62,12 @@ function assumptionRows(result: Result, preparation: Preparation | null): [strin
   ];
 }
 
-export default function DcfPanel({ ticker }: { ticker: string }) {
+export default function DcfPanel({ ticker: searchTicker }: { ticker: string }) {
+  const [tickerText, setTickerText] = useState(searchTicker);
+  const [ticker, setTicker] = useState(searchTicker);
+  useEffect(() => { setTickerText(searchTicker); setTicker(searchTicker); }, [searchTicker]);
+  const commitTicker = () => { const t = tickerText.trim().toUpperCase(); setTickerText(t); if (/^$|^[A-Z0-9]+(?:[.-][A-Z0-9]+)*$/.test(t)) setTicker(t); };
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [beta, setBeta] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
@@ -73,7 +82,7 @@ export default function DcfPanel({ ticker }: { ticker: string }) {
   const [peerTickers, setPeerTickers] = useState("");
   useEffect(() => {
     let active = true;
-    setResult(null); setError(""); setPreparation(null); setCostOfDebt(""); setGrowth(""); setMargin(""); setShareChange(""); setBeta(""); setExitMultiple(""); setPeerTickers("");
+    setResult(null); setError(""); setSessionExpired(false); setPreparation(null); setCostOfDebt(""); setGrowth(""); setMargin(""); setShareChange(""); setBeta(""); setExitMultiple(""); setPeerTickers("");
     setPreparing(Boolean(ticker));
     if (!ticker) return;
     const timer = window.setTimeout(async () => {
@@ -81,6 +90,7 @@ export default function DcfPanel({ ticker }: { ticker: string }) {
         const { data, error: invokeError } = await supabase.functions.invoke("calculate-dcf", { timeout: 15000, body: { action: "prepare", ticker } });
         if (invokeError) {
           const response = (invokeError as { context?: Response }).context;
+          if (response instanceof Response && response.status === 401) { if (active) setSessionExpired(true); return; }
           const detail = response instanceof Response ? await response.json().catch(() => null) : null;
           throw new Error(detail?.error || "Data temporarily unavailable, try again.");
         }
@@ -105,7 +115,7 @@ export default function DcfPanel({ ticker }: { ticker: string }) {
   // An unchanged displayed prefill must use the original full-precision rate.
   const projectionRate = (text: string, historical: number) => text === (historical * 100).toFixed(4) ? historical : Number(text) / 100;
   const run = async () => {
-    setBusy(true); setError(""); setResult(null);
+    setBusy(true); setError(""); setSessionExpired(false); setResult(null);
     try {
       if (!preparation?.historical_assumptions || !validProjectionInputs) throw new Error("Enter valid revenue growth, EBIT margin and share count assumptions.");
       const peers = peerTickers.trim() ? peerTickers.trim().toUpperCase().split(/[\s,]+/).map(peer => peer.replace(/\./g, "-")) : [];
@@ -119,6 +129,7 @@ export default function DcfPanel({ ticker }: { ticker: string }) {
         ...(requiresDebtCost ? { cost_of_debt: Number(costOfDebt) / 100 } : {}) } });
       if (invokeError) {
         const response = (invokeError as { context?: Response }).context;
+        if (response instanceof Response && response.status === 401) { setSessionExpired(true); return; }
         const detail = response instanceof Response ? await response.json().catch(() => null) : null;
         const missing = detail?.missing_fields?.length ? ` Missing: ${detail.missing_fields.join(", ")}.` : "";
         throw new Error((detail?.error || "Data temporarily unavailable, try again.") + missing);
@@ -127,172 +138,260 @@ export default function DcfPanel({ ticker }: { ticker: string }) {
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to calculate DCF."); }
     finally { setBusy(false); }
   };
+  const canRun = !busy && !preparing && Boolean(preparation) && preparation?.ticker === ticker && Boolean(ticker) && Boolean(beta.trim()) && Number.isFinite(Number(beta)) && validProjectionInputs && (!requiresDebtCost || validDebtCost);
+  const clear = () => setResult(null);
   return (
     <section aria-label="Vantage DCF" className="mt-6 border-t border-border pt-5">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="mr-auto">
-          <h2 className="font-display text-xl text-foreground">Vantage DCF</h2>
-          <p className="mt-1 font-mono text-xs text-muted-foreground">{ticker || "Select a ticker"}</p>
+      <h2 className="text-foreground">DCF model</h2>
+      <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <aside className="h-fit rounded-md border border-border bg-card p-4">
+          <h3 className="text-foreground">Assumptions</h3>
+          <div className="mt-3 space-y-4">
+            <ModelInput id="dcf-ticker" label="Ticker" value={tickerText} onChange={setTickerText} onBlur={commitTicker} onEnter={commitTicker} placeholder="e.g. AAPL" mono disabled={busy} />
+            <Group title="Cost of capital">
+              <ModelInput id="dcf-beta" label="Beta" type="number" step="0.01" value={beta} onChange={(v) => { setBeta(v); clear(); }} placeholder="Auto (company beta)" disabled={busy}
+                hint={preparation?.beta_input.suggested != null ? (preparation.beta_input.source === "company" ? "Company-reported beta" : `Peer average (${preparation.beta_input.peers_used ?? 0} peers)`) : undefined} />
+              {requiresDebtCost && <ModelInput id="dcf-cost-of-debt" label="Cost of debt" type="number" step="0.01" suffix="%" value={costOfDebt} onChange={(v) => { setCostOfDebt(v); clear(); }} disabled={busy}
+                hint={`Estimated: Treasury 10-year ${((preparation?.treasury.rate ?? 0) * 100).toFixed(2)}% + 1.00%. ${preparation?.cost_of_debt_input.label ?? ""}`} />}
+            </Group>
+            <Group title="Operating">
+              <ModelInput id="dcf-growth" label="Revenue growth" type="number" step="0.01" suffix="%" value={growth} onChange={(v) => { setGrowth(v); clear(); }} disabled={busy || preparing} />
+              <ModelInput id="dcf-margin" label="EBIT margin" type="number" step="0.01" suffix="%" value={margin} onChange={(v) => { setMargin(v); clear(); }} disabled={busy || preparing} />
+              <ModelInput id="dcf-share-change" label="Share count change" type="number" step="0.01" suffix="%/yr" value={shareChange} onChange={(v) => { setShareChange(v); clear(); }} disabled={busy || preparing} />
+            </Group>
+            <Group title="Terminal value">
+              <ModelInput id="dcf-exit-multiple" label="Exit multiple" type="number" step="0.1" suffix="x" value={exitMultiple} onChange={(v) => { setExitMultiple(v); clear(); }} placeholder="Auto (peer median)" disabled={busy} />
+              <ModelInput id="dcf-peers" label="Peer tickers" value={peerTickers} onChange={(v) => { setPeerTickers(v); clear(); }} placeholder="Optional, 2–5 (e.g. MSFT, GOOGL)" mono disabled={busy} />
+            </Group>
+            <Button className="w-full" onClick={run} disabled={!canRun}>
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Run DCF
+            </Button>
+            {preparing && <p role="status" className="text-xs text-muted-foreground">Loading annual financial inputs and Treasury yield…</p>}
+            {preparation && <p className="text-xs text-muted-foreground">Risk-free rate {fmtPct(preparation.treasury.rate, 2)} (Treasury 10-year, {preparation.treasury.date}){preparation.treasury.cache.stale ? " · stale, refresh unavailable" : ""}</p>}
+          </div>
+        </aside>
+
+        <div className="min-w-0 space-y-5">
+          {sessionExpired && <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-foreground">
+            Your session has expired. Sign in again to run the model. <Link to="/auth" className="font-medium text-primary underline-offset-2 hover:underline">Sign in</Link>
+          </div>}
+          {error && <p role="alert" className="break-words rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+          {preparation?.company_type.warnings.map((w) => <Notice key={w}><span className="font-medium">{preparation.company_type.sic_description ?? "Company type"}:</span> {w}</Notice>)}
+          {preparation?.preparation_note && <p role="alert" className="text-sm text-destructive">{preparation.preparation_note}</p>}
+          {busy ? <ResultsSkeleton /> : result ? <Results result={result} preparation={preparation} /> : !error && !sessionExpired && (
+            <div className="rounded-md border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">Choose a ticker and run the model</div>
+          )}
+          {preparation?.extraction_audit && !busy && <DcfExtractionAudit audit={preparation.extraction_audit} />}
         </div>
-        <div className="w-28">
-          <Label htmlFor="dcf-beta" className="text-xs text-muted-foreground">Beta</Label>
-          <Input id="dcf-beta" type="number" step="0.01" value={beta} onChange={(e) => { setBeta(e.target.value); setResult(null); }} disabled={busy} required placeholder="e.g. 1.0" className="mt-1" />
-          {preparation?.beta_input.suggested !== null && preparation?.beta_input.suggested !== undefined && <p className="mt-1 text-[10px] text-muted-foreground">{preparation.beta_input.source === "company" ? "Company-reported beta" : `Peer average (${preparation.beta_input.peers_used ?? 0} peers)`} — editable</p>}
-        </div>
-        <div className="w-48">
-          <Label htmlFor="dcf-growth" className="text-xs text-muted-foreground">Revenue Growth Rate (%)</Label>
-          <Input id="dcf-growth" type="number" step="0.01" required value={growth} onChange={(e) => { setGrowth(e.target.value); setResult(null); }} disabled={busy || preparing} className="mt-1" />
-        </div>
-        <div className="w-36">
-          <Label htmlFor="dcf-margin" className="text-xs text-muted-foreground">EBIT Margin (%)</Label>
-          <Input id="dcf-margin" type="number" step="0.01" required value={margin} onChange={(e) => { setMargin(e.target.value); setResult(null); }} disabled={busy || preparing} className="mt-1" />
-        </div>
-        <div className="w-44">
-          <Label htmlFor="dcf-share-change" className="text-xs text-muted-foreground">Share Count Change (%/yr)</Label>
-          <Input id="dcf-share-change" type="number" step="0.01" required value={shareChange} onChange={(e) => { setShareChange(e.target.value); setResult(null); }} disabled={busy || preparing} className="mt-1" />
-        </div>
-        <div className="w-36">
-          <Label htmlFor="dcf-exit-multiple" className="text-xs text-muted-foreground">Exit Multiple (×)</Label>
-          <Input id="dcf-exit-multiple" type="number" min="0" step="0.1" value={exitMultiple} onChange={(e) => { setExitMultiple(e.target.value); setResult(null); }} disabled={busy} placeholder="Auto" className="mt-1" />
-          <p className="mt-1 text-[10px] text-muted-foreground">Default: peer median; own-company fallback</p>
-        </div>
-        <div className="w-56">
-          <Label htmlFor="dcf-peers" className="text-xs text-muted-foreground">Peer Tickers (optional, 2–5)</Label>
-          <Input id="dcf-peers" value={peerTickers} onChange={e => { setPeerTickers(e.target.value); setResult(null); }} disabled={busy} placeholder="MSFT, GOOGL" className="mt-1" />
-        </div>
-        {requiresDebtCost && <div className="w-40">
-          <Label htmlFor="dcf-cost-of-debt" className="text-xs text-muted-foreground">Cost of Debt (%)</Label>
-          <Input id="dcf-cost-of-debt" type="number" min="0" max="100" step="0.01" required value={costOfDebt} onChange={(e) => { setCostOfDebt(e.target.value); setResult(null); }} disabled={busy} aria-describedby="dcf-debt-estimate" className="mt-1" />
-        </div>}
-        <Button onClick={run} disabled={busy || preparing || !preparation || preparation.ticker !== ticker || !ticker || !beta.trim() || !Number.isFinite(Number(beta)) || !validProjectionInputs || (requiresDebtCost && !validDebtCost)}>
-          {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Calculator className="mr-2 h-4 w-4" />}Run DCF
-        </Button>
       </div>
-      {preparation && <p className="mt-3 text-xs text-muted-foreground">Treasury 10-year: {pct(preparation.treasury.rate)} · observation {preparation.treasury.date} · cache refreshed {preparation.treasury.refreshed_at}{preparation.treasury.cache.stale ? " · Stale: refresh temporarily unavailable" : " · 24-hour cache"}</p>}
-      {preparing && <p role="status" className="mt-3 text-xs text-muted-foreground">Loading annual financial inputs and Treasury yield…</p>}
-      {preparation?.company_type.warnings.map((warning) => <div key={warning} role="alert" className="mt-3 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-xs text-foreground"><span className="font-medium">{preparation.company_type.sic_description ?? "Company type"} notice:</span> {warning}</div>)}
-      {preparation?.preparation_note && <p role="alert" className="mt-3 text-xs text-destructive">{preparation.preparation_note}</p>}
-      {requiresDebtCost && <div id="dcf-debt-estimate" className="mt-3 text-xs text-muted-foreground">
-        <p>{preparation?.cost_of_debt_input.label}</p>
-        <p className="mt-1">Suggested Cost of Debt: Treasury 10-year yield {((preparation?.treasury.rate ?? 0) * 100).toFixed(2)}% + 1.00% · As of {preparation?.treasury.date}</p>
-      </div>}
-      {error && <p role="alert" className="mt-4 break-words text-sm text-destructive">{error}</p>}
-      {preparation?.extraction_audit && <DcfExtractionAudit audit={preparation.extraction_audit} />}
-      {result && <>
-        <p className="mt-4 text-xs text-muted-foreground">{result.ticker} · FY{result.fiscal_year} · Beta {result.assumptions.beta} · Treasury yield as of {result.treasury.date}</p>
-        {result.assumptions.cost_of_debt_estimated && <p className="mt-2 text-xs text-muted-foreground">Estimated — company does not separately disclose interest expense · Cost of Debt used: {(result.assumptions.cost_of_debt * 100).toFixed(2)}% (user input)</p>}
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            ["WACC", `${(result.wacc * 100).toFixed(2)}%`],
-            ["Enterprise Value", largeMoney(result.enterprise_value)],
-            ["Equity Value", largeMoney(result.equity_value)],
-            ["Implied Share Price", money(result.implied_share_price)],
-            ["Current Market Price", money(result.current_price)],
-            ["Difference from Market", `${result.difference_pct > 0 ? "+" : ""}${result.difference_pct.toFixed(2)}%`],
-          ].map(([label, value]) => <div key={label} className="rounded-md border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="mt-2 break-words font-mono text-xl text-foreground">{value}</p>
-          </div>)}
-        </div>
-        {result.deviation_warning && <div role="alert" className="mt-3 rounded-md border border-destructive/50 bg-destructive/10 p-4">
-          <div className="flex items-center gap-2 text-sm font-medium text-foreground"><AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />&gt;40% deviation from current price</div>
-          <p className="mt-2 text-sm text-muted-foreground">The implied share price of {money(result.implied_share_price)} is {Math.abs(result.difference_pct).toFixed(2)}% {result.difference_pct < 0 ? "below" : "above"} the current market price of {money(result.current_price)}. This valuation is highly sensitive to growth, margins and discount-rate assumptions.</p>
-        </div>}
-        {result.warnings.length > 0 && <div className="mt-3 space-y-2">{result.warnings.map((warning) => <div key={warning} role="alert" className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-xs text-foreground">{warning}</div>)}</div>}
-        <h3 className="mt-5 text-sm font-medium text-foreground">Terminal Value — Gordon Growth vs Exit Multiple</h3>
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-muted-foreground"><tr>{["Method", "Terminal value", "Discounted TV", "Enterprise value", "Implied share price", "TV % of EV"].map((heading) => <th key={heading} className="whitespace-nowrap border-b border-border px-3 py-2 font-medium">{heading}</th>)}</tr></thead>
-            <tbody>
-              <tr>
-                <td className="whitespace-nowrap border-b border-border px-3 py-2">Gordon Growth (headline)</td>
-                <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{largeMoney(result.terminal.gordon.terminal_value)}</td>
-                <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{largeMoney(result.terminal.gordon.discounted_terminal_value)}</td>
-                <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{largeMoney(result.enterprise_value)}</td>
-                <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{money(result.implied_share_price)}</td>
-                <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{(result.terminal.gordon.terminal_pct_of_ev * 100).toFixed(1)}%</td>
-              </tr>
-              <tr>
-                <td className="whitespace-nowrap border-b border-border px-3 py-2">Exit Multiple{result.terminal.exit_multiple ? ` (${result.terminal.exit_multiple.exit_multiple.toFixed(2)}× EBITDA)` : ""}</td>
-                {result.terminal.exit_multiple ? <>
-                  <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{largeMoney(result.terminal.exit_multiple.terminal_value)}</td>
-                  <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{largeMoney(result.terminal.exit_multiple.discounted_terminal_value)}</td>
-                  <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{largeMoney(result.terminal.exit_multiple.enterprise_value)}</td>
-                  <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{money(result.terminal.exit_multiple.implied_share_price)}</td>
-                  <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{(result.terminal.exit_multiple.terminal_pct_of_ev * 100).toFixed(1)}%</td>
-                </> : <td colSpan={5} className="border-b border-border px-3 py-2 text-muted-foreground">Unavailable — EBITDA not positive</td>}
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        {result.peer_comps && <>
-          <h3 className="mt-5 text-sm font-medium text-foreground">Peer EV/EBITDA — {result.peer_comps.median === null ? "Fallback placeholder" : `Median ${result.peer_comps.median.toFixed(2)}×`}</h3>
-          <div className="mt-2 overflow-x-auto"><table className="w-full text-left text-xs">
-            <thead className="text-muted-foreground"><tr>{["Peer", "Annual period", "Price", "Market cap", "Debt", "Cash", "EBIT", "D&A", "EV/EBITDA"].map(label => <th key={label} className="whitespace-nowrap border-b border-border px-3 py-2 font-medium">{label}</th>)}</tr></thead>
-            <tbody>{result.peer_comps.resolved.map(peer => <tr key={peer.ticker}>{[peer.ticker, `FY${peer.fiscal_year}`, money(peer.current_price), largeMoney(peer.market_cap), largeMoney(peer.total_debt), largeMoney(peer.cash), largeMoney(peer.ebit), largeMoney(peer.depreciation_amortization), `${peer.multiple.toFixed(2)}×`].map((value, i) => <td key={i} className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{value}</td>)}</tr>)}</tbody>
-          </table></div>
-          {result.peer_comps.resolved.map(peer => <p key={peer.ticker} className="mt-1 text-xs text-muted-foreground">{peer.ticker} · Finnhub quote {peer.market_price_as_of ?? "timestamp unavailable"} · market cap uses audited annual weighted-average diluted shares</p>)}
-          {result.peer_comps.fallback_reason && <p className="mt-2 text-xs text-muted-foreground">{result.peer_comps.fallback_reason}</p>}
-          {result.peer_comps.dropped.map(peer => <p key={peer.ticker} role="alert" className="mt-2 text-xs text-destructive">{peer.ticker} dropped: {peer.reason}</p>)}
-        </>}
-        <h3 className="mt-5 text-sm font-medium text-foreground">Cross-Checks</h3>
-        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-md border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Implied growth rate (g*)</p>
-            <p className="mt-2 font-mono text-xl text-foreground">{result.terminal.cross_checks.implied_growth_rate === null ? "—" : pct(result.terminal.cross_checks.implied_growth_rate)}</p>
-            <p className="mt-1 text-[10px] text-muted-foreground">Perpetual growth the Gordon model would need to match the exit multiple's terminal value</p>
-          </div>
-          <div className="rounded-md border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Implied exit multiple</p>
-            <p className="mt-2 font-mono text-xl text-foreground">{result.terminal.cross_checks.implied_multiple === null ? "—" : `${result.terminal.cross_checks.implied_multiple.toFixed(2)}×`}</p>
-            <p className="mt-1 text-[10px] text-muted-foreground">EV/EBITDA the Gordon terminal value implies at year 10</p>
-          </div>
-          <div className="rounded-md border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Breakeven terminal growth</p>
-            <p className="mt-2 font-mono text-xl text-foreground">{result.terminal.breakeven_growth_rate === null ? "—" : pct(result.terminal.breakeven_growth_rate)}</p>
-            <p className="mt-1 text-[10px] text-muted-foreground">{result.terminal.breakeven_growth_rate === null ? `No terminal growth rate below WACC reproduces the market's implied enterprise value of ${largeMoney(result.terminal.market_enterprise_value)}` : `The market is pricing ${(result.terminal.breakeven_growth_rate * 100).toFixed(2)}% perpetual growth at our WACC of ${(result.wacc * 100).toFixed(2)}%`}</p>
-          </div>
-        </div>
-        <h3 className="mt-5 text-sm font-medium text-foreground">Sensitivity — Enterprise Value by WACC × Terminal Growth</h3>
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-muted-foreground"><tr>
-              <th className="whitespace-nowrap border-b border-border px-3 py-2 font-medium">WACC \ g</th>
-              {result.sensitivity.growth_values.map((g) => <th key={g} className="whitespace-nowrap border-b border-border px-3 py-2 font-medium">{(g * 100).toFixed(2)}%</th>)}
-            </tr></thead>
-            <tbody>{result.sensitivity.wacc_values.map((w, i) => <tr key={w}>
-              <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{(w * 100).toFixed(2)}%</td>
-              {result.sensitivity.cells[i]?.map((cell, j) => <td key={j} className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{cell === null ? "—" : largeMoney(cell)}</td>)}
-            </tr>)}</tbody>
-          </table>
-        </div>
-        <h3 className="mt-5 text-sm font-medium text-foreground">Assumptions &amp; Sources</h3>
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-muted-foreground"><tr>{["Assumption", "Value", "Source"].map((heading) => <th key={heading} className="whitespace-nowrap border-b border-border px-3 py-2 font-medium">{heading}</th>)}</tr></thead>
-            <tbody>{assumptionRows(result, preparation).map(([label, value, source]) => <tr key={label}>
-              <td className="whitespace-nowrap border-b border-border px-3 py-2">{label}</td>
-              <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{value}</td>
-              <td className="border-b border-border px-3 py-2 text-muted-foreground">{source}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">Market price source: {result.market_price_source}{result.market_price_as_of ? ` · As of ${new Date(result.market_price_as_of).toLocaleString()}` : ""}</p>
-        <h3 className="mt-5 text-sm font-medium text-foreground">Projected balance checks</h3>
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-muted-foreground"><tr>{["Fiscal year", "Assets", "Liabilities + Equity", "Difference", "Check"].map((heading) => <th key={heading} className="whitespace-nowrap border-b border-border px-3 py-2 font-medium">{heading}</th>)}</tr></thead>
-            <tbody>{result.projections.map((row) => <tr key={row.year}>
-              <td className="whitespace-nowrap border-b border-border px-3 py-2">FY{row.fiscal_year}</td>
-              <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{money(row.balance_check.assets)}</td>
-              <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{money(row.balance_check.liabilities + row.balance_check.equity)}</td>
-              <td className="whitespace-nowrap border-b border-border px-3 py-2 font-mono">{money(row.balance_check.gap)}</td>
-              <td className="whitespace-nowrap border-b border-border px-3 py-2 text-success">{row.balance_check.balanced ? "Balanced" : "Error"}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-        <div className="mt-3 space-y-1 text-xs text-muted-foreground">{result.model_notes.map((note) => <p key={note}>{note}</p>)}</div>
-      </>}
     </section>
+  );
+}
+
+/* ---------- presentation helpers (display only; no model math) ---------- */
+const mm = (v: number | null | undefined) => fmtMoney(v, "m", 0).replace("$", "").replace("m", "");
+const mmNeg = (v: number) => mm(-v);
+
+function InfoTip({ text }: { text: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" aria-label={text} className="ml-1 inline-flex align-middle text-muted-foreground hover:text-foreground"><Info className="h-3 w-3" /></button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs text-xs">{text}</TooltipContent>
+    </Tooltip>
+  );
+}
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return <div><p className="mb-2 text-xs font-medium text-muted-foreground">{title}</p><div className="space-y-3">{children}</div></div>;
+}
+function ModelInput({ id, label, value, onChange, onBlur, onEnter, suffix, placeholder, type = "text", step, disabled, hint, mono }: {
+  id: string; label: string; value: string; onChange: (v: string) => void; onBlur?: () => void; onEnter?: () => void; suffix?: string; placeholder?: string; type?: string; step?: string; disabled?: boolean; hint?: string; mono?: boolean;
+}) {
+  return (
+    <div>
+      <Label htmlFor={id} className="text-xs font-medium text-foreground">{label}</Label>
+      <div className="relative mt-1">
+        <Input id={id} type={type} step={step} value={value} disabled={disabled} placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)} onBlur={onBlur} onKeyDown={(e) => { if (e.key === "Enter") onEnter?.(); }}
+          className={cn("h-9 border-border bg-model-input text-right tabular-nums text-model-input-foreground placeholder:text-left placeholder:text-muted-foreground/70", suffix && "pr-12", mono && "text-left font-mono uppercase placeholder:font-sans placeholder:normal-case")} />
+        {suffix && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{suffix}</span>}
+      </div>
+      {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+function Notice({ children }: { children: ReactNode }) {
+  return <div role="alert" className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 p-2.5 text-xs text-foreground"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" /><div>{children}</div></div>;
+}
+function Card({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
+  return (
+    <div className="rounded-md border border-border bg-card">
+      <div className="flex items-baseline justify-between border-b border-border px-4 py-2.5"><h3 className="text-foreground">{title}</h3>{sub && <span className="text-xs text-muted-foreground">{sub}</span>}</div>
+      <div className="p-4">{children}</div>
+    </div>
+  );
+}
+function ResultsSkeleton() {
+  return <div className="space-y-5" aria-label="Loading results">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{Array.from({ length: 7 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>
+    <Skeleton className="h-72" /><Skeleton className="h-48" />
+  </div>;
+}
+
+function Results({ result, preparation }: { result: Result; preparation: Preparation | null }) {
+  const p = result.projections;
+  const cash = p[0]?.beginning_balances.cash ?? null;
+  const debt = p[0]?.beginning_balances.total_debt ?? null;
+  const shares = result.share_count_basis.value;
+  const up = result.difference_pct >= 0;
+  const g = result.terminal.gordon, x = result.terminal.exit_multiple;
+  const exitLabel = result.assumptions.exit_multiple_source === "user_input" ? "User input"
+    : result.assumptions.exit_multiple_source === "peer_median_ev_ebitda" ? `Peer median (${result.peer_comps.resolved.map((r) => r.ticker).join(", ")})`
+    : result.assumptions.exit_multiple_source === "placeholder_company_trailing_ev_ebitda" ? "Fallback: company's own trailing EV/EBITDA" : "Unavailable";
+  const summary: [string, string, string, string?][] = [
+    ["Enterprise value", fmtMoney(result.enterprise_value, "m", 0), "Sum of discounted free cash flows plus discounted terminal value (Gordon growth)"],
+    ["Equity value", fmtMoney(result.equity_value, "m", 0), "Enterprise value + cash − debt"],
+    ["Value per share", fmtPerShare(result.implied_share_price), "Equity value ÷ diluted shares"],
+    ["Current price", fmtPerShare(result.current_price), `Latest market quote (${result.market_price_source})`],
+    ["Upside/(downside)", `${up ? "+" : "("}${Math.abs(result.difference_pct).toFixed(1)}%${up ? "" : ")"}`, "Value per share ÷ current price − 1", up ? "text-success" : "text-destructive"],
+    ["TV % of EV", fmtPct(g.terminal_pct_of_ev), "Present value of terminal value ÷ enterprise value"],
+    ["WACC", fmtPct(result.wacc), "Weighted average of cost of equity (CAPM) and after-tax cost of debt"],
+  ];
+  const rows: { label: string; tip: string; cells: string[]; strong?: boolean; italic?: boolean }[] = [
+    { label: "Revenue", tip: "Prior-year revenue × (1 + growth)", cells: p.map((r) => mm(r.revenue)) },
+    { label: "Growth %", tip: "Revenue ÷ prior-year revenue − 1", cells: p.map((r) => fmtPct(r.revenue_growth_rate)), italic: true },
+    { label: "EBIT", tip: "Revenue × EBIT margin", cells: p.map((r) => mm(r.operating_income)) },
+    { label: "Margin %", tip: "EBIT ÷ revenue", cells: p.map((r) => fmtPct(r.revenue ? r.operating_income / r.revenue : null)), italic: true },
+    { label: "NOPAT", tip: "EBIT × (1 − tax rate)", cells: p.map((r) => mm(r.nopat)) },
+    { label: "+ D&A", tip: "Depreciation and amortization, added back because it is non-cash", cells: p.map((r) => mm(r.depreciation_amortization)) },
+    { label: "− CapEx", tip: "Capital expenditures, subtracted as cash spent on fixed assets", cells: p.map((r) => mmNeg(r.capex)) },
+    { label: "− Change in NWC", tip: "Increase in net working capital, subtracted as cash tied up in operations", cells: p.map((r) => mmNeg(r.change_nwc)) },
+    { label: "Unlevered FCF", tip: "Unlevered FCF = EBIT × (1 − tax) + D&A − CapEx − change in NWC", cells: p.map((r) => mm(r.ufcf)), strong: true },
+    { label: "Discount factor", tip: "1 ÷ (1 + WACC) ^ year", cells: p.map((r) => (1 / (1 + result.wacc) ** r.year).toFixed(3)), italic: true },
+    { label: "PV of FCF", tip: "Unlevered FCF × discount factor", cells: p.map((r) => mm(r.discounted_ufcf)) },
+  ];
+  const tvRows: [string, string, string, string][] = [
+    ["Terminal value", "Gordon: year-10 FCF × (1 + g) ÷ (WACC − g). Exit: multiple × year-10 EBITDA", mm(g.terminal_value), x ? mm(x.terminal_value) : "—"],
+    ["PV of TV", "Terminal value × year-10 discount factor", mm(g.discounted_terminal_value), x ? mm(x.discounted_terminal_value) : "—"],
+    ["Enterprise value", "Sum of PV of FCF + PV of TV", mm(result.enterprise_value), x ? mm(x.enterprise_value) : "—"],
+    ["Equity value", "Enterprise value + cash − debt", mm(result.equity_value), x ? mm(x.equity_value) : "—"],
+    ["Value per share", "Equity value ÷ diluted shares", fmtPerShare(result.implied_share_price), x ? fmtPerShare(x.implied_share_price) : "—"],
+    ["TV % of EV", "PV of TV ÷ enterprise value", fmtPct(g.terminal_pct_of_ev), x ? fmtPct(x.terminal_pct_of_ev) : "—"],
+    ["Implied exit multiple", "Gordon terminal value ÷ year-10 EBITDA", fmtMultiple(result.terminal.cross_checks.implied_multiple), x ? fmtMultiple(x.exit_multiple) : "—"],
+    ["Implied growth g*", "Perpetual growth that makes the Gordon formula equal the exit-multiple terminal value", "2.5%", fmtPct(result.terminal.cross_checks.implied_growth_rate)],
+  ];
+  const wi = result.sensitivity.wacc_values.reduce((b, w, i, a) => Math.abs(w - result.wacc) < Math.abs(a[b] - result.wacc) ? i : b, 0);
+  const gi = result.sensitivity.growth_values.reduce((b, v, i, a) => Math.abs(v - 0.025) < Math.abs(a[b] - 0.025) ? i : b, 0);
+  const th = "whitespace-nowrap px-3 py-2 text-right font-medium";
+  const td = "whitespace-nowrap px-3 py-1.5 text-right tabular-nums";
+  const sticky = "sticky left-0 z-10 bg-card whitespace-nowrap px-3 py-1.5 text-left";
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4 xl:grid-cols-7">
+        {summary.map(([label, value, tip, tone]) => <div key={label} className="bg-card p-3">
+          <p className="text-xs text-muted-foreground">{label}<InfoTip text={tip} /></p>
+          <p className={cn("mt-1 text-lg font-semibold tabular-nums text-foreground", tone)}>{value}</p>
+        </div>)}
+      </div>
+      {result.deviation_warning && <Notice>Value per share is {Math.abs(result.difference_pct).toFixed(1)}% {up ? "above" : "below"} the current price (more than 40%). The result is highly sensitive to growth, margin and discount-rate assumptions.</Notice>}
+
+      <Card title="Projected free cash flow" sub="$ in millions">
+        <div className="-m-4 overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="border-b border-border bg-muted/60 text-muted-foreground"><tr>
+              <th className={cn(sticky, "bg-muted py-2 font-medium")}>Fiscal year</th>
+              {p.map((r) => <th key={r.year} className={th}>FY{r.fiscal_year}E</th>)}
+            </tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.label} className={cn("border-b border-border/60 last:border-0", r.strong && "border-t border-t-foreground/40 font-semibold")}>
+              <td className={cn(sticky, r.italic && "text-muted-foreground")}>{r.label}<InfoTip text={r.tip} /></td>
+              {r.cells.map((c, i) => <td key={i} className={cn(td, r.italic && "text-muted-foreground")}>{c}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card title="Terminal value" sub="$ in millions, except per share">
+        <div className="-m-4 overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="border-b border-border bg-muted/60 text-muted-foreground"><tr>
+              <th className="px-3 py-2 text-left font-medium" /><th className={th}>Gordon growth</th><th className={th}>Exit multiple</th>
+            </tr></thead>
+            <tbody>{tvRows.map(([l, tip, a, b]) => <tr key={l} className="border-b border-border/60 last:border-0">
+              <td className="whitespace-nowrap px-3 py-1.5">{l}<InfoTip text={tip} /></td><td className={td}>{a}</td><td className={td}>{b}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <p className="mt-6 text-xs text-muted-foreground">Exit multiple source: {exitLabel}{result.assumptions.exit_multiple != null ? ` · ${fmtMultiple(result.assumptions.exit_multiple)} EV/EBITDA` : ""}. Headline valuation uses Gordon growth.</p>
+        {result.warnings.length > 0 && <div className="mt-3 space-y-2">{result.warnings.map((w) => <Notice key={w}>{w}</Notice>)}</div>}
+      </Card>
+
+      <Card title="Equity bridge" sub="$ in millions, except per share">
+        <table className="w-full max-w-md text-sm">
+          <tbody>
+            {([
+              ["Enterprise value", mm(result.enterprise_value), "Present value of operating cash flows and terminal value"],
+              ["+ Cash", mm(cash), "Latest audited cash balance (10-K)"],
+              ["− Debt", mmNeg(debt ?? NaN), "Latest audited total debt (10-K)"],
+            ] as const).map(([l, v, tip]) => <tr key={l} className="border-b border-border/60"><td className="py-1.5">{l}<InfoTip text={tip} /></td><td className="py-1.5 text-right tabular-nums">{v}</td></tr>)}
+            <tr className="border-t border-foreground/40 font-semibold"><td className="py-1.5">= Equity value<InfoTip text="Enterprise value + cash − debt" /></td><td className="py-1.5 text-right tabular-nums">{mm(result.equity_value)}</td></tr>
+            <tr className="border-b border-border/60"><td className="py-1.5">÷ Diluted shares (m)<InfoTip text={`Audited FY${result.share_count_basis.fiscal_year} weighted-average diluted shares`} /></td><td className="py-1.5 text-right tabular-nums">{(shares / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</td></tr>
+            <tr className="font-semibold"><td className="py-1.5">= Value per share<InfoTip text="Equity value ÷ diluted shares" /></td><td className="py-1.5 text-right tabular-nums">{fmtPerShare(result.implied_share_price)}</td></tr>
+          </tbody>
+        </table>
+      </Card>
+
+      <Card title="Sensitivity: enterprise value" sub="$ in millions · WACC × terminal growth">
+        <div className="-m-4 overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead><tr className="bg-muted text-muted-foreground">
+              <th className="sticky left-0 z-10 bg-muted px-3 py-2 text-left font-medium">WACC \ g</th>
+              {result.sensitivity.growth_values.map((v) => <th key={v} className={th}>{fmtPct(v)}</th>)}
+            </tr></thead>
+            <tbody>{result.sensitivity.wacc_values.map((w, i) => <tr key={w} className="border-b border-border/60 last:border-0">
+              <td className="sticky left-0 z-10 bg-muted px-3 py-1.5 font-medium text-muted-foreground">{fmtPct(w)}</td>
+              {result.sensitivity.cells[i]?.map((c, j) => <td key={j} className={cn(td, i === wi && j === gi && "font-semibold text-foreground outline outline-2 -outline-offset-2 outline-primary")}>{c === null ? "—" : mm(c)}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Collapsible className="rounded-md border border-border bg-card">
+        <CollapsibleTrigger className="group flex w-full items-center justify-between px-4 py-2.5 text-left">
+          <h3 className="text-foreground">Model notes</h3><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-5 border-t border-border p-4 text-xs">
+          <div>
+            <p className="mb-2 font-medium text-foreground">Assumptions used</p>
+            <div className="overflow-x-auto"><table className="w-full text-left">
+              <tbody>{assumptionRows(result, preparation).map(([l, v, s]) => <tr key={l} className="border-b border-border/60 align-top">
+                <td className="whitespace-nowrap py-1.5 pr-3">{l}</td><td className="whitespace-nowrap py-1.5 pr-3 tabular-nums text-foreground">{v}</td><td className="py-1.5 text-muted-foreground">{s}</td>
+              </tr>)}</tbody>
+            </table></div>
+          </div>
+          {result.peer_comps && <div>
+            <p className="mb-2 font-medium text-foreground">Peer EV/EBITDA {result.peer_comps.median === null ? "(no peer median)" : `· median ${fmtMultiple(result.peer_comps.median)}`}</p>
+            {result.peer_comps.resolved.length > 0 && <div className="overflow-x-auto"><table className="w-full">
+              <thead className="text-muted-foreground"><tr>{["Peer", "Year", "Price", "Market cap ($m)", "Debt ($m)", "Cash ($m)", "EBIT ($m)", "D&A ($m)", "EV/EBITDA"].map((h, i) => <th key={h} className={cn("whitespace-nowrap border-b border-border py-1.5 pr-3 font-medium", i ? "text-right" : "text-left")}>{h}</th>)}</tr></thead>
+              <tbody>{result.peer_comps.resolved.map((r) => <tr key={r.ticker} className="border-b border-border/60">
+                <td className="py-1.5 pr-3 font-mono">{r.ticker}</td>
+                {[`FY${r.fiscal_year}`, fmtPerShare(r.current_price), mm(r.market_cap), mm(r.total_debt), mm(r.cash), mm(r.ebit), mm(r.depreciation_amortization), fmtMultiple(r.multiple)].map((v, i) => <td key={i} className="py-1.5 pr-3 text-right tabular-nums">{v}</td>)}
+              </tr>)}</tbody>
+            </table></div>}
+            {result.peer_comps.fallback_reason && <p className="mt-2 text-muted-foreground">{result.peer_comps.fallback_reason}</p>}
+            {result.peer_comps.dropped.map((d) => <p key={d.ticker} className="mt-1 text-muted-foreground">{d.ticker} dropped: {d.reason}</p>)}
+          </div>}
+          <div>
+            <p className="mb-2 font-medium text-foreground">Balance sheet checks</p>
+            <p className="text-muted-foreground">{p.every((r) => r.balance_check.balanced) ? `Assets equal liabilities plus equity in all ${p.length} projected years.` : `Imbalance in ${p.filter((r) => !r.balance_check.balanced).map((r) => `FY${r.fiscal_year} (gap ${fmtMoney(r.balance_check.gap, "raw", 2)})`).join(", ")}.`}</p>
+          </div>
+          <div className="space-y-1 text-muted-foreground">
+            <p className="font-medium text-foreground">Notes</p>
+            {result.model_notes.map((n) => <p key={n}>{n}</p>)}
+            <p>Market price: {result.market_price_source}{result.market_price_as_of ? `, as of ${new Date(result.market_price_as_of).toLocaleString()}` : ""}.</p>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </>
   );
 }
