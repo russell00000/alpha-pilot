@@ -46,7 +46,7 @@ const LandingHero = () => {
             </p>
 
             <form onSubmit={submitSearch} className="relative mt-7 max-w-[560px]" role="search">
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+              <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-primary" />
               <input
                 type="search"
                 value={query}
@@ -54,8 +54,11 @@ const LandingHero = () => {
                 placeholder="Search any ticker"
                 aria-label="Search any ticker"
                 autoComplete="off"
-                className="h-14 w-full rounded-lg border border-border bg-background/70 pl-12 pr-4 text-base text-foreground shadow-elevated outline-none backdrop-blur-xl transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/25"
+                className="h-14 w-full rounded-lg border border-border bg-background/70 pl-12 pr-20 text-base text-foreground shadow-elevated outline-none backdrop-blur-xl transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/25"
               />
+              <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-border bg-card px-2 py-1 font-sans text-[11px] font-medium text-muted-foreground">
+                Enter
+              </kbd>
             </form>
             <Link
               to="/methodology"
