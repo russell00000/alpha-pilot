@@ -147,7 +147,7 @@ Deno.serve(async (req) => {
     });
     const result = calculateDcf(financials as DcfData, { ...parsed.data, beta, risk_free_rate: treasury.rate, current_price: quote.c, peer_exit_multiple: peer_comps.median });
     return reply({ ticker, company_name: financials.company_name, ...result, peer_comps, treasury, cost_of_debt_input: costOfDebtInput, company_type,
-      warnings: [...company_type.warnings, ...result.warnings, ...peer_comps.dropped.map((peer) => `Peer ${peer.ticker} dropped: ${peer.reason}`), ...(treasury.cache.stale ? ["Treasury refresh temporarily unavailable — using the last successful yield; see its observation and refresh dates."] : [])],
+      warnings: [...company_type.warnings, ...result.warnings, ...peer_comps.dropped.map((peer) => `Peer ${peer.ticker} dropped: ${peer.reason}`), ...(treasury.cache.stale ? ["Treasury refresh temporarily unavailable — using the last successful yield; see its observation and refresh dates."] : []), ...(treasury.observation_stale ? [`Risk-free rate observation is ${treasury.business_days_old} business days old (as of ${treasury.date}).`] : [])],
       market_price_source: "Finnhub", market_price_as_of: quote.t ? new Date(quote.t * 1000).toISOString() : null,
       financial_inputs: { financials: financials.financials, history: financials.history, linked_financials: financials.linked_financials },
     });

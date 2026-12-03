@@ -399,3 +399,21 @@ test("breakeven growth reproduces the market enterprise value and is null when u
   expect(ev).toBeCloseTo(r.terminal.market_enterprise_value, 6);
   expect(r.terminal.market_enterprise_value).toBe(1080);
 });
+
+test("optional NWC lines a company does not report count as zero with a model note", () => {
+  const d = fixture();
+  for (const period of ["current", "prior"] as const) {
+    const w = d.operating_working_capital![period] as Record<string, unknown>;
+    w.other_operating_current_assets = null; w.accrued_liabilities = null; w.deferred_revenue = null;
+  }
+  const r = calculateDcf(d, { beta: 1, risk_free_rate: 0.04, current_price: 50 });
+  expect(r.derived.nwc_current).toBe(20 + 10 - 10);
+  expect(r.derived.nwc_prior).toBe(20 + 10 - 10);
+  expect(r.model_notes.some(n => n.startsWith("Other operating current assets (current year): no such line reported"))).toBe(true);
+  expect(r.model_notes.some(n => n.startsWith("Deferred revenue (prior year)"))).toBe(true);
+});
+test("required NWC lines (receivables, inventory, payables) still block when missing", () => {
+  const d = fixture();
+  (d.operating_working_capital!.current as Record<string, unknown>).receivables = null;
+  expect(() => calculateDcf(d, { beta: 1, risk_free_rate: 0.04, current_price: 50 })).toThrow(DcfInputError);
+});

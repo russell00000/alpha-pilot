@@ -39,17 +39,19 @@ export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, numbe
 };
 
 export const PEERS = {
-  /** "Similar size": market cap within [min, max] × the target's, when enough peers remain. */
+  /** "Similar size": market cap within [min, max] × the target's. */
   size_band: [0.2, 5] as const,
-  /** Minimum peers inside the size band; otherwise the closest-in-size industry peers fill up to fill_to. */
-  min_in_band: 5,
-  fill_to: 6,
-  max_peers: 8,
+  /** Mega caps (market cap above this, USD) use a wider band and a gross-margin screen. */
+  mega_cap_threshold: 200e9,
+  mega_cap_size_band: [0.1, 10] as const,
+  /** Mega-cap peers need a gross margin within this distance of the target's (15pp). */
+  mega_cap_gross_margin_pp: 0.15,
+  max_peers: 10,
   /** Tukey fence multiplier for outlier removal; applied when at least iqr_min_count values exist. */
   iqr_k: 1.5,
   iqr_min_count: 4,
-  /** A comps method needs at least this many surviving peer multiples. */
-  min_multiples: 2,
+  /** A comps method needs at least this many peer multiples left after outlier removal; otherwise it is dropped. */
+  min_multiples: 4,
 } as const;
 
 export type ScenarioName = "bear" | "base" | "bull";

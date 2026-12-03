@@ -31,7 +31,7 @@ export interface ValuationInput {
   target: { eps_ttm: number | null; forward_eps: number | null; bvps: number | null; ebitda_ttm: number | null; sales_ttm: number | null;
     ffo_per_share: number | null; mid_cycle_ebitda: number | null };
   target_inputs_source?: Record<string, string>;
-  peers: PeerMetrics[]; peer_notes?: string[];
+  peers: PeerMetrics[]; peer_notes?: string[]; peer_selection?: Record<string, unknown>;
   dcf: DcfRunner | null; dcf_unavailable_reason?: string | null;
   beta: number | null; volatility_1y: number | null;
   analyst: AnalystInput; data_sources: { name: string; used_for: string; as_of?: string | null }[]; warnings?: string[];
@@ -115,13 +115,13 @@ export function buildValuation(input: ValuationInput) {
   // Equity-direct and EV-based comps. EV methods: EV → equity bridge → per share. Never P/E on EBITDA.
   const equityComp = (key: PeerMultipleKey, metric: number | null, metricName: string) => (name: ScenarioName) => {
     const m = pick(stats[key], name);
-    if (m === null) throw new Error(`Fewer than ${PEERS.min_multiples} usable peer ${key} multiples`);
+    if (m === null) throw new Error(`Fewer than ${PEERS.min_multiples} usable peer ${key} multiples after outlier removal; comps method dropped`);
     if (metric === null || metric <= 0) throw new Error(`Target ${metricName} unavailable or nonpositive`);
     return m * metric;
   };
   const evComp = (key: PeerMultipleKey, metric: number | null, metricName: string) => (name: ScenarioName) => {
     const m = pick(stats[key], name);
-    if (m === null) throw new Error(`Fewer than ${PEERS.min_multiples} usable peer ${key} multiples`);
+    if (m === null) throw new Error(`Fewer than ${PEERS.min_multiples} usable peer ${key} multiples after outlier removal; comps method dropped`);
     if (metric === null || metric <= 0) throw new Error(`Target ${metricName} unavailable or nonpositive`);
     if (netClaims === null) throw new Error("Audited equity bridge (debt, cash, investments, preferred, NCI) unavailable");
     if (shares === null || shares <= 0) throw new Error("Audited diluted shares unavailable");
@@ -268,7 +268,7 @@ export function buildValuation(input: ValuationInput) {
       targets_reason: input.analyst.targets ? null : input.analyst.targets_reason ?? ANALYST_TARGETS_UNAVAILABLE,
       source: input.analyst.source,
     },
-    peers: { tickers: input.peers.map(p => p.ticker), notes: input.peer_notes ?? [] },
+    peers: { tickers: input.peers.map(p => p.ticker), notes: input.peer_notes ?? [], ...(input.peer_selection ?? {}) },
     target_inputs: { ...input.target, diluted_shares: shares, net_claims: netClaims, net_claims_detail: input.net_claims_detail ?? null, sources: input.target_inputs_source ?? {} },
     warnings, data_sources: input.data_sources,
   };

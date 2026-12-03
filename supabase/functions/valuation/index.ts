@@ -2,18 +2,20 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { boundedFetch, DataTimeoutError, TEMPORARY_DATA_MESSAGE } from "../_shared/bounded-fetch.ts";
-import { createTreasuryLoader } from "../_shared/dcf/treasury-cache.ts";
+import { createTreasuryLoader, TREASURY_STALE_BUSINESS_DAYS } from "../_shared/dcf/treasury-cache.ts";
 import type { DcfData, FinancialValue } from "../_shared/dcf/math.ts";
 import { buildValuation, type PeerMetrics } from "../_shared/valuation/engine.ts";
 import { classifyCompany, type YearRow } from "../_shared/valuation/classify.ts";
 import { createDcfRunner, midCycleMargin } from "../_shared/valuation/dcf-runner.ts";
 import { ANALYST_TARGETS_UNAVAILABLE, PEERS } from "../_shared/valuation/config.ts";
+import { selectPeers, type PeerCandidate } from "../_shared/valuation/peers.ts";
 import { annualizedVolatility, isNum } from "../_shared/valuation/stats.ts";
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const FINNHUB = "https://finnhub.io/api/v1";
 const KEY = Deno.env.get("FINNHUB_API_KEY") ?? "";
-const Body = z.object({ ticker: z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/), refresh: z.boolean().optional() }).strict();
+const Body = z.object({ ticker: z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/), refresh: z.boolean().optional(),
+  peers: z.array(z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/)).min(1).max(12).optional() }).strict();
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status,
   headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
@@ -70,7 +72,7 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.0", ticker, latestFiling, priceBucket }));
+    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.1", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
       if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
@@ -111,28 +113,40 @@ Deno.serve(async (req) => {
     const targetCap = isNum(m.marketCapitalization) ? m.marketCapitalization * 1e6 : null;
     const warnings: string[] = [];
 
-    // Peers: Finnhub industry peers, similar size when enough remain.
-    const peerSymbols = [...new Set(((peersRes.data ?? []) as string[]).filter(s => typeof s === "string" && s !== ticker))].slice(0, 12);
-    const peerRows = await pool(peerSymbols, 6, async (symbol) => {
+    // Peers: user override, else Finnhub company-specific peers first, then the
+    // industry grouping; screened by size band (and gross margin for mega caps).
+    const targetGrossMargin = isNum(m.grossMarginTTM) ? m.grossMarginTTM / 100 : isNum(m.grossMarginAnnual) ? m.grossMarginAnnual / 100 : null;
+    const override = parsed.data.peers?.map(s => s.toUpperCase().replace(/\./g, "-"));
+    const clean = (list: unknown) => [...new Set((Array.isArray(list) ? list : []).filter((s): s is string => typeof s === "string" && s !== ticker))];
+    const companyList = override ?? clean(peersRes.data);
+    const industryList = override ? [] : clean((await finnhub(`stock/peers?symbol=${ticker}&grouping=industry`)).data).filter(s => !companyList.includes(s));
+    // Mega caps rarely have same-size companies in their sub-industry, so the sector list adds other large companies to screen.
+    const megaCap = isNum(targetCap) && targetCap > PEERS.mega_cap_threshold;
+    const sectorList = override || !megaCap ? [] : clean((await finnhub(`stock/peers?symbol=${ticker}&grouping=sector`)).data).filter(s => !companyList.includes(s) && !industryList.includes(s));
+    const loadPeer = (source: PeerCandidate["source"]) => async (symbol: string): Promise<PeerCandidate | null> => {
       try {
         const r = await finnhub(`stock/metric?symbol=${symbol}&metric=all`);
         const pm = r.data?.metric ?? {};
-        return { ticker: symbol, market_cap: isNum(pm.marketCapitalization) ? pm.marketCapitalization * 1e6 : null,
-          pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null } as PeerMetrics;
-      } catch (e) { if (e instanceof DataTimeoutError) throw e; return null; }
-    });
-    let peers = peerRows.filter((p): p is PeerMetrics => p !== null);
-    const peer_notes: string[] = [`Peer source: Finnhub industry peers (${peerSymbols.join(", ") || "none"}).`];
-    if (targetCap) {
-      const inBand = peers.filter(p => p.market_cap !== null && p.market_cap >= targetCap * PEERS.size_band[0] && p.market_cap <= targetCap * PEERS.size_band[1]);
-      const bySize = (list: PeerMetrics[]) => [...list].sort((x, y) => Math.abs(Math.log((x.market_cap ?? 1) / targetCap)) - Math.abs(Math.log((y.market_cap ?? 1) / targetCap)));
-      if (inBand.length >= PEERS.min_in_band) { peer_notes.push(`Kept ${inBand.length} peers with market cap ${PEERS.size_band[0]}×–${PEERS.size_band[1]}× the target's.`); peers = inBand; }
-      else {
-        peers = bySize(peers.filter(p => p.market_cap !== null)).slice(0, Math.max(PEERS.fill_to, inBand.length));
-        peer_notes.push(`Only ${inBand.length} peers within ${PEERS.size_band[0]}×–${PEERS.size_band[1]}× market cap; used the ${peers.length} closest-in-size industry peers instead.`);
-      }
-    }
-    peers = peers.sort((a, b) => Math.abs(Math.log((a.market_cap ?? 1) / (targetCap ?? 1))) - Math.abs(Math.log((b.market_cap ?? 1) / (targetCap ?? 1)))).slice(0, PEERS.max_peers);
+        return { ticker: symbol, source, market_cap: isNum(pm.marketCapitalization) ? pm.marketCapitalization * 1e6 : null,
+          gross_margin: isNum(pm.grossMarginTTM) ? pm.grossMarginTTM / 100 : isNum(pm.grossMarginAnnual) ? pm.grossMarginAnnual / 100 : null,
+          pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null };
+      } catch (e) { if (e instanceof DataTimeoutError) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
+    };
+    const peerLoadFailures: string[] = [];
+    const candidates = [
+      ...(await pool(companyList.slice(0, 10), 6, loadPeer(override ? "override" : "company"))),
+      ...(await pool(industryList.slice(0, 6), 6, loadPeer("industry"))),
+      ...(await pool(sectorList.slice(0, 10), 6, loadPeer("sector"))),
+    ].filter((p): p is PeerCandidate => p !== null);
+    const selection = selectPeers({ ticker, market_cap: targetCap, gross_margin: targetGrossMargin }, candidates, Boolean(override));
+    let peers: PeerMetrics[] = selection.peers;
+    const peer_notes: string[] = [override ? "Peer source: user override." : `Peer source: Finnhub company peers (${companyList.join(", ") || "none"}), then industry peers (${industryList.join(", ") || "none"})${megaCap ? `, then sector peers (${sectorList.slice(0, 10).join(", ") || "none"})` : ""}.`, ...selection.notes,
+      ...(peerLoadFailures.length ? [`Peer metrics unavailable for: ${peerLoadFailures.join(", ")}.`] : [])];
+    const peer_selection = { override: Boolean(override), mega_cap: selection.mega_cap, size_band: selection.size_band,
+      target_market_cap: targetCap, target_gross_margin: targetGrossMargin, min_peers_after_outliers: PEERS.min_multiples,
+      list: selection.peers.map(p => ({ ticker: p.ticker, source: p.source, market_cap: p.market_cap, gross_margin: p.gross_margin,
+        pe_ttm: p.pe_ttm ?? null, forward_pe: p.forward_pe ?? null, ev_ebitda: p.ev_ebitda ?? null, ev_sales: p.ev_sales ?? null, pb: p.pb ?? null })),
+      screened: selection.decisions };
 
     const latest = (field: string) => (vh[field] ?? [])[0] as FinancialValue | undefined;
     const latestRev = latest("revenue");
@@ -180,7 +194,10 @@ Deno.serve(async (req) => {
     if (!beta) dcf_unavailable_reason = "Company beta unavailable from Finnhub";
     else if (!treasury) dcf_unavailable_reason = "Risk-free rate unavailable (Treasury cache and refresh both failed)";
     else dcf = createDcfRunner(financials as DcfData, { beta, risk_free_rate: treasury.rate, price, mid_cycle_margin: midMargin });
-    if (treasury?.cache?.stale) warnings.push("Treasury refresh temporarily unavailable — using the last successful yield.");
+    if (treasury?.cache?.stale) warnings.push(`Treasury refresh temporarily unavailable — using the last successful 10-year yield (as of ${treasury.date}).`);
+    if (treasury?.observation_stale) warnings.push(`Risk-free rate is ${treasury.business_days_old} business days old (as of ${treasury.date}), older than ${TREASURY_STALE_BUSINESS_DAYS}.`);
+    const risk_free_rate = treasury ? { rate: treasury.rate, as_of: treasury.date, tenor: "10-year par yield", source: treasury.source,
+      refreshed_at: treasury.refreshed_at, fallback_used: treasury.cache.stale, business_days_old: treasury.business_days_old, stale: treasury.observation_stale } : null;
 
     const recs = Array.isArray(recRes.data) ? recRes.data : [];
     const r0 = recs[0];
@@ -196,7 +213,7 @@ Deno.serve(async (req) => {
         ebitda_ttm: "Finnhub enterprise value ÷ EV/EBITDA TTM", sales_ttm: "Finnhub enterprise value ÷ EV/Revenue TTM",
         ffo_per_share: "SEC: (net income + D&A − real-estate sale gains) ÷ diluted shares", mid_cycle_ebitda: "SEC: average EBIT margin × latest revenue + latest D&A",
         diluted_shares: "SEC annual weighted-average diluted shares", net_claims: "SEC audited equity bridge" },
-      peers, peer_notes, dcf, dcf_unavailable_reason, beta, volatility_1y: volatility,
+      peers, peer_notes, peer_selection, dcf, dcf_unavailable_reason, beta, volatility_1y: volatility,
       analyst: { recommendation: r0 ? { period: r0.period, strong_buy: r0.strongBuy ?? 0, buy: r0.buy ?? 0, hold: r0.hold ?? 0, sell: r0.sell ?? 0, strong_sell: r0.strongSell ?? 0 } : null,
         targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: "Finnhub recommendation trends" },
       warnings,
@@ -207,12 +224,13 @@ Deno.serve(async (req) => {
         { name: "Finnhub peers", used_for: "Peer group", as_of },
         { name: "Finnhub recommendation trends", used_for: "Analyst recommendation counts", as_of: r0?.period ?? null },
         { name: "Yahoo Finance daily chart (1y)", used_for: "One-year price volatility", as_of },
-        { name: "U.S. Treasury 10-year yield", used_for: "Risk-free rate", as_of: treasury?.refreshed_at ?? null },
+        { name: "U.S. Treasury daily par yield curve (10-year)", used_for: "Risk-free rate", as_of: treasury?.date ?? null },
       ],
     });
-    const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result });
+    const full = { ...result, risk_free_rate };
+    const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: full });
     if (writeError) console.error("valuation cache write failed", writeError.message);
-    return reply({ ...result, cache: { hit: false, as_of, inputs_hash } });
+    return reply({ ...full, cache: { hit: false, as_of, inputs_hash } });
   } catch (error) {
     const status = (error as { status?: number }).status;
     if (status && status >= 400 && status < 500) return reply({ error: (error as Error).message }, status);

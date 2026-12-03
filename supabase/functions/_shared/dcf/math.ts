@@ -242,14 +242,22 @@ export function balanceCheck(assets: number, liabilities: number, equity: number
 }
 
 const NWC_FIELDS = ["receivables", "inventory", "other_operating_current_assets", "payables", "accrued_liabilities", "deferred_revenue"] as const;
-function nwcValues(components: WorkingCapitalComponents | undefined, label: string) {
+/** Lines a company may simply not report as a separate balance-sheet caption; absent means zero, with a model note. */
+export const OPTIONAL_NWC_FIELDS = ["other_operating_current_assets", "accrued_liabilities", "deferred_revenue"] as const;
+const NWC_LABELS: Record<typeof NWC_FIELDS[number], string> = { receivables: "Receivables", inventory: "Inventory",
+  other_operating_current_assets: "Other operating current assets", payables: "Accounts payable", accrued_liabilities: "Accrued liabilities", deferred_revenue: "Deferred revenue" };
+export function nwcValues(components: WorkingCapitalComponents | undefined, label: string) {
   if (!components) throw new DcfInputError(`Missing ${label} operating working-capital components.`, NWC_FIELDS.map(field => `${field}_${label}`));
-  const missing = NWC_FIELDS.filter(field => !components[field] || !finite(components[field]?.value));
+  const optional = (field: typeof NWC_FIELDS[number]) => (OPTIONAL_NWC_FIELDS as readonly string[]).includes(field);
+  const absent = (field: typeof NWC_FIELDS[number]) => !components[field] || !finite(components[field]?.value);
+  const missing = NWC_FIELDS.filter(field => !optional(field) && absent(field));
   if (missing.length) throw new DcfInputError(`Missing ${label} operating working-capital components. No zeros were invented.`, missing.map(field => `${field}_${label}`));
-  const value = (field: typeof NWC_FIELDS[number]) => (components[field] as FinancialValue).value;
+  const zeroed = NWC_FIELDS.filter(field => optional(field) && absent(field));
+  const value = (field: typeof NWC_FIELDS[number]) => zeroed.includes(field) ? 0 : (components[field] as FinancialValue).value;
   const assets = value("receivables") + value("inventory") + value("other_operating_current_assets");
   const liabilities = value("payables") + value("accrued_liabilities") + value("deferred_revenue");
-  return { assets, liabilities, nwc: assets - liabilities };
+  const notes = zeroed.map(field => `${NWC_LABELS[field]} (${label} year): no such line reported in the annual filing; treated as zero in operating NWC.`);
+  return { assets, liabilities, nwc: assets - liabilities, zeroed: zeroed.map(f => `${f}_${label}`), notes };
 }
 function requiredBridgeValue(item: FinancialValue | null | undefined, name: string) {
   if (!item || !finite(item.value)) throw new DcfInputError(`Missing audited equity bridge component: ${name}.`, [name]);
@@ -441,6 +449,6 @@ export function calculateDcf(data: DcfData, assumptions: {
       "Market-value weights use diluted shares × current price and audited interest-bearing debt. Zero-debt companies use WACC = cost of equity.",
       "Equity bridge adds cash and current/non-current marketable securities, then subtracts interest-bearing debt including finance leases, preferred stock and noncontrolling interest. Unreported optional bridge lines are zero only when no such SEC line is reported; see source notes.",
       "Projected diluted shares roll forward from the latest audited annual weighted-average diluted shares; financing cash flows are excluded from unlevered FCF. Debt, other assets and other liabilities are carried flat with no balancing plugs.",
-      ...(bridgeData.notes ?? []), "Exit-multiple terminal value is a cross-check only; Gordon Growth remains the headline valuation."],
+      ...currentNwc.notes, ...priorNwcValues.notes, ...(bridgeData.notes ?? []), "Exit-multiple terminal value is a cross-check only; Gordon Growth remains the headline valuation."],
   };
 }

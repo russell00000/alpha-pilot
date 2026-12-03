@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { classifyCompany, type YearRow } from "./classify.ts";
+import { selectPeers, type PeerCandidate } from "./peers.ts";
 import { buildValuation, normalizeWeights, peerStats, verdictFor, type DcfRunner, type ValuationInput } from "./engine.ts";
 
 // Newest first.
@@ -67,7 +68,7 @@ const baseInput = (over: Partial<ValuationInput> = {}): ValuationInput => ({
   sic: 3571, sic_description: null, years: years([1210, 1150, 1100, 1040, 1000], [0.3, 0.3, 0.31, 0.29, 0.3], [200, 190, 180, 170, 160]),
   diluted_shares: 10, net_claims: 50,
   target: { eps_ttm: 5, forward_eps: 6, bvps: 20, ebitda_ttm: 80, sales_ttm: 1210, ffo_per_share: null, mid_cycle_ebitda: 75 },
-  peers: [{ ticker: "A", market_cap: 1, pe_ttm: 18, ev_ebitda: 12, pb: 3 }, { ticker: "B", market_cap: 1, pe_ttm: 22, ev_ebitda: 14, pb: 4 }, { ticker: "C", market_cap: 1, pe_ttm: 20, ev_ebitda: 13, pb: 5 }],
+  peers: [{ ticker: "A", market_cap: 1, pe_ttm: 18, ev_ebitda: 12, pb: 3 }, { ticker: "B", market_cap: 1, pe_ttm: 22, ev_ebitda: 14, pb: 4 }, { ticker: "C", market_cap: 1, pe_ttm: 20, ev_ebitda: 13, pb: 5 }, { ticker: "D", market_cap: 1, pe_ttm: 20, ev_ebitda: 13, pb: 4 }],
   dcf: fakeDcf, beta: 1.1, volatility_1y: 0.3,
   analyst: { recommendation: null, targets: null, targets_reason: null, source: "test" }, data_sources: [], ...over,
 });
@@ -106,7 +107,7 @@ describe("engine", () => {
   });
   test("unprofitable growth is capped at Low confidence", () => {
     const r = buildValuation(baseInput({ sic: 3711, years: years([500, 300, 200, 100, 50], [-0.2, -0.3, -0.4, -0.5, -0.6], [-100, -90, -80, -70, -60]),
-      peers: [{ ticker: "A", market_cap: 1, ev_sales: 3 }, { ticker: "B", market_cap: 1, ev_sales: 5 }] }));
+      peers: [{ ticker: "A", market_cap: 1, ev_sales: 3 }, { ticker: "B", market_cap: 1, ev_sales: 5 }, { ticker: "C", market_cap: 1, ev_sales: 4 }, { ticker: "D", market_cap: 1, ev_sales: 4.5 }] }));
     expect(r.methods.map(m => m.id)).toEqual(["ev_sales"]);
     expect(r.confidence.level).toBe("Low");
   });
@@ -115,5 +116,52 @@ describe("engine", () => {
     expect(r.fair_value).toBeNull();
     expect(r.verdict.label).toBe("Insufficient data");
     expect(JSON.stringify(r)).not.toMatch(/NaN|Infinity/);
+  });
+});
+
+describe("minimum peer rule and peer screen", () => {
+  test("comps method drops with a reason when fewer than 4 peers survive outlier removal", () => {
+    const peers = [{ ticker: "A", market_cap: 1, pe_ttm: 18, ev_ebitda: 12 }, { ticker: "B", market_cap: 1, pe_ttm: 22, ev_ebitda: 14 }, { ticker: "C", market_cap: 1, pe_ttm: 20, ev_ebitda: 13 }];
+    expect(peerStats(peers, "pe_ttm").median).toBeNull();
+    const r = buildValuation(baseInput({ peers }));
+    const comps = r.methods.find(m => m.id === "peer_comps")!;
+    expect(comps.status).not.toBe("used");
+    expect(comps.weight).toBe(0);
+    expect(String(comps.reason)).toContain("after outlier removal");
+  });
+  test("4 peers, one an outlier, leaves 3 and drops; 5 with one outlier keeps 4", () => {
+    const mk = (ms: number[]) => ms.map((pe_ttm, i) => ({ ticker: `P${i}`, market_cap: 1, pe_ttm }));
+    expect(peerStats(mk([10, 11, 12, 200]), "pe_ttm").median).toBeNull();
+    expect(peerStats(mk([10, 11, 12, 13, 200]), "pe_ttm").median).toBe(11.5);
+  });
+  const c = (ticker: string, cap: number, gm: number | null, source: PeerCandidate["source"] = "company"): PeerCandidate => ({ ticker, market_cap: cap, gross_margin: gm, source });
+  test("mega caps use 0.1×–10× and a 15pp gross-margin screen; company peers come first", () => {
+    const s = selectPeers({ ticker: "BIG", market_cap: 4e12, gross_margin: 0.46 },
+      [c("MSFT", 3.5e12, 0.69), c("GOOGL", 3e12, 0.59), c("DELL", 0.09e12, 0.22), c("SONY", 0.15e12, 0.28), c("AMZN", 2.4e12, 0.49, "industry")]);
+    expect(s.mega_cap).toBe(true);
+    expect(s.peers.map(p => p.ticker)).toEqual(["GOOGL", "AMZN"]);
+    expect(s.decisions.find(d => d.ticker === "DELL")?.reason).toContain("outside 0.1×–10×");
+    expect(s.decisions.find(d => d.ticker === "MSFT")?.reason).toContain("15pp");
+  });
+  test("non-mega caps use 0.2×–5× and no margin screen", () => {
+    const s = selectPeers({ ticker: "MID", market_cap: 10e9, gross_margin: 0.4 }, [c("A", 3e9, 0.9), c("B", 0.5e9, 0.4)]);
+    expect(s.peers.map(p => p.ticker)).toEqual(["A"]);
+  });
+  test("override peers skip the screens", () => {
+    const s = selectPeers({ ticker: "BIG", market_cap: 4e12, gross_margin: 0.46 }, [c("DELL", 0.09e12, 0.22, "override")], true);
+    expect(s.peers.map(p => p.ticker)).toEqual(["DELL"]);
+  });
+});
+describe("peer screen fallbacks", () => {
+  const c = (ticker: string, cap: number, gm: number | null): PeerCandidate => ({ ticker, market_cap: cap, gross_margin: gm, source: "company" });
+  test("mega caps without a reported gross margin (banks) skip the margin screen", () => {
+    const s = selectPeers({ ticker: "BANK", market_cap: 800e9, gross_margin: null }, [c("A", 300e9, null), c("B", 100e9, null)]);
+    expect(s.peers.length).toBe(2);
+  });
+  test("non-mega caps widen to 0.1×–10× only when fewer than 4 fit 0.2×–5×, with a note", () => {
+    const s = selectPeers({ ticker: "MID", market_cap: 50e9, gross_margin: 0.9 }, [c("A", 60e9, 0.8), c("B", 15e9, 0.7), c("C", 8e9, 0.7), c("D", 6e9, 0.7), c("E", 1e9, 0.7)]);
+    expect(s.peers.map(p => p.ticker)).toEqual(["A", "B", "C", "D"]);
+    expect(s.decisions.find(d => d.ticker === "E")?.included).toBe(false);
+    expect(s.notes.join(" ")).toContain("were added");
   });
 });
