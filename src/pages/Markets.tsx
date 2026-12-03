@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { RefreshCw, TrendingUp, TrendingDown, Search, X, Loader2, Globe, BarChart3, Briefcase, PieChart, Layers, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -129,6 +129,7 @@ const popularSearches = [
 
 const Markets = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   // Remember the last viewed tab so the page picks up where you left off.
   const [activeTab, setActiveTabState] = useState(() => {
     try { return localStorage.getItem("vantage:markets-tab") || "stocks"; } catch { return "stocks"; }
@@ -399,6 +400,16 @@ const Markets = () => {
     setSearchQuery(symbol);
     handleSearch(symbol);
   };
+
+  // Homepage searches that are not exact local symbols hand off to the existing Markets search.
+  useEffect(() => {
+    const initialSearch = searchParams.get("search")?.trim();
+    if (!initialSearch) return;
+    setSearchQuery(initialSearch);
+    void handleSearch(initialSearch);
+    // This handoff runs once when arriving from the homepage.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Generate realistic sparkline data with pronounced daily movement
   const generateSparkline = (symbol: string, changePercent: number): number[] => {
