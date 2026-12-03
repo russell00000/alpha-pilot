@@ -14,17 +14,21 @@ import DcfExtractionAudit, { type ExtractionAudit } from "./DcfExtractionAudit";
 import CountUp from "@/components/motion/CountUp";
 
 interface CompanyType { sic: number | null; sic_description: string | null; warnings: string[] }
+interface SourceLine { value: number; tag: string; components?: SourceLine[] }
 interface Result {
+  equity_bridge: { excess_cash: SourceLine; investments: SourceLine; debt: SourceLine; preferred: SourceLine; nci: SourceLine; other_claims: SourceLine; notes: string[]; numeric: { excessCash: number; investments: number; debt: number; preferred: number; nci: number; otherClaims: number } };
+  exit_multiple_sensitivity: { multiples: number[]; cells: (number | null)[] };
   peer_comps: { median: number | null; fallback_reason: string | null; resolved: { ticker: string; multiple: number; fiscal_year: number; current_price: number; market_cap: number; total_debt: number; cash: number; ebit: number; depreciation_amortization: number; market_price_as_of: string | null }[]; dropped: { ticker: string; reason: string }[] };
   share_count_basis: { value: number; fiscal_year: number; period: { start: string; end: string }; tag: string; accession_number: string; filed: string };
   ticker: string; wacc: number; enterprise_value: number; equity_value: number;
+  derived: { after_tax_cost_of_debt: number };
   implied_share_price: number; difference_pct: number; current_price: number;
   fiscal_year: number; deviation_warning: boolean; market_price_source: string; market_price_as_of: string | null;
-  treasury: { date: string; rate: number; refreshed_at: string; cache: { hit: boolean; stale: boolean } }; assumptions: { beta: number; cost_of_debt: number; cost_of_debt_estimated: boolean; revenue_growth_rate: number; ebit_margin: number; share_count_change: number; tax_rate_normalized: boolean; exit_multiple: number | null; exit_multiple_source: string };
+  treasury: { date: string; rate: number; refreshed_at: string; cache: { hit: boolean; stale: boolean } }; assumptions: { beta: number; cost_of_debt: number; cost_of_debt_estimated: boolean; cost_of_debt_source: string; revenue_growth_rate: number; ebit_margin: number; share_count_change: number; tax_rate_normalized: boolean; exit_multiple: number | null; exit_multiple_source: string };
   projections: { year: number; fiscal_year: number; revenue: number; revenue_growth_rate: number; operating_income: number; nopat: number; depreciation_amortization: number; capex: number; change_nwc: number; ufcf: number; discounted_ufcf: number; beginning_balances: { cash: number; total_debt: number }; diluted_shares: number; balance_check: { balanced: boolean; gap: number; assets: number; liabilities: number; equity: number } }[];
   terminal: {
     gordon: { terminal_value: number; discounted_terminal_value: number; terminal_pct_of_ev: number; implied_multiple: number | null };
-    exit_multiple: { terminal_value: number; discounted_terminal_value: number; enterprise_value: number; equity_value: number; implied_share_price: number; terminal_pct_of_ev: number; exit_multiple: number; exit_multiple_source: string; ebitda_year_10: number } | null;
+    exit_multiple: { terminal_value: number; discounted_terminal_value: number; enterprise_value: number; equity_value: number; implied_share_price: number; terminal_pct_of_ev: number; exit_multiple: number; exit_multiple_source: string; ebitda_year_5: number } | null;
     cross_checks: { implied_growth_rate: number | null; implied_multiple: number | null };
     breakeven_growth_rate: number | null; market_enterprise_value: number;
   };
@@ -34,7 +38,7 @@ interface Result {
 interface Preparation {
   extraction_audit?: ExtractionAudit;
   ticker: string; treasury: { rate: number; date: string; refreshed_at: string; cache: { hit: boolean; stale: boolean } };
-  cost_of_debt_input: { required: boolean; estimated: boolean; suggested_rate: number | null; label: string };
+  cost_of_debt_input: { required: boolean; estimated: boolean; suggested_rate: number | null; label: string; rating?: string | null; spread?: number | null; interest_coverage?: number | null };
   historical_assumptions: { revenue_growth_rate: number; ebit_margin: number; share_count_change: number } | null;
   preparation_note: string | null;
   beta_input: { suggested: number | null; source: string | null; peers_used?: number };
@@ -54,10 +58,11 @@ function assumptionRows(result: Result, preparation: Preparation | null): [strin
     ["EBIT margin (held flat)", pct(result.assumptions.ebit_margin), differs(result.assumptions.ebit_margin, hist?.ebit_margin) ? "User override" : "Four-year audited average"],
     ["Share count change (per year)", pct(result.assumptions.share_count_change), differs(result.assumptions.share_count_change, hist?.share_count_change) ? "User override" : "Trailing three-year audited average"],
     ["Beta", result.assumptions.beta.toFixed(2), betaSource],
-    ["Cost of debt", pct(result.assumptions.cost_of_debt), result.assumptions.cost_of_debt_estimated ? "Estimated — company does not separately disclose interest expense (user input)" : "SEC interest expense / total debt"],
+    ["Cost of debt", pct(result.assumptions.cost_of_debt), result.assumptions.cost_of_debt_source === "zero_debt" ? "No interest-bearing debt" : result.assumptions.cost_of_debt_estimated ? "Estimated — company does not disclose usable interest expense (user input)" : result.assumptions.cost_of_debt_source === "user_override" ? "User override of synthetic rating" : `Risk-free rate + ${pct(preparation?.cost_of_debt_input.spread ?? 0)} synthetic ${preparation?.cost_of_debt_input.rating ?? ""} spread · Damodaran large non-financial coverage table`],
+    ["After-tax cost of debt", pct(result.derived.after_tax_cost_of_debt), "Pre-tax cost of debt × (1 − model tax rate)"],
     ["Tax rate", result.assumptions.tax_rate_normalized ? "21.00%" : "Effective", result.assumptions.tax_rate_normalized ? result.warnings.find(warning => warning.startsWith("Tax rate normalized")) ?? "Normalized statutory rate" : "Audited effective rate"],
     ["Risk-free rate", pct(result.treasury.rate), `Treasury 10-year · observation ${result.treasury.date} · cache refreshed ${result.treasury.refreshed_at}${result.treasury.cache.stale ? " · Stale: refresh temporarily unavailable" : " · 24-hour cache"}`],
-    ["Equity risk premium", "4.50%", "Default"],
+    ["Equity risk premium", "5.00%", "Default"],
     ["Terminal growth", "2.50%", "Default"],
     ["Exit multiple (EV/EBITDA)", result.assumptions.exit_multiple === null ? "Unavailable" : `${result.assumptions.exit_multiple.toFixed(2)}×`, result.assumptions.exit_multiple_source === "user_input" ? "User input" : result.assumptions.exit_multiple_source === "peer_median_ev_ebitda" ? `Audited peer median (${result.peer_comps.resolved.map(peer => peer.ticker).join(", ")})` : result.assumptions.exit_multiple_source === "placeholder_company_trailing_ev_ebitda" ? "Fallback placeholder — company's own trailing EV/EBITDA; fewer than two resolved peers" : "Unavailable — base EBITDA not positive"],
   ];
@@ -127,7 +132,7 @@ export default function DcfPanel({ ticker: searchTicker }: { ticker: string }) {
         ebit_margin: projectionRate(margin, preparation.historical_assumptions.ebit_margin),
         share_count_change: projectionRate(shareChange, preparation.historical_assumptions.share_count_change),
         ...(exitMultiple.trim() && Number.isFinite(Number(exitMultiple)) && Number(exitMultiple) > 0 ? { exit_multiple: Number(exitMultiple) } : {}),
-        ...(requiresDebtCost ? { cost_of_debt: Number(costOfDebt) / 100 } : {}) } });
+        ...((requiresDebtCost || costOfDebt !== (preparation.cost_of_debt_input.suggested_rate === null ? "" : (preparation.cost_of_debt_input.suggested_rate * 100).toFixed(2))) && validDebtCost ? { cost_of_debt: Number(costOfDebt) / 100 } : {}) } });
       if (invokeError) {
         const response = (invokeError as { context?: Response }).context;
         if (response instanceof Response && response.status === 401) { setSessionExpired(true); return; }
@@ -152,8 +157,8 @@ export default function DcfPanel({ ticker: searchTicker }: { ticker: string }) {
             <Group title="Cost of capital">
               <ModelInput id="dcf-beta" label="Beta" type="number" step="0.01" value={beta} onChange={(v) => { setBeta(v); clear(); }} placeholder="Auto (company beta)" disabled={busy}
                 hint={preparation?.beta_input.suggested != null ? (preparation.beta_input.source === "company" ? "Company-reported beta" : `Peer average (${preparation.beta_input.peers_used ?? 0} peers)`) : undefined} />
-              {requiresDebtCost && <ModelInput id="dcf-cost-of-debt" label="Cost of debt" type="number" step="0.01" suffix="%" value={costOfDebt} onChange={(v) => { setCostOfDebt(v); clear(); }} disabled={busy}
-                hint={`Estimated: Treasury 10-year ${((preparation?.treasury.rate ?? 0) * 100).toFixed(2)}% + 1.00%. ${preparation?.cost_of_debt_input.label ?? ""}`} />}
+              {(requiresDebtCost || preparation?.cost_of_debt_input.suggested_rate != null) && <ModelInput id="dcf-cost-of-debt" label="Cost of debt (pre-tax)" type="number" step="0.01" suffix="%" value={costOfDebt} onChange={(v) => { setCostOfDebt(v); clear(); }} disabled={busy}
+                hint={`${preparation?.cost_of_debt_input.label ?? ""}. Edit to override.`} />}
             </Group>
             <Group title="Operating">
               <ModelInput id="dcf-growth" label="Revenue growth" type="number" step="0.01" suffix="%" value={growth} onChange={(v) => { setGrowth(v); clear(); }} disabled={busy || preparing} />
@@ -242,8 +247,8 @@ function ResultsSkeleton() {
 
 function Results({ result, preparation }: { result: Result; preparation: Preparation | null }) {
   const p = result.projections;
-  const cash = p[0]?.beginning_balances.cash ?? null;
-  const debt = p[0]?.beginning_balances.total_debt ?? null;
+  const bridge = result.equity_bridge.numeric;
+  const debt = bridge.debt;
   const shares = result.share_count_basis.value;
   const up = result.difference_pct >= 0;
   const g = result.terminal.gordon, x = result.terminal.exit_multiple;
@@ -252,7 +257,7 @@ function Results({ result, preparation }: { result: Result; preparation: Prepara
     : result.assumptions.exit_multiple_source === "placeholder_company_trailing_ev_ebitda" ? "Fallback: company's own trailing EV/EBITDA" : "Unavailable";
   const summary: { label: string; value: number; tip: string; format: (value: number) => string; tone?: string }[] = [
     { label: "Enterprise value", value: result.enterprise_value, format: (value) => fmtMoney(value, "m", 0), tip: "Sum of discounted free cash flows plus discounted terminal value (Gordon growth)" },
-    { label: "Equity value", value: result.equity_value, format: (value) => fmtMoney(value, "m", 0), tip: "Enterprise value + cash − debt" },
+    { label: "Equity value", value: result.equity_value, format: (value) => fmtMoney(value, "m", 0), tip: "Enterprise value + cash + investments − debt − preferred − NCI − other claims" },
     { label: "Value per share", value: result.implied_share_price, format: fmtPerShare, tip: "Equity value ÷ diluted shares" },
     { label: "Current price", value: result.current_price, format: fmtPerShare, tip: `Latest market quote (${result.market_price_source})` },
     { label: "Upside/(downside)", value: result.difference_pct, format: (value) => value >= 0 ? `+${Math.abs(value).toFixed(1)}%` : `(${Math.abs(value).toFixed(1)}%)`, tip: "Value per share ÷ current price − 1", tone: up ? "text-success" : "text-destructive" },
@@ -273,13 +278,13 @@ function Results({ result, preparation }: { result: Result; preparation: Prepara
     { label: "PV of FCF", tip: "Unlevered FCF × discount factor", cells: p.map((r) => mm(r.discounted_ufcf)) },
   ];
   const tvRows: [string, string, string, string][] = [
-    ["Terminal value", "Gordon: year-10 FCF × (1 + g) ÷ (WACC − g). Exit: multiple × year-10 EBITDA", mm(g.terminal_value), x ? mm(x.terminal_value) : "—"],
-    ["PV of TV", "Terminal value × year-10 discount factor", mm(g.discounted_terminal_value), x ? mm(x.discounted_terminal_value) : "—"],
+    ["Terminal value", "Gordon: year-5 FCF × (1 + g) ÷ (WACC − g). Exit: multiple × year-5 EBITDA", mm(g.terminal_value), x ? mm(x.terminal_value) : "—"],
+    ["PV of TV", "Terminal value × year-5 discount factor", mm(g.discounted_terminal_value), x ? mm(x.discounted_terminal_value) : "—"],
     ["Enterprise value", "Sum of PV of FCF + PV of TV", mm(result.enterprise_value), x ? mm(x.enterprise_value) : "—"],
-    ["Equity value", "Enterprise value + cash − debt", mm(result.equity_value), x ? mm(x.equity_value) : "—"],
+    ["Equity value", "Enterprise value + cash + investments − debt − preferred − NCI − other claims", mm(result.equity_value), x ? mm(x.equity_value) : "—"],
     ["Value per share", "Equity value ÷ diluted shares", fmtPerShare(result.implied_share_price), x ? fmtPerShare(x.implied_share_price) : "—"],
     ["TV % of EV", "PV of TV ÷ enterprise value", fmtPct(g.terminal_pct_of_ev), x ? fmtPct(x.terminal_pct_of_ev) : "—"],
-    ["Implied exit multiple", "Gordon terminal value ÷ year-10 EBITDA", fmtMultiple(result.terminal.cross_checks.implied_multiple), x ? fmtMultiple(x.exit_multiple) : "—"],
+    ["Implied exit multiple", "Gordon terminal value ÷ year-5 EBITDA", fmtMultiple(result.terminal.cross_checks.implied_multiple), x ? fmtMultiple(x.exit_multiple) : "—"],
     ["Implied growth g*", "Perpetual growth that makes the Gordon formula equal the exit-multiple terminal value", "2.5%", fmtPct(result.terminal.cross_checks.implied_growth_rate)],
   ];
   const wi = result.sensitivity.wacc_values.reduce((b, w, i, a) => Math.abs(w - result.wacc) < Math.abs(a[b] - result.wacc) ? i : b, 0);
@@ -333,18 +338,22 @@ function Results({ result, preparation }: { result: Result; preparation: Prepara
         <table className="w-full max-w-md text-sm">
           <tbody>
             {([
-              ["Enterprise value", mm(result.enterprise_value), "Present value of operating cash flows and terminal value"],
-              ["+ Cash", mm(cash), "Latest audited cash balance (10-K)"],
-              ["− Debt", mmNeg(debt ?? NaN), "Latest audited total debt (10-K)"],
-            ] as const).map(([l, v, tip]) => <tr key={l} className="border-b border-border/60"><td className="py-1.5">{l}<InfoTip text={tip} /></td><td className="py-1.5 text-right tabular-nums">{v}</td></tr>)}
-            <tr className="border-t border-foreground/40 font-semibold"><td className="py-1.5">= Equity value<InfoTip text="Enterprise value + cash − debt" /></td><td className="py-1.5 text-right tabular-nums">{mm(result.equity_value)}</td></tr>
+              ["Enterprise value", mm(result.enterprise_value), "Present value of operating cash flows and terminal value", "DCF"],
+              ["+ Excess cash", mm(bridge.excessCash), "Cash and cash equivalents", result.equity_bridge.excess_cash.tag],
+              ["+ Investments", mm(bridge.investments), "Current and non-current marketable securities", result.equity_bridge.investments.tag],
+              ["− Debt", mmNeg(debt), "All interest-bearing debt, including finance leases", result.equity_bridge.debt.tag],
+              ["− Preferred stock", mmNeg(bridge.preferred), "Preferred stock claim", result.equity_bridge.preferred.tag],
+              ["− Noncontrolling interest", mmNeg(bridge.nci), "Noncontrolling-interest claim", result.equity_bridge.nci.tag],
+              ["− Other claims", mmNeg(bridge.otherClaims), "Additional claims not listed above", result.equity_bridge.other_claims.tag],
+            ] as const).map(([l, v, tip, tag]) => <tr key={l} className="border-b border-border/60"><td className="py-1.5">{l}<InfoTip text={tip} /><span className="ml-2 text-[10px] text-muted-foreground">{tag}</span></td><td className="whitespace-nowrap py-1.5 text-right tabular-nums">{v}</td></tr>)}
+            <tr className="border-t border-foreground/40 font-semibold"><td className="py-1.5">= Equity value<InfoTip text="Enterprise value + cash + investments − debt − preferred − NCI − other claims" /></td><td className="py-1.5 text-right tabular-nums">{mm(result.equity_value)}</td></tr>
             <tr className="border-b border-border/60"><td className="py-1.5">÷ Diluted shares (m)<InfoTip text={`Audited FY${result.share_count_basis.fiscal_year} weighted-average diluted shares`} /></td><td className="py-1.5 text-right tabular-nums">{(shares / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</td></tr>
             <tr className="font-semibold"><td className="py-1.5">= Value per share<InfoTip text="Equity value ÷ diluted shares" /></td><td className="py-1.5 text-right tabular-nums">{fmtPerShare(result.implied_share_price)}</td></tr>
           </tbody>
         </table>
       </Card>
 
-      <Card title="Sensitivity: enterprise value" sub="$ in millions · WACC × terminal growth">
+      <Card title="Sensitivity: value per share" sub="WACC × terminal growth">
         <div className="-m-4 overflow-x-auto">
           <table className="w-full text-xs">
             <thead><tr className="bg-muted text-muted-foreground">
@@ -353,10 +362,17 @@ function Results({ result, preparation }: { result: Result; preparation: Prepara
             </tr></thead>
             <tbody>{result.sensitivity.wacc_values.map((w, i) => <tr key={w} className="border-b border-border/60 last:border-0">
               <td className="sticky left-0 z-10 bg-muted px-3 py-1.5 font-medium text-muted-foreground">{fmtPct(w)}</td>
-              {result.sensitivity.cells[i]?.map((c, j) => <td key={j} className={cn(td, i === wi && j === gi && "font-semibold text-foreground outline outline-2 -outline-offset-2 outline-primary")}>{c === null ? "—" : mm(c)}</td>)}
+              {result.sensitivity.cells[i]?.map((c, j) => <td key={j} className={cn(td, i === wi && j === gi && "font-semibold text-foreground outline outline-2 -outline-offset-2 outline-primary")}>{c === null ? "—" : fmtPerShare(c)}</td>)}
             </tr>)}</tbody>
           </table>
         </div>
+      </Card>
+
+      <Card title="Exit-multiple sensitivity: value per share" sub="Base multiple ±2x in 1x steps">
+        <div className="-m-4 overflow-x-auto"><table className="w-full text-xs">
+          <thead className="bg-muted text-muted-foreground"><tr><th className="px-3 py-2 text-left font-medium">Exit multiple</th>{result.exit_multiple_sensitivity.multiples.map(value => <th key={value} className={th}>{fmtMultiple(value)}</th>)}</tr></thead>
+          <tbody><tr><td className="px-3 py-1.5">Value per share</td>{result.exit_multiple_sensitivity.cells.map((value, index) => <td key={index} className={td}>{value === null ? "—" : fmtPerShare(value)}</td>)}</tr></tbody>
+        </table></div>
       </Card>
 
       <Collapsible className="rounded-lg border border-border bg-card shadow-sm">

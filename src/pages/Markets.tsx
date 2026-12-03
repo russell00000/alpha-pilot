@@ -17,6 +17,8 @@ import { useFinnhubQuotes } from "@/hooks/useFinnhubQuotes";
 import { useMarketClock } from "@/hooks/useMarketClock";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import DcfPanel from "@/components/markets/DcfPanel";
+import ManualDcfPanel from "@/components/markets/ManualDcfPanel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Reveal from "@/components/motion/Reveal";
 
 const prefetchStockPage = () => { void import("@/pages/Stock"); };
@@ -839,7 +841,16 @@ const Markets = () => {
             />
           </div>
 
-          <DcfPanel ticker={/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(searchQuery.trim()) ? searchQuery.trim().toUpperCase() : ""} />
+          <Tabs defaultValue="company" className="mt-6">
+            <TabsList aria-label="DCF model type">
+              <TabsTrigger value="company">Company DCF</TabsTrigger>
+              <TabsTrigger value="manual">Manual model</TabsTrigger>
+            </TabsList>
+            <TabsContent value="company">
+              <DcfPanel ticker={/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(searchQuery.trim()) ? searchQuery.trim().toUpperCase() : ""} />
+            </TabsContent>
+            <TabsContent value="manual"><ManualDcfPanel /></TabsContent>
+          </Tabs>
 
           {/* Popular Searches */}
           <div className="mt-4 flex flex-wrap items-center gap-2">

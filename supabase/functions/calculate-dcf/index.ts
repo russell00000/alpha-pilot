@@ -1,14 +1,22 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
-import { assertStandardDcfSupported, calculateDcf, companyTypeWarnings, debtCostInput, historicalAssumptions, DcfInputError, type DcfData } from "./math.ts";
+import { assertStandardDcfSupported, calculateDcf, companyTypeWarnings, debtCostInput, historicalAssumptions, valueFromFcfs, valueSensitivity, DcfInputError, type DcfData } from "./math.ts";
 import { createTreasuryLoader } from "./treasury-cache.ts";
 import { boundedFetch, DataTimeoutError, TEMPORARY_DATA_MESSAGE } from "../_shared/bounded-fetch.ts";
 import { resolvePeerComps, validatePeerTickers, type PeerQuote } from "./peers.ts";
 
+const ManualInput = z.object({
+  fcfs: z.array(z.number().finite()).length(5), wacc: z.number().finite(), g: z.number().finite(),
+  exitMultiple: z.number().finite().positive(), ebitdaN: z.number().finite().positive(),
+  bridge: z.object({ excessCash: z.number().finite(), investments: z.number().finite(), debt: z.number().finite(),
+    preferred: z.number().finite(), nci: z.number().finite(), otherClaims: z.number().finite() }).strict(),
+  dilutedShares: z.number().finite(), price: z.number().finite(),
+}).strict();
 const Schema = z.object({
-  ticker: z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/),
-  action: z.enum(["prepare", "calculate"]).default("calculate"),
+  ticker: z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/).optional(),
+  action: z.enum(["prepare", "calculate", "manual"]).default("calculate"),
+  manual: ManualInput.optional(),
   beta: z.number().finite().optional(), cost_of_debt: z.number().finite().min(0).max(1).optional(),
   equity_risk_premium: z.number().finite().optional(), terminal_growth_rate: z.number().finite().optional(),
   revenue_growth_rate: z.number().finite().gt(-1).optional(), ebit_margin: z.number().finite().optional(),
@@ -52,6 +60,17 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body." }, 400); }
   const parsed = Schema.safeParse(body);
   if (!parsed.success) return reply({ error: "Invalid DCF inputs: use a valid ticker, numeric beta and a Cost of Debt between 0 and 100%." }, 400);
+  if (parsed.data.action === "manual") {
+    if (!parsed.data.manual) return reply({ error: "Manual model inputs are required." }, 400);
+    try {
+      const valuation = valueFromFcfs(parsed.data.manual);
+      return reply({ valuation, sensitivity: valueSensitivity(parsed.data.manual) });
+    } catch (error) {
+      if (error instanceof DcfInputError) return reply({ error: error.message, missing_fields: error.missing_fields }, 422);
+      return reply({ error: "Manual valuation unavailable." }, 503);
+    }
+  }
+  if (!parsed.data.ticker) return reply({ error: "A valid ticker is required." }, 400);
   if (parsed.data.action === "calculate" && parsed.data.beta === undefined) return reply({ error: "A numeric beta is required." }, 400);
   const ticker = parsed.data.ticker.toUpperCase().replace(/\./g, "-");
   let caughtCompanyType: unknown = null;

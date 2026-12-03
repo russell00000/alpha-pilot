@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { extractFinancials, FIELD_TAGS, LINKED_TAGS, normalizeTicker, type CompanyFacts, type Observation } from "./financials";
+import { extractFinancials, FIELD_TAGS, LINKED_TAGS, normalizeTicker, type CompanyFacts, type Observation } from "./financials.ts";
 
 const annual = (val: number, overrides: Partial<Observation> = {}): Observation => ({
   val, start: "2024-10-01", end: "2025-09-30", form: "10-K", fp: "FY", fy: 2025,
@@ -190,7 +190,7 @@ describe("period-first tag switches", () => {
       const instant = key === "cash";
       const old = { ...year(10, 2024), ...(instant ? { start: undefined } : {}) };
       const current = { ...year(20, 2025), ...(instant ? { start: undefined } : {}) };
-      const result = extractFinancials(facts({ [tags[0]]: [old], [tags[1]]: [current] }));
+      const result = extractFinancials(facts({ [tags[0]!]: [old], [tags[1]!]: [current] }));
       expect(result.financials[key]).toMatchObject({ value: 20, tag: tags[1], fiscal_year: 2025 });
       expect(result.extraction_audit.fields[key].tags[0].rejection_reason).toContain("Stale tag");
     }
@@ -240,4 +240,47 @@ describe("period-first tag switches", () => {
    expect(result.financials.total_debt).toBeNull();
    expect(result.missing_fields).toContain("total_debt");
  });
+});
+
+describe("operating working capital and equity bridge", () => {
+  const instant = (val: number, overrides: Partial<Observation> = {}) => annual(val, { start: undefined, ...overrides });
+  const raw = () => facts({
+    Revenues: [annual(100), annual(90, { fy: 2024, start: "2023-10-01", end: "2024-09-30" })],
+    CashAndCashEquivalentsAtCarryingValue: [instant(12)],
+    AccountsReceivableNetCurrent: [instant(20), instant(18, { fy: 2024, end: "2024-09-30" })],
+    InventoryNet: [instant(10), instant(9, { fy: 2024, end: "2024-09-30" })],
+    OtherAssetsCurrent: [],
+  });
+  test("NWC requires each operating account in both periods and excludes financing concepts", () => {
+    const input = raw();
+    delete input.facts["us-gaap"].OtherAssetsCurrent;
+    input.facts["us-gaap"].OtherAssetsCurrent = { units: { USD: [instant(5), instant(4, { fy: 2024, end: "2024-09-30" })] } };
+    Object.assign(input.facts["us-gaap"], {
+      AccountsPayableCurrent: { units: { USD: [instant(8), instant(7, { fy: 2024, end: "2024-09-30" })] } },
+      AccruedLiabilitiesCurrent: { units: { USD: [instant(4), instant(3, { fy: 2024, end: "2024-09-30" })] } },
+      ContractWithCustomerLiabilityCurrent: { units: { USD: [instant(2), instant(2, { fy: 2024, end: "2024-09-30" })] } },
+      CommercialPaper: { units: { USD: [instant(30)] } },
+    });
+    const result = extractFinancials(input);
+    expect(result.operating_working_capital_missing_fields).toEqual([]);
+    expect(result.operating_working_capital.current.receivables?.value).toBe(20);
+    expect(result.operating_working_capital.current.deferred_revenue?.tag).toBe("ContractWithCustomerLiabilityCurrent");
+    expect(result.equity_bridge.debt?.value).toBe(30);
+    expect(result.equity_bridge.excess_cash?.value).toBe(12);
+    expect(result.equity_bridge.investments?.value).toBe(0);
+    expect(result.equity_bridge.notes.join(" ")).toContain("treated as zero");
+  });
+  test("missing operating assets remain explicitly missing, never an invented zero", () => {
+    const result = extractFinancials(raw());
+    expect(result.operating_working_capital.current.inventory).not.toBeNull();
+    expect(result.operating_working_capital_missing_fields).toContain("other_operating_current_assets_current");
+  });
+});
+test("current accrued liabilities fall back to the current OtherAccruedLiabilitiesCurrent concept", () => {
+  const latest = annual(100);
+  const prior = annual(90, { fy: 2024, start: "2023-10-01", end: "2024-09-30" });
+  const instant = (val: number, overrides: Partial<Observation> = {}) => annual(val, { start: undefined, ...overrides });
+  const result = extractFinancials(facts({ Revenues: [latest, prior], OtherAccruedLiabilitiesCurrent: [instant(7), instant(6, { fy: 2024, end: "2024-09-30" })] }));
+  expect(result.operating_working_capital.current.accrued_liabilities).toMatchObject({ value: 7, tag: "OtherAccruedLiabilitiesCurrent" });
+  expect(result.operating_working_capital.prior.accrued_liabilities?.value).toBe(6);
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { peerMultiple, resolvePeerComps, validatePeerTickers } from "./peers";
-import { type DcfData, type FinancialValue } from "./math";
+import { peerMultiple, resolvePeerComps, validatePeerTickers } from "./peers.ts";
+import { type DcfData, type FinancialValue } from "./math.ts";
 const item = (value: number, instant = false): FinancialValue => ({ value, fiscal_year: 2025, tag: "audited", accession_number: "filing", period: { start: instant ? null : "2025-01-01", end: "2025-12-31" } });
 const fixture = (): DcfData => ({ history: { revenue: [item(100)], operating_income: [item(20)] }, financials: { depreciation_amortization: item(5), total_debt: item(100, true), cash: item(50, true), diluted_shares: item(10) } });
 test("peer multiple uses price times audited diluted shares plus debt minus cash over EBIT plus D&A", () => {

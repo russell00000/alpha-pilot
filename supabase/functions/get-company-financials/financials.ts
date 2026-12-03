@@ -10,6 +10,14 @@ export const FIELD_TAGS = {
   pretax_income: ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"],
   interest_expense: ["InterestExpense", "InterestExpenseDebt", "InterestExpenseOther"],
 } as const;
+export const NWC_TAGS = {
+  receivables: ["AccountsReceivableNetCurrent", "ReceivablesNetCurrent", "AccountsAndNotesReceivableNetCurrent"],
+  inventory: ["InventoryNet"],
+  other_operating_current_assets: ["OtherAssetsCurrent"],
+  payables: ["AccountsPayableCurrent"],
+  accrued_liabilities: ["AccruedLiabilitiesCurrent", "OtherAccruedLiabilitiesCurrent"],
+  deferred_revenue: ["ContractWithCustomerLiabilityCurrent", "DeferredRevenueCurrent", "UnearnedRevenueCurrent"],
+} as const;
 export const LINKED_TAGS = {
   cogs: ["CostOfGoodsAndServicesSold", "CostOfRevenue"],
   ppe: ["PropertyPlantAndEquipmentNet", "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization"],
@@ -67,6 +75,7 @@ export function extractFinancials(raw: CompanyFacts) {
       period: { start: selected.start ?? null, end: selected.end },
       form: selected.form, fiscal_period: selected.fp, filed: selected.filed ?? null,
       accession_number: selected.accn ?? null, frame: selected.frame ?? null,
+      components: undefined as unknown[] | undefined,
     };
   };
   const annualRows = (tag: string, unit: string, instant: boolean) => (gaap[tag]?.units[unit] ?? []).filter(row => isAnnual(row, instant)).sort(newest);
@@ -207,6 +216,74 @@ export function extractFinancials(raw: CompanyFacts) {
     const index = linked_missing_fields.indexOf("ppe");
     if (index >= 0) linked_missing_fields.splice(index, 1);
   }
+  // Operating working capital uses only explicit operating accounts. Every
+  // component is required in both periods; absent data stays null and is named.
+  const priorRevenue = history.revenue[1];
+  const alignedAt = (tag: string, end: string | undefined) => (gaap[tag]?.units.USD ?? [])
+    .filter(row => isAnnual(row, true) && Boolean(end) && row.end === end && Boolean(latestRevenue) && row.accn === latestRevenue?.accession_number)
+    .sort((a, b) => (b.filed ?? "").localeCompare(a.filed ?? ""))[0];
+  const selectComponents = (end: string | undefined) => Object.fromEntries(Object.entries(NWC_TAGS).map(([name, tags]) => {
+    for (const tag of tags) {
+      const row = alignedAt(tag, end);
+      if (row) return [name, provenance(row, tag)];
+    }
+    return [name, null];
+  }));
+  const operating_working_capital = {
+    current: selectComponents(latestRevenue?.period.end),
+    prior: selectComponents(priorRevenue?.period.end),
+  };
+  const operating_working_capital_missing_fields = Object.entries(operating_working_capital).flatMap(([period, components]) =>
+    Object.entries(components).filter(([, value]) => !value).map(([name]) => `${name}_${period}`));
+  const zeroLine = (label: string) => latestRevenue ? {
+    value: 0, unit: "USD", tag: `${label}: no such line reported; treated as zero`, taxonomy: "us-gaap",
+    fiscal_year: latestRevenue.fiscal_year, filing_fiscal_year: latestRevenue.filing_fiscal_year,
+    period: latestRevenue.period, form: latestRevenue.form, fiscal_period: latestRevenue.fiscal_period,
+    filed: latestRevenue.filed, accession_number: latestRevenue.accession_number, frame: null,
+    components: undefined,
+  } : null;
+  const bridgeNotes: string[] = [];
+  const selectBridgeLine = (label: string, tags: string[], required = false) => {
+    for (const tag of tags) {
+      const row = alignedAt(tag, latestRevenue?.period.end);
+      if (row) return provenance(row, tag);
+    }
+    if (required) return null;
+    bridgeNotes.push(`${label}: no such SEC line reported in the latest annual filing; treated as zero.`);
+    return zeroLine(label);
+  };
+  const sumBridgeLines = (label: string, lines: (ReturnType<typeof provenance> | null)[], noteWhenEmpty = true) => {
+    const present = lines.filter((line): line is ReturnType<typeof provenance> => Boolean(line));
+    if (!present.length) {
+      if (noteWhenEmpty) bridgeNotes.push(`${label}: no such SEC lines reported in the latest annual filing; treated as zero.`);
+      return zeroLine(label);
+    }
+    return { ...present[0], tag: present.map(line => line.tag).join(" + "),
+      value: present.reduce((sum, line) => sum + line.value, 0), components: present };
+  };
+  const cashLine = selectBridgeLine("Cash and cash equivalents", ["CashAndCashEquivalentsAtCarryingValue"], true);
+  const marketableCurrent = selectBridgeLine("Current marketable securities", ["MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesCurrent", "ShortTermInvestments"]);
+  const marketableNoncurrent = selectBridgeLine("Non-current marketable securities", ["MarketableSecuritiesNoncurrent", "AvailableForSaleSecuritiesNoncurrent", "LongTermInvestments"]);
+  const investments = sumBridgeLines("Marketable securities", [marketableCurrent, marketableNoncurrent], false);
+  // Avoid double counting combined current-debt tags and their components.
+  const currentDebt = alignedAt("DebtCurrent", latestRevenue?.period.end);
+  const currentDebtLines = currentDebt ? [provenance(currentDebt, "DebtCurrent")] : ["LongTermDebtCurrent", "CommercialPaper", "ShortTermBorrowings"].flatMap(tag => {
+    const row = alignedAt(tag, latestRevenue?.period.end); return row ? [provenance(row, tag)] : [];
+  });
+  const noncurrentDebt = alignedAt("DebtNoncurrent", latestRevenue?.period.end);
+  const noncurrentDebtLines = noncurrentDebt ? [provenance(noncurrentDebt, "DebtNoncurrent")] : ["LongTermDebtNoncurrent", "LongTermDebt", "DebtInstrumentCarryingAmount"].flatMap((tag, index, tags) => {
+    if (index > 0 && alignedAt(tags[index - 1], latestRevenue?.period.end)) return [];
+    const row = alignedAt(tag, latestRevenue?.period.end); return row ? [provenance(row, tag)] : [];
+  });
+  const leaseLines = ["FinanceLeaseLiabilityCurrent", "FinanceLeaseLiabilityNoncurrent"].flatMap(tag => {
+    const row = alignedAt(tag, latestRevenue?.period.end); return row ? [provenance(row, tag)] : [];
+  });
+  const debtLine = sumBridgeLines("Interest-bearing debt", [...currentDebtLines, ...noncurrentDebtLines, ...leaseLines]);
+  const preferred = selectBridgeLine("Preferred stock", ["PreferredStockValue", "PreferredStockLiquidationPreferenceValue"]);
+  const nci = selectBridgeLine("Noncontrolling interest", ["MinorityInterest", "RedeemableNoncontrollingInterestEquityCarryingAmount"]);
+  const equity_bridge = { excess_cash: cashLine, investments, debt: debtLine, preferred, nci, notes: bridgeNotes };
+  const equity_bridge_missing_fields = cashLine ? [] : ["excess_cash"];
+
   const auditTags = (tags: string[]) => [...new Set(tags)].map(tag => {
     const rows = gaap[tag]?.units.USD ?? [];
     const selected = aligned(tag);
@@ -240,5 +317,7 @@ export function extractFinancials(raw: CompanyFacts) {
     current_financing: { selected: linked_financials.current_financing, tags: auditTags([...currentTags, "DebtCurrent", "LongTermDebtCurrent", "ShortTermBorrowings", "CommercialPaper"]) },
     noncurrent_financing: { selected: linked_financials.noncurrent_financing, tags: auditTags([...noncurrentTags, "DebtNoncurrent", "LongTermDebtNoncurrent"]) },
   };
-  return { financials, history, missing_fields, linked_financials, linked_missing_fields, extraction_audit };
+  return { financials, history, missing_fields, linked_financials, linked_missing_fields,
+    operating_working_capital, operating_working_capital_missing_fields,
+    equity_bridge, equity_bridge_missing_fields, extraction_audit };
 }

@@ -44,3 +44,10 @@
 - [x] Cross-checks: implied growth g* = (TV_exit x WACC - UFCF10) / (TV_exit + UFCF10), implied multiple = TV_gordon / EBITDA10, visible warning when g* > 4%.
 - [x] Terminal value as % of EV for both methods; 5x5 WACC (+/-1pp) x growth (0 to terminal) EV sensitivity grid; breakeven terminal growth vs market-implied EV via bisection.
 - [x] 109 tests passed; deployed calculate-dcf; live AAPL verified in signed-in UI (g* 7.47% warning, breakeven 8.14%, grid center = headline EV).
+
+# Five-year DCF core and manual model
+- [x] Add pure nopat/fcff/valueFromFcfs with exact A–E regressions, finite-input validation and dual terminal methods.
+- [x] Convert company forecasts to five years, operating-account NWC, 5% ERP, synthetic-rating cost of debt, zero-debt WACC and full equity bridge.
+- [x] Change sensitivity to per-share WACC × growth and add exit-multiple one-way sensitivities.
+- [x] Add authenticated Manual model tab with Test C example and same core endpoint path.
+- [x] Run all 130 Bun tests, deploy both functions, and verify Test C/Test D through a temporary signed-in test user. Live AAPL completes with five columns and full bridge; known logo 404 only. Deno tool cannot run existing bun:test imports; project runner is the verification source.
