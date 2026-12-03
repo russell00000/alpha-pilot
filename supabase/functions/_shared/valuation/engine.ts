@@ -11,7 +11,7 @@ export type PeerMultipleKey = "pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev
 export interface DcfScenarioParams { revenue_growth_shift: number; margin_factor: number; wacc_adjustment: number; exit_multiple: number | null; mid_cycle: boolean }
 export interface DcfRun {
   gordon_per_share: number; gordon_tv_pct: number; exit_per_share: number | null; exit_tv_pct: number | null; wacc: number;
-  base_revenue_growth: number; assumptions: Record<string, unknown>;
+  base_revenue_growth: number; assumptions: Record<string, unknown>; model?: Record<string, unknown>;
 }
 /** Runs a full DCF for one scenario. Throws an Error whose message explains why the DCF is unavailable. */
 export type DcfRunner = (params: DcfScenarioParams) => DcfRun;
@@ -268,6 +268,7 @@ export function buildValuation(input: ValuationInput) {
       targets_reason: input.analyst.targets ? null : input.analyst.targets_reason ?? ANALYST_TARGETS_UNAVAILABLE,
       source: input.analyst.source,
     },
+    dcf_model: dcfRuns.base?.model ?? null,
     peers: { tickers: input.peers.map(p => p.ticker), notes: input.peer_notes ?? [], ...(input.peer_selection ?? {}) },
     target_inputs: { ...input.target, diluted_shares: shares, net_claims: netClaims, net_claims_detail: input.net_claims_detail ?? null, sources: input.target_inputs_source ?? {} },
     warnings, data_sources: input.data_sources,

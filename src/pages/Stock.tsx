@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import Header from "@/components/Header";
 import { useToast } from "@/hooks/use-toast";
 import { useWatchlist } from "@/hooks/useWatchlist";
-import { ForecastChart, type ForecastData } from "@/components/ForecastChart";
+import ValuationSection from "@/components/valuation/ValuationSection";
 import {
   XAxis,
   YAxis,
@@ -66,11 +66,7 @@ interface StockAnalysis {
   priceTargetRationale?: string;
 }
 
-const isBuyRecommendation = (recommendation: StockAnalysis["recommendation"]) =>
-  recommendation === "BUY" || recommendation === "STRONG BUY";
 
-const isSellRecommendation = (recommendation: StockAnalysis["recommendation"]) =>
-  recommendation === "SELL" || recommendation === "STRONG SELL";
 
 interface HistoricalDataPoint {
   date: string;
@@ -114,8 +110,6 @@ const Stock = () => {
   });
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [insiderView, setInsiderView] = useState(false);
-  const [forecast, setForecast] = useState<ForecastData | null>(null);
-  const [isLoadingForecast, setIsLoadingForecast] = useState(false);
 
   // "Why did <sym> move today" — refetches when user navigates between symbols.
   type WhyMoved = {
@@ -451,23 +445,6 @@ const Stock = () => {
     if (isInitialRange.current) { isInitialRange.current = false; return; }
     fetchHistoricalData(activeRange);
   }, [activeRange, fetchHistoricalData]);
-
-  useEffect(() => {
-    if (!symbol) return;
-    let cancelled = false;
-    setIsLoadingForecast(true);
-    setForecast(null);
-    supabase.functions
-      .invoke("stock-forecast", { body: { symbol } })
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (!error && data?.forecast) setForecast(data.forecast as ForecastData);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoadingForecast(false);
-      });
-    return () => { cancelled = true; };
-  }, [symbol]);
 
   // Fetch the daily "why did it move" explanation whenever the symbol changes.
   useEffect(() => {
@@ -906,6 +883,13 @@ const Stock = () => {
           </Suspense>
         </div>
 
+        {/* Valuation: every number comes from the valuation engine's ValuationResult */}
+        {stockData.type === "stock" && symbol && (
+          <div className="mb-6">
+            <ValuationSection ticker={symbol.toUpperCase()} week52={stockDetails?.week52Low && stockDetails?.week52High ? { low: stockDetails.week52Low, high: stockDetails.week52High } : null} />
+          </div>
+        )}
+
         {/* Stock Stats */}
         <div className="grid grid-cols-3 gap-4 mb-6">
           <div className="glass-card p-4">
@@ -957,28 +941,6 @@ const Stock = () => {
                 Current: <span className="text-foreground font-medium">${stockData.price}</span>
               </p>
             </div>
-          </div>
-        )}
-
-        {/* 12-Month Forecast */}
-        {(isLoadingForecast || forecast) && (
-          <div className="glass-card p-6 mb-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-foreground">12-Month Performance Forecast</h3>
-              {forecast?.indicators.numAnalysts ? (
-                <span className="text-xs text-muted-foreground">
-                  Based on {forecast.indicators.numAnalysts} analysts + 5Y price history
-                </span>
-              ) : null}
-            </div>
-            {isLoadingForecast && !forecast ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="w-6 h-6 animate-spin text-primary mr-2" />
-                <span className="text-muted-foreground">Building forecast...</span>
-              </div>
-            ) : forecast ? (
-              <ForecastChart forecast={forecast} />
-            ) : null}
           </div>
         )}
 
@@ -1046,7 +1008,7 @@ const Stock = () => {
         {/* Our Recommendation */}
         <div className="glass-card p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold text-foreground">Our Recommendation</h3>
+            <h3 className="text-lg font-semibold text-foreground">AI analysis</h3>
           </div>
           {isLoadingAnalysis ? (
             <div className="flex items-center justify-center py-8">
@@ -1055,29 +1017,6 @@ const Stock = () => {
             </div>
           ) : stockAnalysis ? (
             <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                <div className={cn(
-                  "inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-lg",
-                  isBuyRecommendation(stockAnalysis.recommendation) && "bg-success/20 text-success",
-                  stockAnalysis.recommendation === "HOLD" && "bg-warning/20 text-warning",
-                  isSellRecommendation(stockAnalysis.recommendation) && "bg-destructive/20 text-destructive"
-                )}>
-                  {isBuyRecommendation(stockAnalysis.recommendation) && <TrendingUp className="w-5 h-5" />}
-                  {isSellRecommendation(stockAnalysis.recommendation) && <TrendingDown className="w-5 h-5" />}
-                  {stockAnalysis.recommendation}
-                </div>
-                <div className="flex gap-2">
-                  <span className={cn(
-                    "text-xs px-2 py-1 rounded-full",
-                    stockAnalysis.riskLevel === "LOW" && "bg-success/10 text-success",
-                    stockAnalysis.riskLevel === "MEDIUM" && "bg-warning/10 text-warning",
-                    stockAnalysis.riskLevel === "HIGH" && "bg-destructive/10 text-destructive"
-                  )}>
-                    {stockAnalysis.riskLevel} risk
-                  </span>
-                </div>
-              </div>
-              <p className="text-muted-foreground">{stockAnalysis.reasoning}</p>
 
               {stockAnalysis.thesis && (
                 <div>
@@ -1149,51 +1088,6 @@ const Stock = () => {
                       </li>
                     ))}
                   </ul>
-                </div>
-              )}
-
-              {stockAnalysis.priceTarget > 0 && (
-                <div className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">Price Target:</span>
-                  <span className={cn(
-                    "font-semibold",
-                    stockAnalysis.priceTarget > parseFloat(stockData.price) ? "text-success" : "text-destructive"
-                  )}>
-                    ${stockAnalysis.priceTarget.toFixed(2)}
-                  </span>
-                  {stockData.price !== "—" && (
-                    <span className="text-xs text-muted-foreground">
-                      ({((stockAnalysis.priceTarget - parseFloat(stockData.price)) / parseFloat(stockData.price) * 100).toFixed(1)}% from current)
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {(stockAnalysis.bullTarget || stockAnalysis.bearTarget) && (
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  {stockAnalysis.bearTarget ? (
-                    <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
-                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Bear</div>
-                      <div className="font-semibold text-destructive">${stockAnalysis.bearTarget.toFixed(2)}</div>
-                    </div>
-                  ) : <div />}
-                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Base</div>
-                    <div className="font-semibold text-primary">${stockAnalysis.priceTarget.toFixed(2)}</div>
-                  </div>
-                  {stockAnalysis.bullTarget ? (
-                    <div className="rounded-lg border border-success/20 bg-success/5 p-3">
-                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Bull</div>
-                      <div className="font-semibold text-success">${stockAnalysis.bullTarget.toFixed(2)}</div>
-                    </div>
-                  ) : <div />}
-                </div>
-              )}
-
-              {stockAnalysis.priceTargetRationale && (
-                <div>
-                  <h4 className="text-sm font-semibold text-foreground mb-1 uppercase tracking-wider">Price Target Rationale</h4>
-                  <p className="text-muted-foreground text-sm leading-relaxed">{stockAnalysis.priceTargetRationale}</p>
                 </div>
               )}
 

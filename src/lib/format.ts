@@ -35,3 +35,19 @@ export function fmtPerShare(value: number | null | undefined): string {
   const s = `$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return value < 0 ? `(${s})` : s;
 }
+
+/** fmtSignedPct(0.153) → "+15.3%"; fmtSignedPct(-0.02) → "−2.0%". Input is a ratio. */
+export function fmtSignedPct(value: number | null | undefined, decimals = 1): string {
+  if (!ok(value)) return DASH;
+  const s = `${Math.abs(value * 100).toFixed(decimals)}%`;
+  return value > 0 ? `+${s}` : value < 0 ? `−${s}` : s;
+}
+
+/** fmtCompactMoney(2.41e12) → "$2.41T"; picks T/B/M automatically; negatives in parentheses. */
+export function fmtCompactMoney(value: number | null | undefined, decimals = 2): string {
+  if (!ok(value)) return DASH;
+  const a = Math.abs(value);
+  const [div, suf] = a >= 1e12 ? [1e12, "T"] : a >= 1e9 ? [1e9, "B"] : a >= 1e6 ? [1e6, "M"] : [1, ""];
+  const s = `$${(a / div).toFixed(decimals)}${suf}`;
+  return value < 0 ? `(${s})` : s;
+}

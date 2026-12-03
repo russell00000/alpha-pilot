@@ -1,0 +1,49 @@
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Reveal } from "@/components/motion/Reveal";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useValuation, ValuationError } from "@/lib/valuation";
+import ValuationCard from "./ValuationCard";
+import HowWeValued from "./HowWeValued";
+import { FootballField, ScenarioCards, ScenarioCone } from "./ScenarioViews";
+import { Card } from "./parts";
+
+export default function ValuationSection({ ticker, week52 }: { ticker: string; week52: { low: number; high: number } | null }) {
+  const q = useValuation(ticker);
+  if (q.isPending) {
+    return (
+      <div className="space-y-6" aria-busy="true" aria-label="Loading valuation">
+        <Card title="Our valuation"><Skeleton className="h-12 w-48" /><Skeleton className="mt-3 h-4 w-64" /><Skeleton className="mt-6 h-3 w-full" /></Card>
+        <Card title={`How we valued ${ticker}`}><div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 w-full" />)}</div></Card>
+      </div>
+    );
+  }
+  if (q.isError) {
+    const signin = q.error instanceof ValuationError && q.error.kind === "signin";
+    return (
+      <Card title="Our valuation">
+        <p className="text-sm text-muted-foreground">{q.error.message}</p>
+        <div className="mt-3">{signin ? <Button asChild size="sm"><Link to="/auth">Sign in</Link></Button> : <Button size="sm" variant="outline" onClick={() => q.refetch()}>Try again</Button>}</div>
+      </Card>
+    );
+  }
+  const v = q.data;
+  if (v.fair_value == null) {
+    return (
+      <Card title="Our valuation">
+        <p className="text-sm text-foreground">We can't compute a valuation for {v.ticker} right now.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Missing or insufficient inputs by method:</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">{v.methods.filter((m) => m.reason).map((m) => <li key={m.id}><span className="text-foreground">{m.label}:</span> {m.reason}</li>)}</ul>
+      </Card>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      <Reveal><ValuationCard v={v} /></Reveal>
+      <Reveal><HowWeValued v={v} /></Reveal>
+      <Reveal><ScenarioCards v={v} /></Reveal>
+      <Reveal><FootballField v={v} week52={week52} /></Reveal>
+      <Reveal><ScenarioCone v={v} /></Reveal>
+    </div>
+  );
+}

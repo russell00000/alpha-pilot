@@ -1,0 +1,154 @@
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { fmtCompactMoney, fmtMultiple, fmtPct, fmtPerShare, fmtSignedPct } from "@/lib/format";
+import { MULTIPLE_LABELS, METHOD_FORMULAS, TYPE_LABELS, TYPE_MEANING, type PeerInputs, type ValuationMethod, type ValuationResult } from "@/lib/valuation";
+import { cn } from "@/lib/utils";
+import { Card, InfoTip, tone } from "./parts";
+import FullModel from "./FullModel";
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <li className="relative border-l border-border pb-6 pl-6 last:pb-0">
+      <span className="absolute -left-3 top-0 flex h-6 w-6 items-center justify-center rounded-full border border-primary/40 bg-background text-xs font-semibold text-primary">{n}</span>
+      <h3 className="mb-2 text-sm font-semibold text-foreground">{title}</h3>
+      <div className="space-y-2 text-sm leading-relaxed text-muted-foreground">{children}</div>
+    </li>
+  );
+}
+
+function PeerChips({ p, source }: { p: PeerInputs; source?: string }) {
+  return (
+    <div className="mt-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        {p.peers.map((x) => (
+          <span key={x.ticker} title={x.reason ?? undefined} className={cn("rounded-md border px-2 py-0.5 text-xs tabular-nums", x.included ? "border-border bg-secondary/60 text-foreground" : "border-dashed border-border text-muted-foreground line-through")}>
+            {x.ticker} {fmtMultiple(x.multiple)}
+          </span>
+        ))}
+      </div>
+      <p className="mt-1 text-xs">Median {MULTIPLE_LABELS[p.multiple_key] ?? p.multiple_key}: <span className="tabular-nums text-foreground">{fmtMultiple(p.median)}</span>{source && <> · Source: {source}</>}{p.peers.some((x) => !x.included) && " · struck-through peers were removed as outliers"}</p>
+    </div>
+  );
+}
+
+function classificationFacts(v: ValuationResult) {
+  const m = v.classification.metrics ?? {};
+  if (v.classification.type === "financial" || v.classification.type === "reit")
+    return `SIC ${m.sic ?? "—"}${v.classification.sic_description ? ` (${v.classification.sic_description})` : ""}`;
+  const parts = [
+    m.revenue_cagr != null && `${m.years_used ?? 5}-yr revenue CAGR ${fmtPct(m.revenue_cagr, 0)}`,
+    m.latest_growth != null && `latest growth ${fmtPct(m.latest_growth, 0)}`,
+    m.growth_std != null && `growth volatility ${fmtPct(m.growth_std, 1)}`,
+    m.margin_std != null && `EBIT margin volatility ${fmtPct(m.margin_std, 1)}`,
+    m.latest_ebit != null && (m.latest_ebit > 0 ? "positive EBIT" : "negative EBIT"),
+    m.positive_fcf_years != null && `positive FCF in ${m.positive_fcf_years} of ${m.fcf_years} years`,
+  ].filter(Boolean);
+  return parts.join(", ");
+}
+
+function MethodResult({ m, v }: { m: ValuationMethod; v: ValuationResult }) {
+  const peerSource = v.peers.source ?? "automated peer screen";
+  const dcf = v.dcf_model;
+  return (
+    <div className="rounded-lg border border-border bg-secondary/30 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex items-center gap-1.5 font-medium text-foreground">{m.label}<InfoTip>{METHOD_FORMULAS[m.id] ?? m.label}</InfoTip></span>
+        <span className="tabular-nums text-foreground">{fmtPerShare(m.value_per_share)}{m.status === "cross_check" && <span className="ml-1 text-xs text-muted-foreground">(cross-check)</span>}</span>
+      </div>
+      {(m.id === "dcf_gordon" || m.id === "dcf_exit") && dcf && (
+        <ul className="mt-2 space-y-1 text-xs">
+          <li>5-year unlevered FCF: <span className="tabular-nums text-foreground">{dcf.projections.map((p) => fmtCompactMoney(p.ufcf, 1)).join(" → ")}</span></li>
+          <li>WACC <span className="tabular-nums text-foreground">{fmtPct(dcf.wacc_build.wacc, 2)}</span> (risk-free {fmtPct(v.risk_free_rate?.rate ?? dcf.wacc_build.risk_free_rate, 2)} as of {v.risk_free_rate?.as_of ?? "—"}, beta {dcf.wacc_build.beta.toFixed(2)}, ERP {fmtPct(dcf.wacc_build.equity_risk_premium, 1)})</li>
+          {m.id === "dcf_gordon"
+            ? <li>Terminal growth <span className="tabular-nums text-foreground">{fmtPct(dcf.terminal.growth_rate, 1)}</span> · terminal value is <span className="tabular-nums text-foreground">{fmtPct(m.tv_pct)}</span> of enterprise value</li>
+            : <li>Exit multiple <span className="tabular-nums text-foreground">{fmtMultiple(m.inputs.exit_multiple_base)}</span> ({m.inputs.exit_multiple_source}) · terminal value is <span className="tabular-nums text-foreground">{fmtPct(m.tv_pct)}</span> of enterprise value</li>}
+        </ul>
+      )}
+      {m.inputs.sub_methods && Object.values(m.inputs.sub_methods as Record<string, PeerInputs>).map((p) => <PeerChips key={p.multiple_key} p={p} source={peerSource} />)}
+      {m.inputs.peers && <PeerChips p={m.inputs as unknown as PeerInputs} source={peerSource} />}
+      {m.id === "dcf_exit" && m.inputs.peer_ev_ebitda && <PeerChips p={m.inputs.peer_ev_ebitda} source={peerSource} />}
+    </div>
+  );
+}
+
+function AnalystBar({ v }: { v: ValuationResult }) {
+  const r = v.analyst.recommendation;
+  if (!r || !r.total) return <p>Analyst recommendations: not available.</p>;
+  const parts = [["Strong buy", r.strong_buy, "bg-success"], ["Buy", r.buy, "bg-success/60"], ["Hold", r.hold, "bg-muted-foreground/50"], ["Sell", r.sell, "bg-destructive/60"], ["Strong sell", r.strong_sell, "bg-destructive"]] as const;
+  return (
+    <div>
+      <p>Analyst consensus ({r.total} opinions, {r.period}):</p>
+      <div className="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-secondary">{parts.map(([l, n, c]) => n > 0 && <div key={l} className={c} style={{ width: `${(n / r.total) * 100}%` }} />)}</div>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">{parts.map(([l, n]) => <span key={l}>{l} <span className="tabular-nums text-foreground">{n}</span></span>)}</div>
+    </div>
+  );
+}
+
+function whatWouldChange(v: ValuationResult): string[] {
+  const out: string[] = [];
+  const c = v.confidence.metrics;
+  if (c.data_completeness < 1) out.push("Data for the dropped methods, so more of the intended blend can be used.");
+  if (c.method_spread != null && c.method_spread >= 0.35) out.push("Closer agreement between methods — today they are spread across " + fmtPct(c.method_spread, 0) + " of fair value.");
+  if (c.dcf_terminal_value_share != null && c.dcf_terminal_value_share >= 0.75) out.push("Less reliance on terminal value — it is " + fmtPct(c.dcf_terminal_value_share, 0) + " of DCF enterprise value.");
+  if (v.dcf_model?.wacc_build.cost_of_debt_estimated) out.push("Disclosed interest expense, replacing the estimated cost of debt.");
+  if (v.classification.type === "unprofitable_growth") out.push("Sustained positive earnings or cash flow; confidence is capped at Low until then.");
+  if (!out.length) out.push("Large changes in reported results, peer multiples or interest rates would move the value; each input is shown above.");
+  return out;
+}
+
+export default function HowWeValued({ v }: { v: ValuationResult }) {
+  const [open, setOpen] = useState(false);
+  const type = v.classification.type;
+  const used = v.methods.filter((m) => m.status === "used" && m.weight > 0);
+  const dropped = v.methods.filter((m) => m.status === "dropped");
+  const checks = v.methods.filter((m) => m.status === "cross_check");
+  const noDcf = type === "financial" || type === "reit";
+  return (
+    <Card title={`How we valued ${v.ticker}`}>
+      <ol className="ml-3">
+        <Step n={1} title="What kind of company this is">
+          <p><span className="text-foreground">{classificationFacts(v)}</span> → <span className="font-medium text-primary">{TYPE_LABELS[type] ?? type}</span>.</p>
+          <p className="text-xs">Rule: {v.classification.rule}</p>
+          <p>{TYPE_MEANING[type]}</p>
+        </Step>
+        <Step n={2} title="Methods we used and why">
+          <ul className="space-y-1">{used.map((m) => <li key={m.id}><span className="text-foreground">{m.label}</span> — weight <span className="tabular-nums text-foreground">{fmtPct(m.weight, 0)}</span>{Math.abs(m.weight - m.default_weight) > 1e-9 && <> (default {fmtPct(m.default_weight, 0)})</>}</li>)}</ul>
+          {checks.length > 0 && <p>Cross-checks shown with no weight: {checks.map((m) => m.label).join(", ")}.</p>}
+          {dropped.length > 0 && <ul className="space-y-1">{dropped.map((m) => <li key={m.id}><span className="text-foreground">{m.label}</span> dropped: {m.reason}</li>)}</ul>}
+          {v.weights.renormalization_notes.map((n) => <p key={n} className="text-xs">{n}</p>)}
+          {noDcf && <p>No discounted cash flow model: {type === "financial" ? "a bank's debt and deposits are its operating business, so free cash flow to the firm isn't meaningful." : "REIT cash flow is better measured by funds from operations than by free cash flow after property spending."}</p>}
+        </Step>
+        <Step n={3} title="What each method says">
+          <div className="space-y-2">{[...used, ...checks].map((m) => <MethodResult key={m.id} m={m} v={v} />)}</div>
+        </Step>
+        <Step n={4} title="Blend → fair value">
+          {v.fair_value != null ? (
+            <p className="tabular-nums text-foreground">
+              {used.map((m, i) => <span key={m.id}>{i > 0 && " + "}{fmtPct(m.weight, 0)} × {fmtPerShare(m.value_per_share)}</span>)} = <span className="hero-number font-semibold">{fmtPerShare(v.fair_value)}</span>
+            </p>
+          ) : <p>No method had enough data to produce a value.</p>}
+        </Step>
+        <Step n={5} title="Compared with the market">
+          <p>Current price <span className="tabular-nums text-foreground">{fmtPerShare(v.price.value)}</span>{v.price.as_of && <> ({new Date(v.price.as_of).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} · {v.price.source.replace(/[()]/g, "")})</>} · our fair value is <span className={cn("tabular-nums", tone(v.upside))}>{fmtSignedPct(v.upside)}</span> from it.</p>
+          <AnalystBar v={v} />
+          {v.analyst.targets
+            ? <p>Analyst price targets: mean {fmtPerShare(v.analyst.targets.mean)}, low {fmtPerShare(v.analyst.targets.low)}, high {fmtPerShare(v.analyst.targets.high)}.</p>
+            : <p>Analyst price targets: {v.analyst.targets_reason ?? "not available on current data plan"}.</p>}
+        </Step>
+        <Step n={6} title="How confident we are and what would change it">
+          <p><span className="text-foreground">{v.confidence.level} confidence.</span> {v.confidence.reasons.join(" ")}</p>
+          <ul className="list-disc space-y-1 pl-4">{whatWouldChange(v).map((t) => <li key={t}>{t}</li>)}</ul>
+          {v.warnings.length > 0 && <ul className="space-y-1 text-xs text-warning">{v.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+        </Step>
+      </ol>
+      {v.dcf_model ? (
+        <div className="mt-5">
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+            {open ? "Hide the full model" : "See the full model"}<ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
+          </button>
+          {open && <FullModel m={v.dcf_model} exitSource={v.methods.find((m) => m.id === "dcf_exit")?.inputs.exit_multiple_source ?? "peer median EV/EBITDA"} />}
+        </div>
+      ) : noDcf ? null : <p className="mt-5 text-xs text-muted-foreground">The full DCF model isn't available for this company: {v.methods.find((m) => m.id === "dcf_gordon")?.reason ?? "DCF inputs unavailable"}.</p>}
+    </Card>
+  );
+}
