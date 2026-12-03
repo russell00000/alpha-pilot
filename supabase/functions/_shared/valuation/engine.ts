@@ -1,0 +1,283 @@
+import { ANALYST_TARGETS_UNAVAILABLE, CONFIDENCE, DEFAULT_WEIGHTS, PEERS, RISK, SCENARIOS, SCENARIO_PROBABILITIES, VERDICT,
+  type CompanyType, type MethodId, type ScenarioName, type ScenarioSpec } from "./config.ts";
+import { classifyCompany, type Classification, type YearRow } from "./classify.ts";
+import { isNum, quantile } from "./stats.ts";
+
+export interface PeerMetrics {
+  ticker: string; market_cap: number | null;
+  pe_ttm?: number | null; forward_pe?: number | null; pb?: number | null; ev_ebitda?: number | null; ev_sales?: number | null; p_ffo?: number | null;
+}
+export type PeerMultipleKey = "pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo";
+export interface DcfScenarioParams { revenue_growth_shift: number; margin_factor: number; wacc_adjustment: number; exit_multiple: number | null; mid_cycle: boolean }
+export interface DcfRun {
+  gordon_per_share: number; gordon_tv_pct: number; exit_per_share: number | null; exit_tv_pct: number | null; wacc: number;
+  base_revenue_growth: number; assumptions: Record<string, unknown>;
+}
+/** Runs a full DCF for one scenario. Throws an Error whose message explains why the DCF is unavailable. */
+export type DcfRunner = (params: DcfScenarioParams) => DcfRun;
+
+export interface AnalystInput {
+  recommendation: { period: string; strong_buy: number; buy: number; hold: number; sell: number; strong_sell: number } | null;
+  targets: { mean: number; high: number | null; low: number | null; count: number | null } | null;
+  targets_reason?: string | null; source: string;
+}
+export interface ValuationInput {
+  ticker: string; company_name: string | null; as_of: string;
+  price: number; price_as_of: string | null; price_source: string;
+  sic: number | null; sic_description: string | null; years: YearRow[];
+  diluted_shares: number | null;
+  /** Debt + preferred + NCI − cash − investments (dollars) for EV → equity; null when the audited bridge is unavailable. */
+  net_claims: number | null; net_claims_detail?: Record<string, unknown>;
+  target: { eps_ttm: number | null; forward_eps: number | null; bvps: number | null; ebitda_ttm: number | null; sales_ttm: number | null;
+    ffo_per_share: number | null; mid_cycle_ebitda: number | null };
+  target_inputs_source?: Record<string, string>;
+  peers: PeerMetrics[]; peer_notes?: string[];
+  dcf: DcfRunner | null; dcf_unavailable_reason?: string | null;
+  beta: number | null; volatility_1y: number | null;
+  analyst: AnalystInput; data_sources: { name: string; used_for: string; as_of?: string | null }[]; warnings?: string[];
+}
+
+const LABELS: Record<MethodId, string> = {
+  dcf_gordon: "DCF (Gordon growth)", dcf_exit: "DCF (exit multiple)", peer_comps: "Peer comps (P/E, EV/EBITDA)",
+  forward_multiples: "Forward multiples (forward P/E, EV/EBITDA)", ev_ebitda: "EV/EBITDA comps", ev_sales: "EV/Sales comps",
+  pb: "Price / book comps", pe: "Price / earnings comps", p_ffo: "Price / FFO comps",
+};
+const SCENARIO_NAMES: ScenarioName[] = ["bear", "base", "bull"];
+const fin = (v: unknown): number | null => isNum(v) ? v : null;
+
+export interface PeerStats { key: PeerMultipleKey; values: { ticker: string; multiple: number; included: boolean; reason: string | null }[]; used: number[]; median: number | null; p25: number | null; p75: number | null }
+/** Positive finite multiples, Tukey 1.5×IQR outlier removal, median not mean. */
+export function peerStats(peers: PeerMetrics[], key: PeerMultipleKey): PeerStats {
+  const raw = peers.flatMap(p => { const m = p[key]; return isNum(m) ? [{ ticker: p.ticker, multiple: m }] : []; });
+  const positive = raw.filter(r => r.multiple > 0);
+  let lo = -Infinity, hi = Infinity;
+  if (positive.length >= PEERS.iqr_min_count) {
+    const q1 = quantile(positive.map(r => r.multiple), 0.25) as number, q3 = quantile(positive.map(r => r.multiple), 0.75) as number;
+    lo = q1 - PEERS.iqr_k * (q3 - q1); hi = q3 + PEERS.iqr_k * (q3 - q1);
+  }
+  const values = raw.map(r => {
+    const reason = r.multiple <= 0 ? "Nonpositive multiple" : r.multiple < lo || r.multiple > hi ? `Outlier outside ${PEERS.iqr_k}× IQR fences` : null;
+    return { ...r, included: reason === null, reason };
+  });
+  const used = values.filter(v => v.included).map(v => v.multiple);
+  const ok = used.length >= PEERS.min_multiples;
+  return { key, values, used, median: ok ? quantile(used, 0.5) : null, p25: ok ? quantile(used, 0.25) : null, p75: ok ? quantile(used, 0.75) : null };
+}
+
+export interface MethodResult {
+  id: MethodId; label: string; status: "used" | "dropped" | "cross_check"; default_weight: number; weight: number;
+  value_per_share: number | null; reason: string | null; inputs: Record<string, unknown>;
+  scenarios: Record<ScenarioName, number | null>; tv_pct?: number | null;
+}
+
+/** Re-normalizes weights over available methods; zero-weight methods never receive weight. */
+export function normalizeWeights(defaults: Partial<Record<MethodId, number>>, available: Set<MethodId>) {
+  const entries = Object.entries(defaults) as [MethodId, number][];
+  const total = entries.filter(([id, w]) => available.has(id) && w > 0).reduce((s, [, w]) => s + w, 0);
+  const weights: Partial<Record<MethodId, number>> = {};
+  for (const [id, w] of entries) weights[id] = total > 0 && available.has(id) ? w / total : 0;
+  const defaultTotal = entries.reduce((s, [, w]) => s + w, 0);
+  return { weights, available_share: defaultTotal > 0 ? total / defaultTotal : 0 };
+}
+
+export function verdictFor(upside: number | null) {
+  if (upside === null) return "Insufficient data" as const;
+  if (upside >= VERDICT.undervalued_min_upside) return "Undervalued" as const;
+  if (upside <= VERDICT.overvalued_max_upside) return "Overvalued" as const;
+  return "Fairly valued" as const;
+}
+
+export function riskLabel(beta: number | null, volatility: number | null) {
+  const reasons: string[] = [];
+  if (beta === null && volatility === null) return { label: null, beta, volatility_1y: volatility, reasons: ["Beta and one-year volatility unavailable"], thresholds: RISK };
+  const high = (beta !== null && beta > RISK.beta_high) || (volatility !== null && volatility > RISK.volatility_high);
+  const low = (beta === null || beta < RISK.beta_low) && (volatility === null || volatility < RISK.volatility_low);
+  if (beta !== null) reasons.push(`Beta ${beta.toFixed(2)} (low < ${RISK.beta_low}, high > ${RISK.beta_high})`); else reasons.push("Beta unavailable");
+  if (volatility !== null) reasons.push(`1-year volatility ${(volatility * 100).toFixed(1)}% (low < ${RISK.volatility_low * 100}%, high > ${RISK.volatility_high * 100}%)`); else reasons.push("1-year volatility unavailable");
+  return { label: high ? "High" as const : low ? "Low" as const : "Medium" as const, beta, volatility_1y: volatility, reasons, thresholds: RISK };
+}
+
+function scenarioGrowthShift(spec: ScenarioSpec, baseGrowth: number) {
+  return spec.growth_shift_sign * Math.max(spec.growth_shift_min_abs, Math.abs(baseGrowth) * spec.growth_shift_rel);
+}
+
+export function buildValuation(input: ValuationInput) {
+  const warnings = [...(input.warnings ?? [])];
+  const classification: Classification = classifyCompany(input.sic, input.years);
+  const type: CompanyType = classification.type;
+  const defaults = DEFAULT_WEIGHTS[type];
+  const shares = fin(input.diluted_shares), netClaims = fin(input.net_claims), price = input.price;
+  const t = input.target;
+  const stats = Object.fromEntries((["pe_ttm", "forward_pe", "pb", "ev_ebitda", "ev_sales", "p_ffo"] as PeerMultipleKey[]).map(k => [k, peerStats(input.peers, k)])) as Record<PeerMultipleKey, PeerStats>;
+  const pick = (s: PeerStats, name: ScenarioName) => name === "bear" ? s.p25 : name === "bull" ? s.p75 : s.median;
+  const peerInputs = (s: PeerStats) => ({ multiple_key: s.key, median: s.median, p25: s.p25, p75: s.p75, peers: s.values });
+
+  // Equity-direct and EV-based comps. EV methods: EV → equity bridge → per share. Never P/E on EBITDA.
+  const equityComp = (key: PeerMultipleKey, metric: number | null, metricName: string) => (name: ScenarioName) => {
+    const m = pick(stats[key], name);
+    if (m === null) throw new Error(`Fewer than ${PEERS.min_multiples} usable peer ${key} multiples`);
+    if (metric === null || metric <= 0) throw new Error(`Target ${metricName} unavailable or nonpositive`);
+    return m * metric;
+  };
+  const evComp = (key: PeerMultipleKey, metric: number | null, metricName: string) => (name: ScenarioName) => {
+    const m = pick(stats[key], name);
+    if (m === null) throw new Error(`Fewer than ${PEERS.min_multiples} usable peer ${key} multiples`);
+    if (metric === null || metric <= 0) throw new Error(`Target ${metricName} unavailable or nonpositive`);
+    if (netClaims === null) throw new Error("Audited equity bridge (debt, cash, investments, preferred, NCI) unavailable");
+    if (shares === null || shares <= 0) throw new Error("Audited diluted shares unavailable");
+    return (m * metric - netClaims) / shares;
+  };
+  const blendOf = (parts: Record<string, (n: ScenarioName) => number>) => {
+    const reasons: string[] = [];
+    return { reasons, run: (name: ScenarioName) => {
+      const values: number[] = [];
+      for (const [label, fn] of Object.entries(parts)) {
+        try { values.push(fn(name)); } catch (e) { if (name === "base") reasons.push(`${label}: ${(e as Error).message}`); }
+      }
+      if (!values.length) throw new Error(reasons.join("; ") || "No sub-multiple available");
+      return values.reduce((s, v) => s + v, 0) / values.length;
+    } };
+  };
+
+  // DCF scenario runs (full reruns).
+  const midCycle = type === "cyclical";
+  const exitBase = stats.ev_ebitda.median;
+  const dcfRuns: Partial<Record<ScenarioName, DcfRun>> = {};
+  const dcfErrors: Partial<Record<ScenarioName, string>> = {};
+  const needsDcf = Boolean(defaults.dcf_gordon !== undefined || defaults.dcf_exit !== undefined);
+  if (needsDcf && input.dcf) {
+    let baseGrowth = 0;
+    for (const name of ["base", "bear", "bull"] as ScenarioName[]) {
+      const spec = SCENARIOS[name];
+      try {
+        const run = input.dcf({ revenue_growth_shift: name === "base" ? 0 : scenarioGrowthShift(spec, baseGrowth), margin_factor: spec.margin_factor,
+          wacc_adjustment: spec.wacc_adjustment, exit_multiple: exitBase === null ? null : exitBase * spec.exit_multiple_factor, mid_cycle: midCycle });
+        if (name === "base") baseGrowth = run.base_revenue_growth;
+        dcfRuns[name] = run;
+      } catch (e) { dcfErrors[name] = e instanceof Error ? e.message : "DCF unavailable"; if (name === "base") break; }
+    }
+  }
+  const dcfReason = !input.dcf ? input.dcf_unavailable_reason ?? "DCF inputs unavailable" : dcfErrors.base ?? null;
+
+  const builders: Partial<Record<MethodId, { run: (n: ScenarioName) => number; inputs: Record<string, unknown>; precheck?: string | null; tv?: (n: ScenarioName) => number | null }>> = {};
+  builders.dcf_gordon = { precheck: dcfReason, run: n => { const r = dcfRuns[n]; if (!r) throw new Error(dcfErrors[n] ?? "DCF unavailable"); return r.gordon_per_share; },
+    tv: n => dcfRuns[n]?.gordon_tv_pct ?? null, inputs: { mid_cycle_margins: midCycle, base: dcfRuns.base?.assumptions ?? null } };
+  builders.dcf_exit = { precheck: dcfReason ?? (exitBase === null ? `Fewer than ${PEERS.min_multiples} usable peer EV/EBITDA multiples for the exit multiple (own multiple is not used: circular)` : null),
+    run: n => { const r = dcfRuns[n]; if (!r || r.exit_per_share === null) throw new Error(dcfErrors[n] ?? "Exit-multiple DCF unavailable"); return r.exit_per_share; },
+    tv: n => dcfRuns[n]?.exit_tv_pct ?? null, inputs: { exit_multiple_base: exitBase, exit_multiple_source: "peer median EV/EBITDA", mid_cycle_margins: midCycle, peer_ev_ebitda: peerInputs(stats.ev_ebitda) } };
+  const pe = blendOf({ "P/E": equityComp("pe_ttm", t.eps_ttm, "trailing EPS"), "EV/EBITDA": evComp("ev_ebitda", t.ebitda_ttm, "EBITDA") });
+  builders.peer_comps = { run: pe.run, inputs: { target_eps_ttm: t.eps_ttm, target_ebitda_ttm: t.ebitda_ttm, net_claims: netClaims, diluted_shares: shares,
+    sub_methods: { pe: peerInputs(stats.pe_ttm), ev_ebitda: peerInputs(stats.ev_ebitda) }, sub_method_notes: pe.reasons } };
+  const fwd = blendOf({ "Forward P/E": equityComp("forward_pe", t.forward_eps, "forward EPS"), "EV/EBITDA (trailing; forward EBITDA estimates not available on current data plan)": evComp("ev_ebitda", t.ebitda_ttm, "EBITDA") });
+  builders.forward_multiples = { run: fwd.run, inputs: { target_forward_eps: t.forward_eps, target_ebitda_ttm: t.ebitda_ttm, net_claims: netClaims, diluted_shares: shares,
+    sub_methods: { forward_pe: peerInputs(stats.forward_pe), ev_ebitda: peerInputs(stats.ev_ebitda) }, sub_method_notes: fwd.reasons } };
+  const ebitdaForComps = midCycle ? fin(t.mid_cycle_ebitda) : fin(t.ebitda_ttm);
+  builders.ev_ebitda = { run: evComp("ev_ebitda", ebitdaForComps, midCycle ? "mid-cycle EBITDA" : "EBITDA"),
+    inputs: { target_ebitda: ebitdaForComps, ebitda_basis: midCycle ? "mid-cycle (lookback-average EBIT margin × latest revenue + latest D&A)" : "trailing twelve months", net_claims: netClaims, diluted_shares: shares, ...peerInputs(stats.ev_ebitda) } };
+  builders.ev_sales = { run: evComp("ev_sales", fin(t.sales_ttm), "revenue"), inputs: { target_sales_ttm: t.sales_ttm, basis: "trailing (forward revenue estimates not available on current data plan)", net_claims: netClaims, diluted_shares: shares, ...peerInputs(stats.ev_sales) } };
+  builders.pb = { run: equityComp("pb", fin(t.bvps), "book value per share"), inputs: { target_bvps: t.bvps, ...peerInputs(stats.pb) } };
+  builders.pe = { run: equityComp("pe_ttm", fin(t.eps_ttm), "trailing EPS"), inputs: { target_eps_ttm: t.eps_ttm, ...peerInputs(stats.pe_ttm) } };
+  builders.p_ffo = { run: equityComp("p_ffo", fin(t.ffo_per_share), "FFO per share"), inputs: { target_ffo_per_share: t.ffo_per_share, ffo_definition: "Net income + D&A − gains on real-estate sales (audited SEC annual)", ...peerInputs(stats.p_ffo) } };
+
+  const methods: MethodResult[] = (Object.entries(defaults) as [MethodId, number][]).map(([id, w]) => {
+    const b = builders[id]!;
+    const scenarios = { bear: null, base: null, bull: null } as Record<ScenarioName, number | null>;
+    let reason: string | null = b.precheck ?? null;
+    if (!reason) {
+      for (const n of SCENARIO_NAMES) {
+        try { const v = b.run(n); scenarios[n] = isNum(v) ? v : null; if (!isNum(v) && n === "base") reason = "Nonfinite value"; }
+        catch (e) { if (n === "base") reason = e instanceof Error ? e.message : "Unavailable"; }
+      }
+      if (!reason && (scenarios.base as number) <= 0) reason = `Nonpositive per-share value (${(scenarios.base as number).toFixed(2)})`;
+    }
+    if (reason) for (const n of SCENARIO_NAMES) scenarios[n] = null;
+    return { id, label: LABELS[id], status: reason ? "dropped" : w === 0 ? "cross_check" : "used", default_weight: w, weight: 0,
+      value_per_share: reason ? null : scenarios.base, reason, inputs: b.inputs, scenarios, tv_pct: reason || !b.tv ? null : fin(b.tv("base")) };
+  });
+  const available = new Set(methods.filter(m => m.status === "used").map(m => m.id));
+  const norm = normalizeWeights(defaults, available);
+  for (const m of methods) m.weight = norm.weights[m.id] ?? 0;
+  const dropped = methods.filter(m => m.status === "dropped" && m.default_weight > 0);
+  const renormalization_notes = dropped.map(m => `${m.label} dropped (${m.reason}); its ${(m.default_weight * 100).toFixed(0)}% default weight was re-allocated pro rata.`);
+
+  const blend = (name: ScenarioName) => {
+    let total = 0, weight = 0;
+    for (const m of methods) {
+      if (m.status !== "used" || m.weight <= 0) continue;
+      const v = name === "base" ? m.value_per_share : m.scenarios[name] ?? m.value_per_share;
+      if (v === null) continue;
+      total += m.weight * v; weight += m.weight;
+    }
+    return weight > 0 ? total / weight : null;
+  };
+  const fair_value = blend("base");
+  const upside = fair_value === null ? null : fair_value / price - 1;
+  const scenarioAssumptions = (name: ScenarioName) => {
+    const s = SCENARIOS[name];
+    return { revenue_growth_shift: dcfRuns.base ? scenarioGrowthShift(s, dcfRuns.base.base_revenue_growth) : null, margin_factor: s.margin_factor,
+      wacc_adjustment: s.wacc_adjustment, exit_multiple_factor: s.exit_multiple_factor, exit_multiple: exitBase === null ? null : exitBase * s.exit_multiple_factor,
+      peer_multiple_percentile: s.peer_quantile, dcf_assumptions: dcfRuns[name]?.assumptions ?? null, dcf_error: dcfErrors[name] ?? null };
+  };
+  const scenarios = Object.fromEntries(SCENARIO_NAMES.map(n => {
+    const value = blend(n);
+    return [n, { value, move: value === null ? null : value / price - 1, probability: SCENARIO_PROBABILITIES[n], assumptions: scenarioAssumptions(n) }];
+  })) as Record<ScenarioName, { value: number | null; move: number | null; probability: number; assumptions: ReturnType<typeof scenarioAssumptions> }>;
+  const sv = SCENARIO_NAMES.map(n => scenarios[n].value);
+  const probability_weighted_value = sv.every(isNum) ? SCENARIO_NAMES.reduce((s, n) => s + SCENARIO_PROBABILITIES[n] * (scenarios[n].value as number), 0) : null;
+  if (sv.every(isNum) && !((sv[0] as number) <= (sv[1] as number) && (sv[1] as number) <= (sv[2] as number))) warnings.push("Scenario values are not ordered bear ≤ base ≤ bull; review method inputs.");
+
+  // Confidence.
+  const reasons: string[] = [];
+  let level: 0 | 1 | 2 = 2; // 2 High, 1 Medium, 0 Low
+  const lower = (to: 0 | 1, why: string) => { reasons.push(why); if (to < level) level = to; };
+  const used = methods.filter(m => m.status === "used" && m.weight > 0 && m.value_per_share !== null);
+  const values = used.map(m => m.value_per_share as number);
+  const spread = fair_value && values.length >= 2 ? (Math.max(...values) - Math.min(...values)) / fair_value : null;
+  const dcfUsed = used.filter(m => (m.id === "dcf_gordon" || m.id === "dcf_exit") && isNum(m.tv_pct));
+  const dcfWeight = dcfUsed.reduce((s, m) => s + m.weight, 0);
+  const tvPct = dcfWeight > 0 ? dcfUsed.reduce((s, m) => s + m.weight * (m.tv_pct as number), 0) / dcfWeight : null;
+  if (fair_value === null) lower(0, "No valuation method had sufficient data.");
+  if (norm.available_share < CONFIDENCE.completeness_low) lower(0, `Only ${(norm.available_share * 100).toFixed(0)}% of default method weight had data.`);
+  else if (norm.available_share < CONFIDENCE.completeness_high) lower(1, `${(norm.available_share * 100).toFixed(0)}% of default method weight had data.`);
+  if (values.length < 2 && fair_value !== null) lower(1, "Only one weighted method: no cross-method agreement check.");
+  if (spread !== null && spread > CONFIDENCE.spread_low) lower(0, `Methods disagree widely: spread ${(spread * 100).toFixed(0)}% of fair value.`);
+  else if (spread !== null && spread > CONFIDENCE.spread_medium) lower(1, `Methods disagree: spread ${(spread * 100).toFixed(0)}% of fair value.`);
+  if (tvPct !== null && tvPct > CONFIDENCE.tv_low) lower(0, `Terminal value is ${(tvPct * 100).toFixed(0)}% of DCF enterprise value.`);
+  else if (tvPct !== null && tvPct > CONFIDENCE.tv_medium) lower(1, `Terminal value is ${(tvPct * 100).toFixed(0)}% of DCF enterprise value.`);
+  if (CONFIDENCE.capped_low.includes(type)) lower(0, `Confidence capped at Low for ${type.replace(/_/g, " ")} companies.`);
+  if (dcfRuns.base?.assumptions?.cost_of_debt_estimated) reasons.push("DCF cost of debt is an estimate (risk-free + 1%): current-year interest expense is not separately disclosed.");
+  if (!reasons.length) reasons.push("Complete data, methods agree and terminal value share is moderate.");
+  const confidenceLevel = (["Low", "Medium", "High"] as const)[level];
+
+  const verdictLabel = verdictFor(upside);
+  const rec = input.analyst.recommendation;
+  const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
+  const result = {
+    engine_version: "valuation-v2.0", ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
+    price: { value: price, as_of: input.price_as_of, source: input.price_source },
+    classification: { ...classification, sic_description: input.sic_description },
+    weights: { defaults, normalized: norm.weights, available_share: norm.available_share, renormalization_notes },
+    methods, fair_value, upside, scenarios, probability_weighted_value, probability_weights: SCENARIO_PROBABILITIES,
+    verdict: { label: verdictLabel, upside, confidence: confidenceLevel,
+      text: verdictLabel === "Insufficient data" ? "Insufficient data" : `${verdictLabel} · ${confidenceLevel} confidence`, thresholds: VERDICT },
+    confidence: { level: confidenceLevel, reasons, metrics: { data_completeness: norm.available_share, method_spread: spread, dcf_terminal_value_share: tvPct } },
+    risk: riskLabel(fin(input.beta), fin(input.volatility_1y)),
+    analyst: {
+      recommendation: rec ? { ...rec, total: recTotal } : null,
+      targets: input.analyst.targets,
+      targets_reason: input.analyst.targets ? null : input.analyst.targets_reason ?? ANALYST_TARGETS_UNAVAILABLE,
+      source: input.analyst.source,
+    },
+    peers: { tickers: input.peers.map(p => p.ticker), notes: input.peer_notes ?? [] },
+    target_inputs: { ...input.target, diluted_shares: shares, net_claims: netClaims, net_claims_detail: input.net_claims_detail ?? null, sources: input.target_inputs_source ?? {} },
+    warnings, data_sources: input.data_sources,
+  };
+  assertNoNonFinite(result);
+  return result;
+}
+export type ValuationResult = ReturnType<typeof buildValuation>;
+
+export function assertNoNonFinite(value: unknown, path = "result"): void {
+  if (typeof value === "number" && !Number.isFinite(value)) throw new Error(`Valuation produced a non-finite ${path}.`);
+  if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) assertNoNonFinite(v, `${path}.${k}`);
+}

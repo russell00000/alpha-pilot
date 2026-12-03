@@ -754,6 +754,28 @@ export type Database = {
         }
         Relationships: []
       }
+      valuations: {
+        Row: {
+          as_of: string
+          inputs_hash: string
+          result: NonNullable<Json>
+          ticker: string
+        }
+        ComputedFields: never
+        Insert: {
+          as_of?: string
+          inputs_hash: string
+          result: NonNullable<Json>
+          ticker: string
+        }
+        Update: {
+          as_of?: string
+          inputs_hash?: string
+          result?: NonNullable<Json>
+          ticker?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       screener_view: {

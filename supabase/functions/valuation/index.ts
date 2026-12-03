@@ -1,0 +1,221 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
+import { boundedFetch, DataTimeoutError, TEMPORARY_DATA_MESSAGE } from "../_shared/bounded-fetch.ts";
+import { createTreasuryLoader } from "../_shared/dcf/treasury-cache.ts";
+import type { DcfData, FinancialValue } from "../_shared/dcf/math.ts";
+import { buildValuation, type PeerMetrics } from "../_shared/valuation/engine.ts";
+import { classifyCompany, type YearRow } from "../_shared/valuation/classify.ts";
+import { createDcfRunner, midCycleMargin } from "../_shared/valuation/dcf-runner.ts";
+import { ANALYST_TARGETS_UNAVAILABLE, PEERS } from "../_shared/valuation/config.ts";
+import { annualizedVolatility, isNum } from "../_shared/valuation/stats.ts";
+
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const FINNHUB = "https://finnhub.io/api/v1";
+const KEY = Deno.env.get("FINNHUB_API_KEY") ?? "";
+const Body = z.object({ ticker: z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/), refresh: z.boolean().optional() }).strict();
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status,
+  headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+const finnhub = async (path: string) => {
+  const r = await boundedFetch(`${FINNHUB}/${path}${path.includes("?") ? "&" : "?"}token=${KEY}`);
+  if (r.status === 403 || r.status === 401) { await r.body?.cancel(); return { forbidden: true as const, data: null }; }
+  if (!r.ok) { await r.body?.cancel(); throw new Error(`Finnhub ${r.status}`); }
+  return { forbidden: false as const, data: await r.json() };
+};
+const pool = async <T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>) => {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += limit) out.push(...await Promise.all(items.slice(i, i + limit).map(fn)));
+  return out;
+};
+const num = (v: unknown) => isNum(v) ? v : null;
+const pos = (v: unknown) => isNum(v) && v > 0 ? v : null;
+
+async function sha256(text: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return reply({ error: "Use POST with a ticker." }, 405);
+  const authorization = req.headers.get("Authorization");
+  if (!authorization?.startsWith("Bearer ")) return reply({ error: "Sign in to view valuations." }, 401);
+  const url = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anon || !service || !KEY) return reply({ error: "Valuation service is not configured." }, 503);
+  const client = createClient(url, anon, { global: { headers: { Authorization: authorization }, fetch: boundedFetch } });
+  const { data: claims, error: authError } = await client.auth.getClaims(authorization.slice(7));
+  if (authError || !claims?.claims?.sub) return reply({ error: "Invalid or expired sign-in." }, 401);
+  let body: unknown;
+  try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body." }, 400); }
+  const parsed = Body.safeParse(body);
+  if (!parsed.success) return reply({ error: "Send a valid ticker, for example AAPL.", fields: parsed.error.flatten().fieldErrors }, 400);
+  const ticker = parsed.data.ticker.toUpperCase().replace(/\./g, "-");
+  const db = createClient(url, service, { auth: { persistSession: false }, global: { fetch: boundedFetch } });
+
+  try {
+    const loadFinancials = async (symbol: string) => {
+      const { data, error } = await client.functions.invoke("get-company-financials", { body: { ticker: symbol } });
+      if (error) {
+        const context = (error as { context?: Response }).context;
+        const detail = context ? await context.json().catch(() => null) : null;
+        throw Object.assign(new Error(detail?.error ?? TEMPORARY_DATA_MESSAGE), { status: context?.status ?? 503 });
+      }
+      return data;
+    };
+    const [financials, quoteRes] = await Promise.all([loadFinancials(ticker), finnhub(`quote?symbol=${ticker}`)]);
+    const price = pos(quoteRes.data?.c);
+    if (!price) return reply({ error: "No live market price is available from the existing quote source." }, 503);
+    const priceAsOf = isNum(quoteRes.data?.t) ? new Date(quoteRes.data.t * 1000).toISOString() : null;
+    const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
+    // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
+    const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
+    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.0", ticker, latestFiling, priceBucket }));
+    if (!parsed.data.refresh) {
+      const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
+      if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
+        return reply({ ...cached.result, cache: { hit: true, as_of: cached.as_of, inputs_hash } });
+      }
+    }
+
+    const sic: number | null = financials.company_profile?.sic ?? null;
+    const vh = financials.valuation_history ?? {};
+    const byEnd = (field: string) => new Map<string, FinancialValue>((vh[field] ?? []).map((row: FinancialValue) => [row.period.end, row]));
+    const ebitMap = byEnd("operating_income"), ocfMap = byEnd("operating_cash_flow"), capexMap = byEnd("capex");
+    const years: YearRow[] = (vh.revenue ?? []).map((rev: FinancialValue) => {
+      const ocf = ocfMap.get(rev.period.end), capex = capexMap.get(rev.period.end);
+      return { fiscal_year: rev.fiscal_year, period_end: rev.period.end, revenue: rev.value, ebit: ebitMap.get(rev.period.end)?.value ?? null,
+        fcf: ocf && capex ? ocf.value - capex.value : ocf && sic !== null && sic >= 6000 && sic <= 6799 ? ocf.value : null };
+    });
+    const type = classifyCompany(sic, years).type;
+
+    // Target market metrics, analyst data, peers, volatility and Treasury in parallel.
+    const yahooChart = async () => {
+      const r = await boundedFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1y`, { headers: { "User-Agent": "Mozilla/5.0" } });
+      if (!r.ok) { await r.body?.cancel(); return null; }
+      const j = await r.json();
+      const closes = (j?.chart?.result?.[0]?.indicators?.quote?.[0]?.close ?? []).filter(isNum);
+      return closes.length > 30 ? annualizedVolatility(closes) : null;
+    };
+    const treasuryLoader = createTreasuryLoader({
+      async read() { const { data, error } = await db.from("treasury_yield_cache").select("rate,observation_date,source,refreshed_at").eq("id", "US10Y").maybeSingle(); if (error) throw new Error("Unable to read the Treasury yield cache."); return data; },
+      async write(value) { const { error } = await db.from("treasury_yield_cache").upsert({ id: "US10Y", ...value }); if (error) throw new Error("Unable to persist the Treasury yield cache."); },
+    }, boundedFetch);
+    const [metricRes, recRes, ptRes, peersRes, volatility, treasury] = await Promise.all([
+      finnhub(`stock/metric?symbol=${ticker}&metric=all`), finnhub(`stock/recommendation?symbol=${ticker}`),
+      finnhub(`stock/price-target?symbol=${ticker}`), finnhub(`stock/peers?symbol=${ticker}`),
+      yahooChart().catch(e => { if (e instanceof DataTimeoutError) throw e; return null; }),
+      treasuryLoader().catch(e => { if (e instanceof DataTimeoutError) throw e; return null; }),
+    ]);
+    const m = metricRes.data?.metric ?? {};
+    const targetCap = isNum(m.marketCapitalization) ? m.marketCapitalization * 1e6 : null;
+    const warnings: string[] = [];
+
+    // Peers: Finnhub industry peers, similar size when enough remain.
+    const peerSymbols = [...new Set(((peersRes.data ?? []) as string[]).filter(s => typeof s === "string" && s !== ticker))].slice(0, 12);
+    const peerRows = await pool(peerSymbols, 6, async (symbol) => {
+      try {
+        const r = await finnhub(`stock/metric?symbol=${symbol}&metric=all`);
+        const pm = r.data?.metric ?? {};
+        return { ticker: symbol, market_cap: isNum(pm.marketCapitalization) ? pm.marketCapitalization * 1e6 : null,
+          pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null } as PeerMetrics;
+      } catch (e) { if (e instanceof DataTimeoutError) throw e; return null; }
+    });
+    let peers = peerRows.filter((p): p is PeerMetrics => p !== null);
+    const peer_notes: string[] = [`Peer source: Finnhub industry peers (${peerSymbols.join(", ") || "none"}).`];
+    if (targetCap) {
+      const inBand = peers.filter(p => p.market_cap !== null && p.market_cap >= targetCap * PEERS.size_band[0] && p.market_cap <= targetCap * PEERS.size_band[1]);
+      const bySize = (list: PeerMetrics[]) => [...list].sort((x, y) => Math.abs(Math.log((x.market_cap ?? 1) / targetCap)) - Math.abs(Math.log((y.market_cap ?? 1) / targetCap)));
+      if (inBand.length >= PEERS.min_in_band) { peer_notes.push(`Kept ${inBand.length} peers with market cap ${PEERS.size_band[0]}×–${PEERS.size_band[1]}× the target's.`); peers = inBand; }
+      else {
+        peers = bySize(peers.filter(p => p.market_cap !== null)).slice(0, Math.max(PEERS.fill_to, inBand.length));
+        peer_notes.push(`Only ${inBand.length} peers within ${PEERS.size_band[0]}×–${PEERS.size_band[1]}× market cap; used the ${peers.length} closest-in-size industry peers instead.`);
+      }
+    }
+    peers = peers.sort((a, b) => Math.abs(Math.log((a.market_cap ?? 1) / (targetCap ?? 1))) - Math.abs(Math.log((b.market_cap ?? 1) / (targetCap ?? 1)))).slice(0, PEERS.max_peers);
+
+    const latest = (field: string) => (vh[field] ?? [])[0] as FinancialValue | undefined;
+    const latestRev = latest("revenue");
+    const aligned = (row: FinancialValue | undefined) => row && latestRev && row.period.end === latestRev.period.end ? row.value : null;
+    const shares = financials.financials?.diluted_shares?.period?.end === latestRev?.period.end ? num(financials.financials?.diluted_shares?.value) : null;
+    const ffo = (data: { valuation_history?: Record<string, FinancialValue[]>; financials?: Record<string, FinancialValue | null> }) => {
+      const h = data.valuation_history ?? {}, end = h.revenue?.[0]?.period.end ?? h.net_income?.[0]?.period.end;
+      const at = (f: string) => (h[f] ?? []).find(r => r.period.end === end)?.value;
+      const ni = at("net_income"), da = at("depreciation_amortization"), gains = at("real_estate_sale_gains") ?? 0;
+      const sh = data.financials?.diluted_shares?.value;
+      return isNum(ni) && isNum(da) && isNum(sh) && sh > 0 ? { ffo: ni + da - gains, shares: sh } : null;
+    };
+    if (type === "reit") {
+      // P/FFO needs audited FFO for each peer (Finnhub has no FFO).
+      const reitPeers = await pool(peers.slice(0, 6), 3, async (p) => {
+        try {
+          const [f, q] = await Promise.all([loadFinancials(p.ticker), finnhub(`quote?symbol=${p.ticker}`)]);
+          const x = ffo(f), c = pos(q.data?.c);
+          if (x && c && x.ffo > 0) p.p_ffo = c * x.shares / x.ffo; else peer_notes.push(`Peer ${p.ticker}: FFO or price unavailable for P/FFO.`);
+        } catch (e) { if (e instanceof DataTimeoutError) throw e; peer_notes.push(`Peer ${p.ticker}: ${(e as Error).message}`); }
+        return p;
+      });
+      peers = reitPeers;
+    }
+
+    const bridge = financials.equity_bridge;
+    const bv = (row: FinancialValue | null | undefined) => row && isNum(row.value) ? row.value : null;
+    const parts = bridge ? { debt: bv(bridge.debt), preferred: bv(bridge.preferred), nci: bv(bridge.nci), excess_cash: bv(bridge.excess_cash), investments: bv(bridge.investments) } : null;
+    const net_claims = parts && Object.values(parts).every(v => v !== null)
+      ? (parts.debt as number) + (parts.preferred as number) + (parts.nci as number) - (parts.excess_cash as number) - (parts.investments as number) : null;
+    const margins = years.filter(y => isNum(y.ebit) && isNum(y.revenue) && (y.revenue as number) > 0).map(y => (y.ebit as number) / (y.revenue as number));
+    const midMargin = midCycleMargin(margins);
+    const latestDa = aligned(latest("depreciation_amortization"));
+    const ev = isNum(m.enterpriseValue) ? m.enterpriseValue * 1e6 : null;
+    const reitFfo = type === "reit" ? ffo(financials) : null;
+    const target = {
+      eps_ttm: num(m.epsTTM), forward_eps: pos(m.forwardPE) ? price / m.forwardPE : null,
+      bvps: num(m.bookValuePerShareQuarterly ?? m.bookValuePerShareAnnual),
+      ebitda_ttm: ev && pos(m.evEbitdaTTM) ? ev / m.evEbitdaTTM : null, sales_ttm: ev && pos(m.evRevenueTTM) ? ev / m.evRevenueTTM : null,
+      ffo_per_share: reitFfo ? reitFfo.ffo / reitFfo.shares : null,
+      mid_cycle_ebitda: isNum(midMargin) && latestRev && isNum(latestDa) ? midMargin * latestRev.value + latestDa : null,
+    };
+    const beta = pos(m.beta);
+    let dcf = null, dcf_unavailable_reason: string | null = null;
+    if (!beta) dcf_unavailable_reason = "Company beta unavailable from Finnhub";
+    else if (!treasury) dcf_unavailable_reason = "Risk-free rate unavailable (Treasury cache and refresh both failed)";
+    else dcf = createDcfRunner(financials as DcfData, { beta, risk_free_rate: treasury.rate, price, mid_cycle_margin: midMargin });
+    if (treasury?.cache?.stale) warnings.push("Treasury refresh temporarily unavailable — using the last successful yield.");
+
+    const recs = Array.isArray(recRes.data) ? recRes.data : [];
+    const r0 = recs[0];
+    const pt = ptRes.data;
+    const targets = !ptRes.forbidden && pos(pt?.targetMean) ? { mean: pt.targetMean, high: num(pt.targetHigh), low: num(pt.targetLow), count: num(pt.numberOfAnalysts) } : null;
+
+    const as_of = new Date().toISOString();
+    const result = buildValuation({
+      ticker, company_name: financials.company_name ?? null, as_of, price, price_as_of: priceAsOf, price_source: "Finnhub quote (may be delayed)",
+      sic, sic_description: financials.company_profile?.sic_description ?? null, years, diluted_shares: shares, net_claims,
+      net_claims_detail: parts ? { ...parts, formula: "debt + preferred + NCI − cash − investments", tags: Object.fromEntries(Object.entries(bridge).filter(([k]) => k !== "notes").map(([k, v]) => [k, (v as FinancialValue | null)?.tag ?? null])), notes: bridge.notes ?? [] } : undefined,
+      target, target_inputs_source: { eps_ttm: "Finnhub epsTTM", forward_eps: "price ÷ Finnhub forwardPE", bvps: "Finnhub book value per share (latest quarter)",
+        ebitda_ttm: "Finnhub enterprise value ÷ EV/EBITDA TTM", sales_ttm: "Finnhub enterprise value ÷ EV/Revenue TTM",
+        ffo_per_share: "SEC: (net income + D&A − real-estate sale gains) ÷ diluted shares", mid_cycle_ebitda: "SEC: average EBIT margin × latest revenue + latest D&A",
+        diluted_shares: "SEC annual weighted-average diluted shares", net_claims: "SEC audited equity bridge" },
+      peers, peer_notes, dcf, dcf_unavailable_reason, beta, volatility_1y: volatility,
+      analyst: { recommendation: r0 ? { period: r0.period, strong_buy: r0.strongBuy ?? 0, buy: r0.buy ?? 0, hold: r0.hold ?? 0, sell: r0.sell ?? 0, strong_sell: r0.strongSell ?? 0 } : null,
+        targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: "Finnhub recommendation trends" },
+      warnings,
+      data_sources: [
+        { name: "SEC EDGAR companyfacts (10-K)", used_for: "Classification history, DCF inputs, equity bridge, FFO", as_of: financials.fetched_at ?? null },
+        { name: "Finnhub quote", used_for: "Current price", as_of: priceAsOf },
+        { name: "Finnhub basic financials", used_for: "Beta, trailing/forward multiples, peer multiples", as_of },
+        { name: "Finnhub peers", used_for: "Peer group", as_of },
+        { name: "Finnhub recommendation trends", used_for: "Analyst recommendation counts", as_of: r0?.period ?? null },
+        { name: "Yahoo Finance daily chart (1y)", used_for: "One-year price volatility", as_of },
+        { name: "U.S. Treasury 10-year yield", used_for: "Risk-free rate", as_of: treasury?.refreshed_at ?? null },
+      ],
+    });
+    const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result });
+    if (writeError) console.error("valuation cache write failed", writeError.message);
+    return reply({ ...result, cache: { hit: false, as_of, inputs_hash } });
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status && status >= 400 && status < 500) return reply({ error: (error as Error).message }, status);
+    return reply({ error: error instanceof DataTimeoutError ? TEMPORARY_DATA_MESSAGE : error instanceof Error ? error.message : "Valuation unavailable." }, 503);
+  }
+});

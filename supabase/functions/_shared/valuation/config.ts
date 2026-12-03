@@ -1,0 +1,94 @@
+// Valuation engine v2 configuration. Every threshold, weight and scenario
+// shift lives here so the engine stays deterministic and auditable.
+// All ratios are decimals (0.15 = 15%).
+export type CompanyType = "financial" | "reit" | "stable_compounder" | "high_growth" | "unprofitable_growth" | "cyclical" | "mature";
+export type MethodId = "dcf_gordon" | "dcf_exit" | "peer_comps" | "forward_multiples" | "ev_ebitda" | "ev_sales" | "pb" | "pe" | "p_ffo";
+
+export const CLASSIFICATION = {
+  /** Annual fiscal years used for classification metrics. */
+  lookback_years: 5,
+  /** Minimum annual revenue years needed before rule-based classification applies. */
+  min_years: 3,
+  /** SIC 6000–6799 are financial institutions; 6798 is carved out as REIT. */
+  financial_sic: [6000, 6799] as const,
+  reit_sic: 6798,
+  /** high_growth / unprofitable_growth: revenue CAGR at or above this. */
+  high_growth_cagr: 0.15,
+  /** high_growth also fires when the latest year's growth is at or above this. */
+  high_growth_latest: 0.25,
+  /** stable_compounder: CAGR below high_growth_cagr AND growth std dev below this (8pp). */
+  stable_growth_std_max: 0.08,
+  /** stable_compounder: EBIT margin std dev below this (5pp); cyclical at or above it. */
+  margin_std_threshold: 0.05,
+  /** stable_compounder: positive FCF in at least this many of the lookback years. */
+  stable_min_positive_fcf_years: 4,
+  /** cyclical: revenue declined year-over-year in at least this many years. */
+  cyclical_min_revenue_declines: 2,
+} as const;
+
+/** Default method weights by company type (overridable later by the caller). */
+export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, number>>> = {
+  stable_compounder: { dcf_gordon: 0.5, peer_comps: 0.3, dcf_exit: 0.2 },
+  mature: { dcf_gordon: 0.5, peer_comps: 0.3, dcf_exit: 0.2 },
+  high_growth: { forward_multiples: 0.6, dcf_exit: 0.25, dcf_gordon: 0.15, ev_sales: 0 },
+  // Cyclical DCF methods use mid-cycle (lookback-average) EBIT margins; EV/EBITDA uses mid-cycle EBITDA.
+  cyclical: { dcf_gordon: 0.4, ev_ebitda: 0.4, dcf_exit: 0.2 },
+  unprofitable_growth: { ev_sales: 1 },
+  financial: { pb: 0.5, pe: 0.5 },
+  reit: { p_ffo: 0.7, pb: 0.3 },
+};
+
+export const PEERS = {
+  /** "Similar size": market cap within [min, max] × the target's, when enough peers remain. */
+  size_band: [0.2, 5] as const,
+  /** Minimum peers inside the size band; otherwise the closest-in-size industry peers fill up to fill_to. */
+  min_in_band: 5,
+  fill_to: 6,
+  max_peers: 8,
+  /** Tukey fence multiplier for outlier removal; applied when at least iqr_min_count values exist. */
+  iqr_k: 1.5,
+  iqr_min_count: 4,
+  /** A comps method needs at least this many surviving peer multiples. */
+  min_multiples: 2,
+} as const;
+
+export type ScenarioName = "bear" | "base" | "bull";
+export interface ScenarioSpec {
+  /** Revenue growth shift = sign × max(min_abs, |base growth| × rel). */
+  growth_shift_sign: -1 | 0 | 1; growth_shift_rel: number; growth_shift_min_abs: number;
+  /** EBIT margin multiplier. */
+  margin_factor: number;
+  /** Added to WACC. */
+  wacc_adjustment: number;
+  /** Multiplier on the base exit multiple. */
+  exit_multiple_factor: number;
+  /** Peer-multiple percentile used by comps methods. */
+  peer_quantile: number;
+}
+export const SCENARIOS: Record<ScenarioName, ScenarioSpec> = {
+  bear: { growth_shift_sign: -1, growth_shift_rel: 0.25, growth_shift_min_abs: 0.02, margin_factor: 0.9, wacc_adjustment: 0.01, exit_multiple_factor: 0.8, peer_quantile: 0.25 },
+  base: { growth_shift_sign: 0, growth_shift_rel: 0, growth_shift_min_abs: 0, margin_factor: 1, wacc_adjustment: 0, exit_multiple_factor: 1, peer_quantile: 0.5 },
+  bull: { growth_shift_sign: 1, growth_shift_rel: 0.25, growth_shift_min_abs: 0.02, margin_factor: 1.1, wacc_adjustment: -0.01, exit_multiple_factor: 1.2, peer_quantile: 0.75 },
+};
+export const SCENARIO_PROBABILITIES: Record<ScenarioName, number> = { bear: 0.25, base: 0.5, bull: 0.25 };
+
+export const VERDICT = { undervalued_min_upside: 0.15, overvalued_max_upside: -0.15 } as const;
+
+export const CONFIDENCE = {
+  /** Share of default weight that had data (before re-normalization). */
+  completeness_high: 0.8, completeness_low: 0.5,
+  /** Method spread = (max − min) / fair value across weighted methods. */
+  spread_medium: 0.35, spread_low: 0.7,
+  /** Weighted terminal value share of EV across DCF methods. */
+  tv_medium: 0.75, tv_low: 0.85,
+  /** Company types whose confidence can never exceed Low. */
+  capped_low: ["unprofitable_growth"] as CompanyType[],
+} as const;
+
+export const RISK = {
+  beta_low: 0.8, beta_high: 1.3,
+  /** Annualized standard deviation of daily log returns over one year. */
+  volatility_low: 0.25, volatility_high: 0.45,
+} as const;
+
+export const ANALYST_TARGETS_UNAVAILABLE = "not available on current data plan";

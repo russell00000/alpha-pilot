@@ -1,0 +1,119 @@
+import { describe, expect, test } from "bun:test";
+import { classifyCompany, type YearRow } from "./classify.ts";
+import { buildValuation, normalizeWeights, peerStats, verdictFor, type DcfRunner, type ValuationInput } from "./engine.ts";
+
+// Newest first.
+const years = (revenues: number[], margins: number[], fcfs: number[]): YearRow[] =>
+  revenues.map((revenue, i) => ({ fiscal_year: 2025 - i, period_end: `${2025 - i}-12-31`, revenue, ebit: revenue * margins[i], fcf: fcfs[i] }));
+
+describe("classification", () => {
+  test("stable compounder", () => {
+    const c = classifyCompany(3571, years([1210, 1150, 1100, 1040, 1000], [0.3, 0.3, 0.31, 0.29, 0.3], [200, 190, 180, 170, 160]));
+    expect(c.type).toBe("stable_compounder");
+    expect(c.metrics.revenue_cagr).toBeCloseTo((1210 / 1000) ** 0.25 - 1, 10);
+  });
+  test("high growth", () => {
+    expect(classifyCompany(3674, years([2000, 1300, 900, 600, 400], [0.4, 0.35, 0.3, 0.3, 0.25], [500, 300, 200, 100, 50])).type).toBe("high_growth");
+  });
+  test("latest-year growth ≥ 25% alone triggers high growth", () => {
+    expect(classifyCompany(3674, years([1300, 1000, 980, 960, 950], [0.2, 0.2, 0.2, 0.2, 0.2], [1, 1, 1, 1, 1])).type).toBe("high_growth");
+  });
+  test("unprofitable growth", () => {
+    expect(classifyCompany(3711, years([500, 300, 200, 100, 50], [-0.2, -0.3, -0.4, -0.5, -0.6], [-100, -90, -80, -70, -60])).type).toBe("unprofitable_growth");
+  });
+  test("cyclical (margin volatility and revenue declines)", () => {
+    const c = classifyCompany(1311, years([1000, 1200, 900, 1100, 800], [0.1, 0.25, 0.02, 0.2, 0.05], [50, 200, -10, 150, 20]));
+    expect(c.type).toBe("cyclical");
+    expect(c.metrics.revenue_decline_years).toBe(2);
+  });
+  test("bank by SIC", () => { expect(classifyCompany(6021, years([100, 95, 90, 85, 80], [0.3, 0.3, 0.3, 0.3, 0.3], [1, 1, 1, 1, 1])).type).toBe("financial"); });
+  test("REIT by SIC 6798 (not financial)", () => { expect(classifyCompany(6798, years([100, 95, 90, 85, 80], [0.3, 0.3, 0.3, 0.3, 0.3], [1, 1, 1, 1, 1])).type).toBe("reit"); });
+  test("mature fallback when no rule fires", () => {
+    // Low growth but volatile growth std (>8pp) and stable margins.
+    expect(classifyCompany(2000, years([1000, 900, 1000, 900, 1000].map((v, i) => v + i), [0.2, 0.21, 0.2, 0.21, 0.2], [1, 1, 1, 1, 1])).type).not.toBe("stable_compounder");
+  });
+});
+
+describe("weights, peers and verdict", () => {
+  test("missing method re-normalizes remaining weights", () => {
+    const { weights, available_share } = normalizeWeights({ dcf_gordon: 0.5, peer_comps: 0.3, dcf_exit: 0.2 }, new Set(["dcf_gordon", "peer_comps"] as const));
+    expect(weights.dcf_gordon).toBeCloseTo(0.625, 12);
+    expect(weights.peer_comps).toBeCloseTo(0.375, 12);
+    expect(weights.dcf_exit).toBe(0);
+    expect(available_share).toBeCloseTo(0.8, 12);
+  });
+  test("peer median with 1.5×IQR outlier removal", () => {
+    const s = peerStats([10, 11, 12, 13, 100].map((m, i) => ({ ticker: `P${i}`, market_cap: 1, pe_ttm: m })), "pe_ttm");
+    expect(s.values.find(v => v.multiple === 100)?.included).toBe(false);
+    expect(s.median).toBe(11.5);
+  });
+  test("verdict thresholds at ±15%", () => {
+    expect(verdictFor(0.15)).toBe("Undervalued");
+    expect(verdictFor(0.1499)).toBe("Fairly valued");
+    expect(verdictFor(-0.1499)).toBe("Fairly valued");
+    expect(verdictFor(-0.15)).toBe("Overvalued");
+    expect(verdictFor(null)).toBe("Insufficient data");
+  });
+});
+
+const fakeDcf: DcfRunner = (p) => {
+  const g = 0.08 + p.revenue_growth_shift, wacc = 0.09 + p.wacc_adjustment;
+  const gordon = 100 * p.margin_factor * (1 + g) / (wacc - 0.025) * 0.065;
+  return { gordon_per_share: gordon, gordon_tv_pct: 0.7, exit_per_share: p.exit_multiple === null ? null : p.exit_multiple * 6 * p.margin_factor, exit_tv_pct: 0.72,
+    wacc, base_revenue_growth: 0.08, assumptions: { revenue_growth_rate: g, wacc } };
+};
+const baseInput = (over: Partial<ValuationInput> = {}): ValuationInput => ({
+  ticker: "TEST", company_name: "Test Co", as_of: "2026-12-03T00:00:00Z", price: 100, price_as_of: null, price_source: "test",
+  sic: 3571, sic_description: null, years: years([1210, 1150, 1100, 1040, 1000], [0.3, 0.3, 0.31, 0.29, 0.3], [200, 190, 180, 170, 160]),
+  diluted_shares: 10, net_claims: 50,
+  target: { eps_ttm: 5, forward_eps: 6, bvps: 20, ebitda_ttm: 80, sales_ttm: 1210, ffo_per_share: null, mid_cycle_ebitda: 75 },
+  peers: [{ ticker: "A", market_cap: 1, pe_ttm: 18, ev_ebitda: 12, pb: 3 }, { ticker: "B", market_cap: 1, pe_ttm: 22, ev_ebitda: 14, pb: 4 }, { ticker: "C", market_cap: 1, pe_ttm: 20, ev_ebitda: 13, pb: 5 }],
+  dcf: fakeDcf, beta: 1.1, volatility_1y: 0.3,
+  analyst: { recommendation: null, targets: null, targets_reason: null, source: "test" }, data_sources: [], ...over,
+});
+
+describe("engine", () => {
+  test("scenarios are ordered bear < base < bull and result has no NaN/Infinity", () => {
+    const r = buildValuation(baseInput());
+    expect(r.classification.type).toBe("stable_compounder");
+    expect(r.scenarios.bear.value!).toBeLessThan(r.scenarios.base.value!);
+    expect(r.scenarios.base.value!).toBeLessThan(r.scenarios.bull.value!);
+    expect(r.fair_value).toBeCloseTo(r.scenarios.base.value!, 10);
+    expect(r.probability_weighted_value).toBeCloseTo(0.25 * r.scenarios.bear.value! + 0.5 * r.scenarios.base.value! + 0.25 * r.scenarios.bull.value!, 10);
+    expect(JSON.stringify(r)).not.toMatch(/NaN|Infinity/);
+    expect(r.analyst.targets).toBeNull();
+    expect(r.analyst.targets_reason).toBe("not available on current data plan");
+  });
+  test("a dropped DCF re-normalizes to comps with recorded reason", () => {
+    const r = buildValuation(baseInput({ dcf: null, dcf_unavailable_reason: "Missing audited capex" }));
+    const comps = r.methods.find(m => m.id === "peer_comps")!;
+    expect(comps.weight).toBe(1);
+    expect(r.methods.find(m => m.id === "dcf_gordon")!.reason).toBe("Missing audited capex");
+    expect(r.weights.renormalization_notes.length).toBe(2);
+    expect(r.confidence.level).toBe("Low");
+  });
+  test("bank uses P/B and P/E only, equity-direct", () => {
+    const r = buildValuation(baseInput({ sic: 6021, dcf: null }));
+    expect(r.methods.map(m => m.id).sort()).toEqual(["pb", "pe"]);
+    const pb = r.methods.find(m => m.id === "pb")!;
+    expect(pb.value_per_share).toBe(4 * 20);
+    expect(r.methods.find(m => m.id === "pe")!.value_per_share).toBe(20 * 5);
+  });
+  test("EV methods go through the equity bridge, never P/E on EBITDA", () => {
+    const r = buildValuation(baseInput({ sic: 1311, years: years([1000, 1200, 900, 1100, 800], [0.1, 0.25, 0.02, 0.2, 0.05], [50, 200, -10, 150, 20]) }));
+    expect(r.classification.type).toBe("cyclical");
+    expect(r.methods.find(m => m.id === "ev_ebitda")!.value_per_share).toBeCloseTo((13 * 75 - 50) / 10, 10);
+  });
+  test("unprofitable growth is capped at Low confidence", () => {
+    const r = buildValuation(baseInput({ sic: 3711, years: years([500, 300, 200, 100, 50], [-0.2, -0.3, -0.4, -0.5, -0.6], [-100, -90, -80, -70, -60]),
+      peers: [{ ticker: "A", market_cap: 1, ev_sales: 3 }, { ticker: "B", market_cap: 1, ev_sales: 5 }] }));
+    expect(r.methods.map(m => m.id)).toEqual(["ev_sales"]);
+    expect(r.confidence.level).toBe("Low");
+  });
+  test("no usable method yields Insufficient data without NaN", () => {
+    const r = buildValuation(baseInput({ sic: 6798, peers: [], target: { eps_ttm: null, forward_eps: null, bvps: null, ebitda_ttm: null, sales_ttm: null, ffo_per_share: null, mid_cycle_ebitda: null } }));
+    expect(r.fair_value).toBeNull();
+    expect(r.verdict.label).toBe("Insufficient data");
+    expect(JSON.stringify(r)).not.toMatch(/NaN|Infinity/);
+  });
+});

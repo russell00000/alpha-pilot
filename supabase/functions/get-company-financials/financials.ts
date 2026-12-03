@@ -3,7 +3,8 @@ export const FIELD_TAGS = {
   operating_income: ["OperatingIncomeLoss"],
   net_income: ["NetIncomeLoss"],
   depreciation_amortization: ["DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet"],
-  capex: ["PaymentsToAcquirePropertyPlantAndEquipment"],
+  // NVIDIA-style filers report combined PP&E + intangibles purchases as PaymentsToAcquireProductiveAssets.
+  capex: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
   cash: ["CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"],
   diluted_shares: ["WeightedAverageNumberOfDilutedSharesOutstanding"],
   income_tax_expense: ["IncomeTaxExpenseBenefit"],
@@ -25,6 +26,17 @@ export const LINKED_TAGS = {
   total_equity: ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "StockholdersEquity"],
   retained_earnings: ["RetainedEarningsAccumulatedDeficit"],
   current_assets: ["AssetsCurrent"], current_liabilities: ["LiabilitiesCurrent"],
+} as const;
+
+export const VALUATION_HISTORY_TAGS = {
+  revenue: { tags: FIELD_TAGS.revenue, instant: false },
+  operating_income: { tags: FIELD_TAGS.operating_income, instant: false },
+  net_income: { tags: FIELD_TAGS.net_income, instant: false },
+  depreciation_amortization: { tags: [...FIELD_TAGS.depreciation_amortization, "DepreciationAndAmortization", "Depreciation"], instant: false },
+  capex: { tags: [...FIELD_TAGS.capex, "PaymentsToAcquireRealEstate"], instant: false },
+  operating_cash_flow: { tags: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"], instant: false },
+  stockholders_equity: { tags: ["StockholdersEquity"], instant: true },
+  real_estate_sale_gains: { tags: ["GainLossOnSaleOfRealEstateInvestmentProperty", "GainsLossesOnSalesOfInvestmentRealEstate", "GainLossOnSaleOfPropertiesNetOfApplicableIncomeTaxes"], instant: false },
 } as const;
 
 export interface Observation {
@@ -317,7 +329,17 @@ export function extractFinancials(raw: CompanyFacts) {
     current_financing: { selected: linked_financials.current_financing, tags: auditTags([...currentTags, "DebtCurrent", "LongTermDebtCurrent", "ShortTermBorrowings", "CommercialPaper"]) },
     noncurrent_financing: { selected: linked_financials.noncurrent_financing, tags: auditTags([...noncurrentTags, "DebtNoncurrent", "LongTermDebtNoncurrent"]) },
   };
-  return { financials, history, missing_fields, linked_financials, linked_missing_fields,
+  // Five-year annual series for company classification and non-DCF methods.
+  // Selected per period across tags; never fills gaps or affects missing_fields.
+  const valuation_history = Object.fromEntries(Object.entries(VALUATION_HISTORY_TAGS).map(([field, spec]) => {
+    const unique = new Map<string, ReturnType<typeof provenance>>();
+    for (const item of periodSelections(spec.tags, "USD", spec.instant)) {
+      const key = item.period.end;
+      if (!unique.has(key)) unique.set(key, item);
+    }
+    return [field, [...unique.values()].slice(0, 5)];
+  }));
+  return { financials, history, valuation_history, missing_fields, linked_financials, linked_missing_fields,
     operating_working_capital, operating_working_capital_missing_fields,
     equity_bridge, equity_bridge_missing_fields, extraction_audit };
 }
