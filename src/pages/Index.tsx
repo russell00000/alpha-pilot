@@ -4,7 +4,6 @@ import QuickActions from "@/components/QuickActions";
 import MarketOverview from "@/components/MarketOverview";
 import AIChat from "@/components/AIChat";
 import TrendingNews from "@/components/TrendingNews";
-import { Link } from "react-router-dom";
 import Reveal from "@/components/motion/Reveal";
 import LandingHero from "@/components/LandingHero";
 import TickerBar from "@/components/TickerBar";
@@ -96,21 +95,6 @@ const Index = () => {
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="relative mt-8 border-t border-border/50 bg-background/80">
-        <div className="container px-4 md:px-6 py-5">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              © {new Date().getFullYear()} Vantage Portfolio Solutions. For educational purposes only.
-            </p>
-            <div className="flex items-center gap-6 text-xs text-muted-foreground">
-              <Link to="/terms" className="hover:text-foreground transition-colors duration-200">Terms</Link>
-              <Link to="/privacy" className="hover:text-foreground transition-colors duration-200">Privacy</Link>
-              <Link to="/chat" className="hover:text-foreground transition-colors duration-200">Support</Link>
-            </div>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 };

@@ -21,9 +21,11 @@ const Practice = lazy(() => import("./pages/Practice"));
 const PracticeRisk = lazy(() => import("./pages/PracticeRisk"));
 const Screener = lazy(() => import("./pages/Screener"));
 const PortfolioAnalysis = lazy(() => import("./pages/PortfolioAnalysis"));
+const Methodology = lazy(() => import("./pages/Methodology"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 import PageTransition from "./components/PageTransition";
 import ErrorBoundary from "./components/ErrorBoundary";
+import SiteFooter from "./components/SiteFooter";
 
 /* Warm every page in the background once the landing page is idle, so
    switching tabs is instant instead of waiting on a download. */
@@ -48,7 +50,7 @@ if (typeof window !== "undefined") {
 
 /** Minimal, spinner-free fallback so route swaps never flash white. */
 const RouteFallback = () => (
-  <div style={{ minHeight: "100svh", background: "#080708" }} aria-hidden />
+  <div style={{ minHeight: "100svh", background: "hsl(var(--background))" }} aria-hidden />
 );
 
 const queryClient = new QueryClient({
@@ -90,11 +92,13 @@ const App = () => (
           <Route path="/practice" element={<ErrorBoundary><Practice /></ErrorBoundary>} />
           <Route path="/practice/risk" element={<ErrorBoundary><PracticeRisk /></ErrorBoundary>} />
           <Route path="/analysis" element={<ErrorBoundary><PortfolioAnalysis /></ErrorBoundary>} />
+          <Route path="/methodology" element={<ErrorBoundary><Methodology /></ErrorBoundary>} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
         </Suspense>
         </PageTransition>
+        <SiteFooter />
         </ErrorBoundary>
       </BrowserRouter>
     </TooltipProvider>

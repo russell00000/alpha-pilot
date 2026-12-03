@@ -2,7 +2,7 @@ import { TrendingUp, Bell, User, Menu, Settings, ChevronDown, LogOut, LogIn, Bar
 import { Button } from "@/components/ui/button";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { useState, useEffect, useRef, useLayoutEffect } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { isOwner } from "@/lib/owner";
 import {
@@ -34,26 +34,6 @@ const Header = () => {
   const { user, signOut } = useAuth();
   const showPhilosophy = isOwner(user?.email);
 
-  // Refs for sliding pill indicator
-  const navRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
-  const [pill, setPill] = useState<{ left: number; width: number; visible: boolean }>({
-    left: 0,
-    width: 0,
-    visible: false,
-  });
-
-  useLayoutEffect(() => {
-    const el = itemRefs.current[location.pathname];
-    const nav = navRef.current;
-    if (el && nav) {
-      const navRect = nav.getBoundingClientRect();
-      const r = el.getBoundingClientRect();
-      setPill({ left: r.left - navRect.left, width: r.width, visible: true });
-    } else {
-      setPill((p) => ({ ...p, visible: false }));
-    }
-  }, [location.pathname]);
 
   // Prefetch all main routes on idle so the first navigation is instant
   useEffect(() => {
@@ -74,61 +54,33 @@ const Header = () => {
 
   return (
     <>
-    <header className="sticky top-0 z-50 w-full border-b border-border/60 bg-background/50 backdrop-blur-[24px]">
-      <div className="container relative flex h-14 items-center justify-between px-4 md:px-6">
-        {/* Logo - left */}
-        <Link to="/?intro=1" className="flex items-center gap-2.5 group" aria-label="Replay Vantage intro">
-          <span aria-hidden className="text-gold text-sm leading-none">◆</span>
-          <span className="hidden sm:block font-display text-lg font-medium tracking-tight text-gold">Vantage</span>
-        </Link>
-
-        {/* Desktop Nav - absolutely centered */}
-        <nav className="hidden md:flex items-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <div
-            ref={navRef}
-            className="relative flex items-center bg-secondary/40 rounded-full p-1 border border-border/20"
-          >
-            {/* Sliding gold accent line under the active item */}
-            <span
-              aria-hidden
-              className={cn(
-                "absolute bottom-0 h-px bg-gradient-to-r from-transparent via-gold to-transparent",
-                "transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform",
-                pill.visible ? "opacity-100" : "opacity-0"
-              )}
-              style={{
-                width: pill.width,
-                transform: `translateX(${pill.left}px)`,
-              }}
-            />
+    <header className="sticky top-0 z-50 w-full border-b border-border bg-card">
+      <div className="container relative flex h-14 items-stretch justify-between px-4 md:px-6">
+        <div className="flex items-center gap-8 h-full">
+          <Link to="/" className="text-base font-semibold text-foreground">Vantage</Link>
+          <nav className="hidden md:flex items-center gap-6 h-full">
             {navItems.map((item) => {
               const isActive = location.pathname === item.href;
               return (
                 <Link
                   key={item.href}
                   to={item.href}
-                  ref={(el) => (itemRefs.current[item.href] = el)}
                   onMouseEnter={() => item.prefetch?.()}
                   onFocus={() => item.prefetch?.()}
-                  className="relative"
+                  aria-current={isActive ? "page" : undefined}
+                  className={cn(
+                    "flex h-full items-center border-b-2 text-sm font-medium transition-colors",
+                    isActive ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
                 >
-                  <button
-                    className={cn(
-                      "relative px-5 py-1.5 font-mono text-[0.62rem] uppercase tracking-[0.16em] rounded-full transition-colors duration-200 ease-out",
-                      isActive
-                        ? "text-gold"
-                        : "text-muted-foreground hover:text-gold"
-                    )}
-                  >
-                    <span className="relative z-10">{item.label}</span>
-                  </button>
+                  {item.label}
                 </Link>
               );
             })}
-          </div>
-        </nav>
+          </nav>
+        </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 self-center">
           <Link to="/alerts" aria-label="Price alerts">
             <Button
               variant="ghost"
@@ -136,7 +88,7 @@ const Header = () => {
               className="relative h-8 w-8 hover:bg-secondary/60 transition-colors duration-200"
             >
               <Bell className="w-4 h-4 text-muted-foreground" />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gold" />
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-primary" />
             </Button>
           </Link>
           
@@ -249,7 +201,7 @@ const Header = () => {
     {/* Mobile bottom navigation — thumb-reachable section switcher */}
     <nav
       aria-label="Primary"
-      className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-border/60 bg-background/80 backdrop-blur-[24px] pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-5">
         {[

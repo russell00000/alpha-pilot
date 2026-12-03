@@ -82,7 +82,7 @@ const MarketOverview = () => {
         <div>
           <h2 className="font-display text-[2.2rem] font-medium leading-none text-foreground tracking-tight">Top Movers</h2>
           <p className="font-mono text-[10px] text-muted-foreground uppercase tracking-[0.2em] mt-2">
-            {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : "Institutional data stream"}
+            {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : "Loading prices"}
           </p>
         </div>
         <Button 

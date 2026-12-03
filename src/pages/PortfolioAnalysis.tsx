@@ -73,7 +73,7 @@ const PortfolioAnalysis = () => {
             <div>
               <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Portfolio Analysis</span>
               <h1 className="text-2xl md:text-3xl font-semibold tracking-tight mt-1">
-                {hasLive ? 'Your linked book' : 'Institutional-grade analysis on your real portfolio'}
+                {hasLive ? 'Your linked book' : 'Analysis of your linked portfolio'}
               </h1>
               <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
                 Risk metrics, rebalancing plans, and AI-driven Add/Trim/Sell recommendations — driven by holdings from your brokerage.

@@ -236,7 +236,7 @@ const PracticeRisk = () => {
             Volatility & Risk Analysis
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Institutional-grade portfolio risk metrics, stress testing & correlation analysis
+            Portfolio risk metrics, stress tests and correlation analysis
           </p>
         </div>
 

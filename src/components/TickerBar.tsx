@@ -19,24 +19,23 @@ const format = (value: number) =>
 const Row = () => (
   <div className="flex shrink-0 items-center">
     {ORDER.map((symbol) => (
-      <span key={symbol} className="flex items-center whitespace-nowrap font-mono text-[0.72rem]">
-        <span className="text-foreground/75">{symbol}</span>
-        <span className="ticker-price ml-2 text-foreground/55" data-price={symbol}>
+      <span key={symbol} className="flex items-center whitespace-nowrap text-xs tabular-nums">
+        <span className="font-mono font-medium text-foreground">{symbol}</span>
+        <span className="ticker-price ml-1.5 text-foreground" data-price={symbol}>
           —
         </span>
-        <span className="ml-2 text-foreground/40" data-change={symbol}>
+        <span className="ml-1.5 text-muted-foreground" data-change={symbol}>
           ·
         </span>
-        <span className="mx-4 text-foreground/20">·</span>
+        <span className="mx-3 text-border">|</span>
       </span>
     ))}
   </div>
 );
 
 /**
- * Continuously scrolling market tape. The component mounts once and never
- * re-renders: prices live in a ref and are written straight into the DOM so the
- * CSS marquee keeps running uninterrupted on the compositor thread.
+ * Thin static market row. The component mounts once and never
+ * re-renders: prices live in a ref and are written straight into the DOM to avoid re-renders.
  */
 const TickerBar = memo(
   () => {
@@ -69,7 +68,7 @@ const TickerBar = memo(
             const up = q.dp >= 0;
             root.querySelectorAll<HTMLElement>(`[data-change="${q.symbol}"]`).forEach((el) => {
               el.textContent = `${up ? "▲" : "▼"}${Math.abs(q.dp).toFixed(2)}%`;
-              el.classList.remove("text-foreground/40", "text-success", "text-destructive");
+              el.classList.remove("text-muted-foreground", "text-success", "text-destructive");
               el.classList.add(up ? "text-success" : "text-destructive");
             });
           }
@@ -101,9 +100,8 @@ const TickerBar = memo(
     }, []);
 
     return (
-      <div ref={rootRef} className="ticker-mask overflow-hidden border-y border-border/60 bg-background/40 py-2 backdrop-blur-md">
-        <div className="ticker-track">
-          <Row />
+      <div ref={rootRef} className="overflow-x-auto border-b border-border bg-muted py-1.5 [scrollbar-width:none]">
+        <div className="container px-4 md:px-6">
           <Row />
         </div>
       </div>

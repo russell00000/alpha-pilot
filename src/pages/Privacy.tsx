@@ -34,7 +34,7 @@ const Privacy = () => {
             </p>
             <ul className="list-disc list-inside text-muted-foreground space-y-1">
               <li>Provide, maintain, and improve our services</li>
-              <li>Personalize your experience with AI-powered insights</li>
+              <li>Personalize your experience</li>
               <li>Respond to your comments, questions, and requests</li>
               <li>Send you technical notices and support messages</li>
               <li>Monitor and analyze trends, usage, and activities</li>
