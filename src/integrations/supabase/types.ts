@@ -307,6 +307,28 @@ export type Database = {
         }
         Relationships: []
       }
+      peer_sets: {
+        Row: {
+          peers: string[]
+          rationale: string
+          ticker: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          peers: string[]
+          rationale: string
+          ticker: string
+          updated_at?: string
+        }
+        Update: {
+          peers?: string[]
+          rationale?: string
+          ticker?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       plaid_items: {
         Row: {
           access_token: string

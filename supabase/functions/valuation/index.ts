@@ -8,7 +8,7 @@ import { buildValuation, type PeerMetrics } from "../_shared/valuation/engine.ts
 import { classifyCompany, type YearRow } from "../_shared/valuation/classify.ts";
 import { createDcfRunner, midCycleMargin } from "../_shared/valuation/dcf-runner.ts";
 import { ANALYST_TARGETS_UNAVAILABLE, PEERS } from "../_shared/valuation/config.ts";
-import { selectPeers, type PeerCandidate } from "../_shared/valuation/peers.ts";
+import { isFinancialSic, selectPeers, type PeerCandidate } from "../_shared/valuation/peers.ts";
 import { annualizedVolatility, isNum } from "../_shared/valuation/stats.ts";
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.1", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.2", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
       if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
@@ -118,11 +118,16 @@ Deno.serve(async (req) => {
     const targetGrossMargin = isNum(m.grossMarginTTM) ? m.grossMarginTTM / 100 : isNum(m.grossMarginAnnual) ? m.grossMarginAnnual / 100 : null;
     const override = parsed.data.peers?.map(s => s.toUpperCase().replace(/\./g, "-"));
     const clean = (list: unknown) => [...new Set((Array.isArray(list) ? list : []).filter((s): s is string => typeof s === "string" && s !== ticker))];
-    const companyList = override ?? clean(peersRes.data);
-    const industryList = override ? [] : clean((await finnhub(`stock/peers?symbol=${ticker}&grouping=industry`)).data).filter(s => !companyList.includes(s));
+    // Curated peer sets apply right after a user override and before automated screens.
+    const { data: curated } = override ? { data: null } : await db.from("peer_sets").select("peers,rationale,updated_at").eq("ticker", ticker).maybeSingle();
+    const curatedList = curated?.peers?.length ? clean(curated.peers.map((s: string) => s.toUpperCase().replace(/\./g, "-"))) : null;
+    const fixedList = override ?? curatedList;
+    const financialTarget = isFinancialSic(sic);
+    const companyList = fixedList ?? clean(peersRes.data);
+    const industryList = fixedList ? [] : clean((await finnhub(`stock/peers?symbol=${ticker}&grouping=industry`)).data).filter(s => !companyList.includes(s));
     // Mega caps rarely have same-size companies in their sub-industry, so the sector list adds other large companies to screen.
     const megaCap = isNum(targetCap) && targetCap > PEERS.mega_cap_threshold;
-    const sectorList = override || !megaCap ? [] : clean((await finnhub(`stock/peers?symbol=${ticker}&grouping=sector`)).data).filter(s => !companyList.includes(s) && !industryList.includes(s));
+    const sectorList = fixedList || !megaCap || financialTarget ? [] : clean((await finnhub(`stock/peers?symbol=${ticker}&grouping=sector`)).data).filter(s => !companyList.includes(s) && !industryList.includes(s));
     const loadPeer = (source: PeerCandidate["source"]) => async (symbol: string): Promise<PeerCandidate | null> => {
       try {
         const r = await finnhub(`stock/metric?symbol=${symbol}&metric=all`);
@@ -134,15 +139,26 @@ Deno.serve(async (req) => {
     };
     const peerLoadFailures: string[] = [];
     const candidates = [
-      ...(await pool(companyList.slice(0, 10), 6, loadPeer(override ? "override" : "company"))),
+      ...(await pool(companyList.slice(0, 10), 6, loadPeer(override ? "override" : curatedList ? "curated" : "company"))),
       ...(await pool(industryList.slice(0, 6), 6, loadPeer("industry"))),
       ...(await pool(sectorList.slice(0, 10), 6, loadPeer("sector"))),
     ].filter((p): p is PeerCandidate => p !== null);
-    const selection = selectPeers({ ticker, market_cap: targetCap, gross_margin: targetGrossMargin }, candidates, Boolean(override));
+    // Financial targets need each peer's SEC SIC code; look it up only for candidates inside the size band, two at a time.
+    if (financialTarget && !fixedList && isNum(targetCap)) {
+      const band = targetCap > PEERS.mega_cap_threshold ? PEERS.mega_cap_size_band : PEERS.size_band;
+      const inBand = candidates.filter(c => isNum(c.market_cap) && c.market_cap >= targetCap * band[0] && c.market_cap <= targetCap * band[1]);
+      await pool(inBand, 2, async (c) => {
+        try { const f = await loadFinancials(c.ticker); c.sic = f?.company_profile?.sic ?? null; }
+        catch (e) { c.sic = null; peerLoadFailures.push(`${c.ticker} SIC (${(e as Error).message})`); }
+      });
+    }
+    const selection = selectPeers({ ticker, market_cap: targetCap, gross_margin: targetGrossMargin, sic }, candidates,
+      override ? "override" : curatedList ? "curated" : "screen", curated?.rationale);
     let peers: PeerMetrics[] = selection.peers;
-    const peer_notes: string[] = [override ? "Peer source: user override." : `Peer source: Finnhub company peers (${companyList.join(", ") || "none"}), then industry peers (${industryList.join(", ") || "none"})${megaCap ? `, then sector peers (${sectorList.slice(0, 10).join(", ") || "none"})` : ""}.`, ...selection.notes,
+    const peer_notes: string[] = [override ? "Peer source: user override." : curatedList ? `Peer source: curated peer set — ${curated!.rationale}.` : `Peer source: Finnhub company peers (${companyList.join(", ") || "none"}), then industry peers (${industryList.join(", ") || "none"})${megaCap ? `, then sector peers (${sectorList.slice(0, 10).join(", ") || "none"})` : ""}.`, ...selection.notes,
       ...(peerLoadFailures.length ? [`Peer metrics unavailable for: ${peerLoadFailures.join(", ")}.`] : [])];
-    const peer_selection = { override: Boolean(override), mega_cap: selection.mega_cap, size_band: selection.size_band,
+    const peer_selection = { override: Boolean(override), source: override ? "user override" : curatedList ? "curated peer set" : "automated screen",
+      curated: curatedList ? { peers: curatedList, rationale: curated!.rationale, updated_at: curated!.updated_at } : null, mega_cap: selection.mega_cap, size_band: selection.size_band,
       target_market_cap: targetCap, target_gross_margin: targetGrossMargin, min_peers_after_outliers: PEERS.min_multiples,
       list: selection.peers.map(p => ({ ticker: p.ticker, source: p.source, market_cap: p.market_cap, gross_margin: p.gross_margin,
         pe_ttm: p.pe_ttm ?? null, forward_pe: p.forward_pe ?? null, ev_ebitda: p.ev_ebitda ?? null, ev_sales: p.ev_sales ?? null, pb: p.pb ?? null })),

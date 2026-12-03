@@ -47,6 +47,10 @@ export const PEERS = {
   /** Mega-cap peers need a gross margin within this distance of the target's (15pp). */
   mega_cap_gross_margin_pp: 0.15,
   max_peers: 10,
+  /** Financial targets: peers share the 3-digit SIC group, widening only to banks (SIC 6000–6099). */
+  financial_sic: [6000, 6799] as const,
+  reit_sic: 6798,
+  bank_sic: [6000, 6099] as const,
   /** Tukey fence multiplier for outlier removal; applied when at least iqr_min_count values exist. */
   iqr_k: 1.5,
   iqr_min_count: 4,

@@ -3,7 +3,7 @@ import type { PeerMetrics } from "./engine.ts";
 import { isNum } from "./stats.ts";
 
 /** A peer candidate with its source list and selection facts (gross margin as a decimal). */
-export interface PeerCandidate extends PeerMetrics { gross_margin: number | null; source: "override" | "company" | "industry" | "sector" }
+export interface PeerCandidate extends PeerMetrics { gross_margin: number | null; source: "override" | "curated" | "company" | "industry" | "sector"; sic?: number | null }
 export interface PeerDecision { ticker: string; source: PeerCandidate["source"]; market_cap: number | null; size_ratio: number | null;
   gross_margin: number | null; included: boolean; reason: string | null }
 export interface PeerSelection { peers: PeerCandidate[]; decisions: PeerDecision[]; size_band: readonly [number, number]; mega_cap: boolean; notes: string[] }
@@ -14,8 +14,27 @@ export interface PeerSelection { peers: PeerCandidate[]; decisions: PeerDecision
  * fills in; each candidate must sit inside the size band, and mega caps also
  * need a gross margin within PEERS.mega_cap_gross_margin_pp of the target.
  */
-export function selectPeers(target: { ticker: string; market_cap: number | null; gross_margin: number | null },
-  candidates: PeerCandidate[], override = false): PeerSelection {
+export const isFinancialSic = (sic: number | null | undefined) => isNum(sic) && sic >= PEERS.financial_sic[0] && sic <= PEERS.financial_sic[1] && sic !== PEERS.reit_sic;
+/**
+ * Financial targets: a screened peer must share the target's 3-digit SIC
+ * industry group (602x commercial banks for JPM); if fewer than
+ * PEERS.min_multiples qualify, widen to SIC 6000–6099 (banks) only.
+ * Payment networks, insurers and conglomerates never qualify.
+ */
+export function financialSicGate(targetSic: number, candidates: PeerCandidate[]) {
+  const group = Math.floor(targetSic / 10);
+  const same = candidates.filter(c => isNum(c.sic) && Math.floor(c.sic / 10) === group);
+  const widened = same.length < PEERS.min_multiples;
+  const allowed = new Set((widened ? candidates.filter(c => isNum(c.sic) && c.sic >= PEERS.bank_sic[0] && c.sic <= PEERS.bank_sic[1]) : same).map(c => c.ticker));
+  const reason = (c: PeerCandidate) => !isNum(c.sic) ? "SEC SIC code unavailable (required for financial peers)"
+    : widened ? `SIC ${c.sic} outside banks (${PEERS.bank_sic[0]}–${PEERS.bank_sic[1]})` : `SIC ${c.sic} outside target industry group ${group}x`;
+  return { allowed, widened, group, reason };
+}
+export function selectPeers(target: { ticker: string; market_cap: number | null; gross_margin: number | null; sic?: number | null },
+  candidates: PeerCandidate[], mode: boolean | "override" | "curated" | "screen" = "screen", curatedRationale?: string): PeerSelection {
+  const unscreened = mode === true || mode === "override" || mode === "curated";
+  const override = unscreened;
+  const gate = !unscreened && isFinancialSic(target.sic) ? financialSicGate(target.sic as number, candidates) : null;
   const cap = target.market_cap;
   const mega = isNum(cap) && cap > PEERS.mega_cap_threshold;
   const band = mega ? PEERS.mega_cap_size_band : PEERS.size_band;
@@ -28,6 +47,7 @@ export function selectPeers(target: { ticker: string; market_cap: number | null;
     if (!override) {
       if (ratio === null) reason = "Market cap unavailable";
       else if (ratio < band[0] || ratio > band[1]) reason = `Market cap ${ratio.toFixed(2)}× target, outside ${band[0]}×–${band[1]}×`;
+      else if (gate && !gate.allowed.has(c.ticker)) reason = gate.reason(c);
       else if (mega && isNum(target.gross_margin)) {
         if (!isNum(c.gross_margin)) reason = "Gross margin unavailable (required for mega-cap peers)";
         else if (Math.abs(c.gross_margin - target.gross_margin) > PEERS.mega_cap_gross_margin_pp)
@@ -49,9 +69,12 @@ export function selectPeers(target: { ticker: string; market_cap: number | null;
       peers.push(candidates.find(c => c.ticker === d.ticker)!); widened = true;
     }
   }
-  const notes = override
+  const notes = mode === "curated"
+    ? [`Curated peer set: ${candidates.map(c => c.ticker).join(", ")} (${curatedRationale ?? "no rationale"}). Size and margin screens not applied; outlier removal still applies.`]
+    : override
     ? [`Peers set by override: ${candidates.map(c => c.ticker).join(", ")}. Size and margin screens not applied.`]
     : [`Screen: market cap ${band[0]}×–${band[1]}× target${mega ? `, gross margin within ${PEERS.mega_cap_gross_margin_pp * 100}pp when the target reports one (mega cap > $${PEERS.mega_cap_threshold / 1e9}B)` : ""}; company-specific peers first, then industry${mega ? " and sector" : ""} lists.`];
+  if (gate) notes.push(gate.widened ? `Financial peers: fewer than ${PEERS.min_multiples} shared SIC group ${gate.group}x, so the screen widened to banks (SIC ${PEERS.bank_sic[0]}–${PEERS.bank_sic[1]}) only.` : `Financial peers restricted to SIC industry group ${gate.group}x.`);
   if (widened) notes.push(`Fewer than ${PEERS.min_multiples} peers fit ${band[0]}×–${band[1]}×; closest company-specific peers within ${PEERS.mega_cap_size_band[0]}×–${PEERS.mega_cap_size_band[1]}× were added.`);
   if (peers.length < PEERS.min_multiples) notes.push(`Only ${peers.length} peers passed the screen; comps methods need at least ${PEERS.min_multiples} usable multiples after outlier removal and will be dropped.`);
   return { peers, decisions, size_band: band, mega_cap: mega, notes };

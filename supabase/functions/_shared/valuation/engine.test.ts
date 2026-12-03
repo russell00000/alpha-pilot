@@ -165,3 +165,24 @@ describe("peer screen fallbacks", () => {
     expect(s.notes.join(" ")).toContain("were added");
   });
 });
+describe("financial and curated peers", () => {
+  const b = (ticker: string, sic: number | null, cap = 300e9): PeerCandidate => ({ ticker, market_cap: cap, gross_margin: null, source: "company", sic });
+  test("bank peers must share the SIC group; V, MA and BRK never qualify", () => {
+    const s = selectPeers({ ticker: "JPM", market_cap: 850e9, gross_margin: null, sic: 6021 },
+      [b("BAC", 6021), b("WFC", 6021), b("C", 6021), b("USB", 6021), b("PNC", 6021), b("V", 7389), b("MA", 7389), b("BRK.A", 6331), b("GS", 6211)]);
+    expect(s.peers.map(p => p.ticker)).toEqual(["BAC", "WFC", "C", "USB", "PNC"]);
+    expect(s.decisions.find(d => d.ticker === "GS")?.reason).toContain("industry group 602x");
+  });
+  test("fewer than 4 in the group widens to SIC 6000–6099 banks only", () => {
+    const s = selectPeers({ ticker: "JPM", market_cap: 850e9, gross_margin: null, sic: 6021 },
+      [b("BAC", 6021), b("WFC", 6021), b("COF", 6035), b("SCHW", 6211), b("MS", 6211), b("V", 7389), b("XYZ", 6099)]);
+    expect(s.peers.map(p => p.ticker)).toEqual(["BAC", "WFC", "COF", "XYZ"]);
+    expect(s.decisions.find(d => d.ticker === "MS")?.reason).toContain("outside banks");
+  });
+  test("curated sets skip size and margin screens and are labelled", () => {
+    const s = selectPeers({ ticker: "AAPL", market_cap: 5e12, gross_margin: 0.47 }, [{ ...b("INTC", null, 0.1e12), gross_margin: 0.3, source: "curated" }], "curated", "Mega-cap platform tech");
+    expect(s.peers.map(p => p.ticker)).toEqual(["INTC"]);
+    expect(s.notes[0]).toContain("Curated peer set");
+    expect(s.notes[0]).toContain("Mega-cap platform tech");
+  });
+});
