@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import AiAnalysis from "@/components/valuation/AiAnalysis";
 import Header from "@/components/Header";
 import { useToast } from "@/hooks/use-toast";
 import { useWatchlist } from "@/hooks/useWatchlist";
@@ -49,21 +50,16 @@ interface StockDetails {
 }
 
 interface StockAnalysis {
-  recommendation: "STRONG BUY" | "BUY" | "HOLD" | "SELL" | "STRONG SELL";
-  confidence: "HIGH" | "MEDIUM" | "LOW";
-  reasoning: string;
-  priceTarget: number;
-  riskLevel: "LOW" | "MEDIUM" | "HIGH";
-  thesis?: string;
-  businessOverview?: string;
-  fundamentals?: string;
-  technicals?: string;
-  bullCase?: string[];
-  bearCase?: string[];
-  catalysts?: string[];
-  bullTarget?: number;
-  bearTarget?: number;
-  priceTargetRationale?: string;
+  summary: string;
+  bull_case: string[];
+  bear_case: string[];
+  key_drivers_and_risks: string[];
+  what_the_valuation_assumes: string[];
+  what_would_change_our_view: string[];
+  verdict: string;
+  generated_at: string;
+  valuation_as_of: string;
+  headlines: { headline: string; source: string; date: string; url: string | null }[];
 }
 
 
@@ -104,6 +100,7 @@ const Stock = () => {
   const [histError, setHistError] = useState(false);
   const [histAsOf, setHistAsOf] = useState<Date | null>(null);
   const [isLoadingAnalysis, setIsLoadingAnalysis] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   // Remember the last chart timeframe across visits.
   const [activeRange, setActiveRange] = useState(() => {
     try { const r = localStorage.getItem("vantage:chart-range"); return PRICE_RANGES.some(x => x.id === r) ? r! : "1M"; } catch { return "1M"; }
@@ -398,31 +395,22 @@ const Stock = () => {
     
     setIsLoadingAnalysis(true);
     try {
-      const { data, error } = await supabase.functions.invoke("stock-analysis", {
-        body: {
-          symbol: symbol.toUpperCase(),
-          // Optional hints — the edge function fetches its own fundamentals,
-          // so we send whatever we have without waiting on extra round-trips.
-          price: stockData?.price,
-          change: stockData?.change,
-          changePercent: stockData?.changePercent,
-          week52High: stockDetails?.week52High,
-          week52Low: stockDetails?.week52Low,
-          volume: stockData?.volume,
-        },
-      });
-
-      if (error) throw error;
+      setAnalysisError(null);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { setAnalysisError("Sign in to see the AI analysis of our valuation."); return; }
+      const { data, error } = await supabase.functions.invoke("stock-analysis", { body: { symbol: symbol.toUpperCase() } });
+      if (error) {
+        const ctx = (error as { context?: Response }).context;
+        const detail = ctx ? await ctx.json().catch(() => null) : null;
+        setAnalysisError(detail?.error ?? "AI analysis is temporarily unavailable.");
+        return;
+      }
       if (data?.data) {
         setStockAnalysis(data.data);
       }
     } catch (err) {
       console.error("Error fetching stock analysis:", err);
-      toast({
-        title: "Analysis unavailable",
-        description: "Could not generate AI analysis at this time.",
-        variant: "destructive",
-      });
+      setAnalysisError("AI analysis is temporarily unavailable.");
     } finally {
       setIsLoadingAnalysis(false);
     }
@@ -1016,87 +1004,9 @@ const Stock = () => {
               <span className="text-muted-foreground">Analyzing {stockData.symbol}...</span>
             </div>
           ) : stockAnalysis ? (
-            <div className="space-y-4">
-
-              {stockAnalysis.thesis && (
-                <div>
-                  <h4 className="text-sm font-semibold text-foreground mb-1 uppercase tracking-wider">Investment Thesis</h4>
-                  <p className="text-muted-foreground text-sm leading-relaxed">{stockAnalysis.thesis}</p>
-                </div>
-              )}
-
-              {stockAnalysis.businessOverview && (
-                <div>
-                  <h4 className="text-sm font-semibold text-foreground mb-1 uppercase tracking-wider">Business Overview</h4>
-                  <p className="text-muted-foreground text-sm leading-relaxed">{stockAnalysis.businessOverview}</p>
-                </div>
-              )}
-
-              {stockAnalysis.fundamentals && (
-                <div>
-                  <h4 className="text-sm font-semibold text-foreground mb-1 uppercase tracking-wider">Fundamentals</h4>
-                  <p className="text-muted-foreground text-sm leading-relaxed">{stockAnalysis.fundamentals}</p>
-                </div>
-              )}
-
-              {stockAnalysis.technicals && (
-                <div>
-                  <h4 className="text-sm font-semibold text-foreground mb-1 uppercase tracking-wider">Technical View</h4>
-                  <p className="text-muted-foreground text-sm leading-relaxed">{stockAnalysis.technicals}</p>
-                </div>
-              )}
-
-              {(stockAnalysis.bullCase?.length || stockAnalysis.bearCase?.length) && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {stockAnalysis.bullCase && stockAnalysis.bullCase.length > 0 && (
-                    <div className="rounded-lg border border-success/20 bg-success/5 p-4">
-                      <h4 className="text-sm font-semibold text-success mb-2 uppercase tracking-wider">Bull Case</h4>
-                      <ul className="space-y-1.5">
-                        {stockAnalysis.bullCase.map((item, i) => (
-                          <li key={i} className="text-sm text-muted-foreground flex gap-2">
-                            <span className="text-success mt-0.5">+</span>
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {stockAnalysis.bearCase && stockAnalysis.bearCase.length > 0 && (
-                    <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
-                      <h4 className="text-sm font-semibold text-destructive mb-2 uppercase tracking-wider">Bear Case</h4>
-                      <ul className="space-y-1.5">
-                        {stockAnalysis.bearCase.map((item, i) => (
-                          <li key={i} className="text-sm text-muted-foreground flex gap-2">
-                            <span className="text-destructive mt-0.5">−</span>
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {stockAnalysis.catalysts && stockAnalysis.catalysts.length > 0 && (
-                <div>
-                  <h4 className="text-sm font-semibold text-foreground mb-2 uppercase tracking-wider">Catalysts to Watch</h4>
-                  <ul className="space-y-1.5">
-                    {stockAnalysis.catalysts.map((item, i) => (
-                      <li key={i} className="text-sm text-muted-foreground flex gap-2">
-                        <span className="text-primary mt-0.5">•</span>
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <p className="text-xs text-muted-foreground italic">
-                Analysis based on our research-driven investing methodology. For informational purposes only. Not financial advice.
-              </p>
-            </div>
+            <AiAnalysis analysis={stockAnalysis} />
           ) : (
-            <p className="text-muted-foreground text-center py-4">Analysis unavailable</p>
+            <p className="text-muted-foreground text-center py-4">{analysisError ?? "Analysis unavailable"}</p>
           )}
         </div>
 

@@ -1,6 +1,12 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "https://esm.sh/zod@3.23.8";
+import { GatewayError } from "npm:@lovable.dev/ai-gateway@0.1.21";
+import { generateText } from "../_shared/ai-text.ts";
+import { fetchValuation } from "../_shared/valuation-fetch.ts";
+import { valuationFacts, valuationSummaryLine } from "../_shared/valuation-facts.ts";
+import { AI_GUARDRAILS, NOT_ADVICE } from "../_shared/ai-guardrails.ts";
+import { allowedNumbers, splitSentences, sentenceProblems } from "../_shared/ai-validator.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -82,7 +88,11 @@ serve(async (req) => {
     console.log("Generating portfolio for assessment:", assessment);
 
     // Fetch the creator's investing philosophy
-    const { data: philosophy, error: philError } = await supabase
+    // Philosophy is admin-only in the database; read it with the service role.
+    const admin = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    const { data: cachedVals } = await admin.from("valuations").select("ticker,result").order("as_of", { ascending: false }).limit(60);
+    const knownValuations = (cachedVals ?? []).map((r: { result: Record<string, unknown> }) => valuationSummaryLine(r.result)).join("\n");
+    const { data: philosophy, error: philError } = await admin
       .from("investing_philosophy")
       .select("*")
       .limit(1)
@@ -155,7 +165,12 @@ You must respond with ONLY valid JSON matching this exact structure (no markdown
 }
 
 The allocation percentages must sum to 100. Holdings allocations must also sum to 100. Use real tickers that exist.
-REMEMBER: Individual stocks (AAPL, NVDA, MSFT, etc.) are NOT the same as ETFs (SPY, QQQ, etc.). Follow the allocation rules precisely.`;
+REMEMBER: Individual stocks (AAPL, NVDA, MSFT, etc.) are NOT the same as ETFs (SPY, QQQ, etc.). Follow the allocation rules precisely.
+
+## ENGINE VALUATIONS CURRENTLY AVAILABLE
+${knownValuations || "None cached yet."}
+Prefer individual stocks whose engine verdict is "Undervalued"; avoid "Overvalued" ones unless diversification needs them. For a stock without an engine valuation, do not describe it as cheap, expensive, undervalued, overvalued or fairly valued — describe only its role in the portfolio. Do not put prices, fair values or targets in any description.
+${AI_GUARDRAILS}`;
 
     const userPrompt = `Generate a personalized portfolio recommendation for this investor:
 
@@ -172,43 +187,19 @@ Based on the creator's investing philosophy, provide a tailored portfolio alloca
 
     console.log("Calling Lovable AI...");
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }), {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+    let content: string;
+    try {
+      content = await generateText([{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }], {});
+    } catch (e) {
+      console.error("AI gateway error:", e instanceof GatewayError ? `${e.code} ${e.httpStatus}` : e);
+      if (e instanceof GatewayError && e.httpStatus === 429) {
+        return new Response(JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "AI credits exhausted. Please add credits to continue." }), {
-          status: 402,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+      if (e instanceof GatewayError && e.httpStatus === 402) {
+        return new Response(JSON.stringify({ error: "AI credits exhausted. Please add credits to continue." }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
-      
-      throw new Error(`AI gateway error: ${response.status}`);
+      throw e;
     }
-
-    const aiResponse = await response.json();
-    const content = aiResponse.choices?.[0]?.message?.content;
 
     console.log("AI response content:", content);
 
@@ -256,6 +247,26 @@ Based on the creator's investing philosophy, provide a tailored portfolio alloca
         recommendation.funds[0].allocation += diff;
       }
     }
+
+    // Every individual stock carries the engine's verdict, fair value and confidence; descriptions that
+    // contradict it, use ratings or cite numbers not in the engine data lose those sentences.
+    const stocks = recommendation.funds.filter((f: any) => f.type === "stock" && typeof f.symbol === "string").slice(0, 10);
+    for (let i = 0; i < stocks.length; i += 4) {
+      await Promise.all(stocks.slice(i, i + 4).map(async (f: any) => {
+        const v = await fetchValuation(f.symbol.toUpperCase().replace(/\./g, "-"), authHeader);
+        const facts = v ? valuationFacts(v) : null;
+        const verdict = facts?.verdict ?? "__none__";
+        const allowed = allowedNumbers(facts ?? {});
+        const kept = splitSentences(String(f.description ?? "")).filter((sentence) => {
+          const problems = sentenceProblems(sentence, allowed, verdict, false);
+          return problems.length === 0 && !(verdict === "__none__" && /\b(undervalued|overvalued|fairly valued)\b/i.test(sentence));
+        });
+        f.valuation = facts ? { verdict: facts.verdict, fair_value: facts.fair_value, upside_vs_price: facts.upside_vs_price, confidence: facts.confidence, as_of: facts.valuation_as_of } : null;
+        const engineLine = facts ? `Our valuation: ${facts.verdict}, fair value ${facts.fair_value} (${facts.confidence} confidence).` : "Our valuation is not available for this stock yet.";
+        f.description = [kept.join(" "), engineLine].filter(Boolean).join(" ");
+      }));
+    }
+    recommendation.disclaimer = NOT_ADVICE;
 
     console.log("Generated recommendation:", recommendation);
 

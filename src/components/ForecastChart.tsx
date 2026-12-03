@@ -43,6 +43,9 @@ export interface ForecastData {
   bull: number;
   bear: number;
   confidence: "High" | "Medium" | "Low" | string;
+  /** Engine verdict and fair value from the valuation ValuationResult. */
+  verdict?: string;
+  fairValue?: number | null;
   indicators: ForecastIndicators;
   history?: Array<{ date: number; price: number }>;
   projection?: Array<{ t: number; date: number; base: number; bull: number; bear: number }>;
@@ -151,7 +154,7 @@ export function ForecastChart({ forecast }: { forecast: ForecastData }) {
               Equity
             </span>
             <span className="text-muted-foreground/80 text-[10px] tracking-[0.18em] uppercase font-medium">
-              12-Mo Analyst Forecast
+              Our valuation scenarios · not a prediction
             </span>
           </div>
           <h1 className="font-mono text-5xl font-bold text-foreground tracking-tighter leading-none">
@@ -169,17 +172,12 @@ export function ForecastChart({ forecast }: { forecast: ForecastData }) {
             <div className="h-10 w-px bg-foreground/15" />
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2 flex-wrap">
-                {ind.recommendationLabel && (
-                  <span className={`text-[10px] uppercase tracking-[0.18em] font-bold px-2 py-0.5 border ${ratingColor(ind.recommendationLabel)}`}>
-                    {ind.recommendationLabel}
-                  </span>
-                )}
                 <span className={`text-[9px] uppercase tracking-[0.18em] font-bold px-2 py-0.5 border ${confidenceColor(forecast.confidence)}`}>
                   {forecast.confidence} Conf
                 </span>
               </div>
               <p className="text-[10px] text-muted-foreground/70 font-medium">
-                {ind.numAnalysts ? `${ind.numAnalysts} analysts` : "Model-derived"}
+                {forecast.verdict ? `${forecast.verdict}${forecast.fairValue != null ? ` · fair value $${forecast.fairValue.toFixed(2)}` : ""}` : "Our valuation"}
               </p>
             </div>
           </div>
@@ -192,21 +190,21 @@ export function ForecastChart({ forecast }: { forecast: ForecastData }) {
             price={forecast.bull}
             upside={upsideBull}
             tone="success"
-            source={ind.targetHigh != null ? "Analyst High" : "Model"}
+            source="Our valuation"
           />
           <TargetBlock
             label="Base Case"
             price={forecast.base}
             upside={upsideBase}
             tone="neutral"
-            source={ind.targetMean != null ? "Analyst Mean" : "Model"}
+            source="Our valuation"
           />
           <TargetBlock
             label="Bear Case"
             price={forecast.bear}
             upside={upsideBear}
             tone="destructive"
-            source={ind.targetLow != null ? "Analyst Low" : "Model"}
+            source="Our valuation"
           />
         </div>
       </div>
@@ -471,11 +469,6 @@ function TargetBlock({
   );
 }
 
-function ratingColor(label: string) {
-  if (label === "Strong Buy" || label === "Buy") return "text-success border-success/30 bg-success/10";
-  if (label === "Hold") return "text-foreground border-foreground/20 bg-foreground/[0.06]";
-  return "text-destructive border-destructive/30 bg-destructive/10";
-}
 
 function signedTone(v?: number | null) {
   if (v == null || !isFinite(v)) return undefined;

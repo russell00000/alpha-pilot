@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { isOwner } from "@/lib/owner";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import {
   Sheet,
   SheetContent,
@@ -32,7 +32,7 @@ const Header = () => {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, signOut } = useAuth();
-  const showPhilosophy = isOwner(user?.email);
+  const { isAdmin: showPhilosophy } = useIsAdmin();
 
 
   // Prefetch all main routes on idle so the first navigation is instant

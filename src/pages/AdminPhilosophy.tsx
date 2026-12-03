@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { isOwner } from "@/lib/owner";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,24 +26,15 @@ const AdminPhilosophy = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [philosophy, setPhilosophy] = useState<Philosophy | null>(null);
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const { isAdmin: adminRole, loading: roleLoading } = useIsAdmin();
+  const isAdmin = authLoading || roleLoading ? null : adminRole;
 
+  // Access is decided by the server-side role check; the philosophy table itself is readable and writable only by admins.
   useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      navigate("/auth");
-      return;
-    }
-    // Hard gate: only the designated owner email can access this page,
-    // regardless of any admin role assignments in the database.
-    if (!isOwner(user.email)) {
-      setIsAdmin(false);
-      navigate("/");
-      return;
-    }
-    // Owner email passed — grant access. (Email is the source of truth here.)
-    setIsAdmin(true);
-  }, [user, authLoading, navigate]);
+    if (authLoading || roleLoading) return;
+    if (!user) { navigate("/auth"); return; }
+    if (!adminRole) navigate("/");
+  }, [user, authLoading, roleLoading, adminRole, navigate]);
 
   useEffect(() => {
     const fetchPhilosophy = async () => {

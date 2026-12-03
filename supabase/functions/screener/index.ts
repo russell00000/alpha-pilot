@@ -1,5 +1,5 @@
 // screener: server-side query over the pre-computed screener_view. Applies
-// filters/sort/pagination in SQL, computes final rating in-code per row.
+// filters/sort/pagination in SQL and attaches the engine's cached valuation verdict per row.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -13,7 +13,7 @@ const corsHeaders = {
 // many people browse at once. Keyed by the normalized request body.
 type CacheEntry = { t: number; body: string };
 const RESPONSE_CACHE = new Map<string, CacheEntry>();
-const CACHE_TTL_MS = 60 * 1000; // 60s — data refreshes on nightly cron anyway.
+const CACHE_TTL_MS = 60 * 1000; // 60s; valuation verdicts refresh with the engine cache.
 const CACHE_MAX = 500;
 
 function cacheKey(o: Record<string, unknown>): string {
@@ -21,25 +21,11 @@ function cacheKey(o: Record<string, unknown>): string {
   return JSON.stringify(keys.map((k) => [k, o[k]]));
 }
 
-type Rating = "strong_buy" | "buy" | "hold" | "sell" | "strong_sell";
-function scoreToRating(score: number | null): Rating | null {
-  if (score == null) return null;
-  // v2 thresholds (combined score range ±6).
-  if (score >= 2.5) return "strong_buy";
-  if (score >= 1.0) return "buy";
-  if (score > -1.0) return "hold";
-  if (score > -2.5) return "sell";
-  return "strong_sell";
-}
-
-// Server-side rating filter uses combined_score ranges directly.
-const RATING_RANGES: Record<Rating, [number, number]> = {
-  strong_buy:  [2.5, 999],
-  buy:         [1.0, 2.5],
-  hold:        [-1.0, 1.0],
-  sell:        [-2.5, -1.0],
-  strong_sell: [-999, -2.5],
-};
+// Valuation verdicts come only from the engine's cached ValuationResult (service-only `valuations` table).
+type Verdict = "Undervalued" | "Fairly valued" | "Overvalued";
+const VERDICT_PARAM: Record<string, Verdict> = { undervalued: "Undervalued", fairly_valued: "Fairly valued", overvalued: "Overvalued" };
+type ValuationSummary = { verdict: string | null; upside: number | null; confidence: string | null; fair_value: number | null; as_of: string };
+const norm = (sym: string) => sym.toUpperCase().replace(/\./g, "-");
 
 const SORT_MAP: Record<string, string> = {
   symbol: "symbol",
@@ -51,15 +37,13 @@ const SORT_MAP: Record<string, string> = {
   pe_ratio: "pe_ratio",
   volume: "volume",
   dividend_yield: "dividend_yield",
-  combined_score: "combined_score",
-  technical_score: "technical_score",
-  fundamental_score: "fundamental_score",
 };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
+    const service = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
     const body = req.method === "POST" ? await req.json() : {};
 
     // Serve from cache when hot.
@@ -86,7 +70,8 @@ Deno.serve(async (req) => {
     const minChange = typeof body.minChange === "number" ? body.minChange : null;
     const maxChange = typeof body.maxChange === "number" ? body.maxChange : null;
     const minDivYield = typeof body.minDivYield === "number" ? body.minDivYield : null;
-    const rating = (body.rating ?? "").toString() as Rating | "";
+    const verdict = VERDICT_PARAM[(body.verdict ?? "").toString()] ?? null;
+    const sortUpside = body.sort === "upside";
     const sort = SORT_MAP[body.sort as string] ?? "market_cap";
     const dir = body.dir === "asc" ? "asc" : "desc";
     const page = Math.max(1, parseInt(String(body.page ?? 1), 10));
@@ -121,27 +106,36 @@ Deno.serve(async (req) => {
     if (minChange != null) query = query.gte("change_pct", minChange);
     if (maxChange != null) query = query.lte("change_pct", maxChange);
     if (minDivYield != null) query = query.gte("dividend_yield", minDivYield);
-    if (rating && RATING_RANGES[rating]) {
-      const [lo, hi] = RATING_RANGES[rating];
-      query = query.gte("combined_score", lo).lt("combined_score", hi);
+    const { data: vals, error: valError } = await service.from("valuations")
+      .select("ticker,as_of,verdict:result->verdict->>label,upside:result->upside,confidence:result->confidence->>level,fair_value:result->fair_value");
+    if (valError) throw valError;
+    const valuations = new Map<string, ValuationSummary>((vals ?? []).map((v: any) => [v.ticker, { verdict: v.verdict, upside: typeof v.upside === "number" ? v.upside : null,
+      confidence: v.confidence, fair_value: typeof v.fair_value === "number" ? v.fair_value : null, as_of: v.as_of }]));
+    const valued = [...valuations.entries()].filter(([, v]) => (!verdict || v.verdict === verdict) && (!sortUpside || v.upside != null));
+    // Verdict filters and upside sorting only include tickers the engine has valued.
+    if (verdict || sortUpside) {
+      const syms = valued.flatMap(([t]) => [t, t.replace(/-/g, ".")]);
+      query = query.in("symbol", syms.length ? syms : ["__none__"]);
     }
 
-    query = query.order(sort, { ascending: dir === "asc", nullsFirst: false });
-    // Stable tiebreaker.
-    if (sort !== "symbol") query = query.order("symbol", { ascending: true });
-    query = query.range(from, to);
+    let rows: any[], total: number;
+    if (sortUpside) {
+      const { data, error } = await query.limit(1000);
+      if (error) throw error;
+      const sorted = (data ?? []).map((r: any) => ({ ...r, valuation: valuations.get(norm(r.symbol)) ?? null }))
+        .sort((x: any, y: any) => (dir === "asc" ? 1 : -1) * ((x.valuation?.upside ?? 0) - (y.valuation?.upside ?? 0)));
+      total = sorted.length;
+      rows = sorted.slice(from, to + 1);
+    } else {
+      query = query.order(sort, { ascending: dir === "asc", nullsFirst: false });
+      if (sort !== "symbol") query = query.order("symbol", { ascending: true });
+      const { data, error, count } = await query.range(from, to);
+      if (error) throw error;
+      rows = (data ?? []).map((r: any) => ({ ...r, valuation: valuations.get(norm(r.symbol)) ?? null }));
+      total = count ?? 0;
+    }
 
-    const { data, error, count } = await query;
-    if (error) throw error;
-
-    const rows = (data ?? []).map((r: any) => ({
-      ...r,
-      rating: r.fundamental_score == null && r.technical_score == null
-        ? null
-        : scoreToRating(r.combined_score),
-    }));
-
-    const payload = JSON.stringify({ success: true, rows, total: count ?? 0, page, pageSize });
+    const payload = JSON.stringify({ success: true, rows, total, page, pageSize, valued_count: valuations.size });
     // Trim cache if it grows too large (simple LRU-ish: drop oldest).
     if (RESPONSE_CACHE.size >= CACHE_MAX) {
       const oldestKey = RESPONSE_CACHE.keys().next().value;

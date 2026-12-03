@@ -1,6 +1,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://esm.sh/zod@3.23.8";
+import { GatewayError } from "npm:@lovable.dev/ai-gateway@0.1.21";
+import { generateText } from "../_shared/ai-text.ts";
+import { fetchValuation } from "../_shared/valuation-fetch.ts";
+import { valuationSummaryLine } from "../_shared/valuation-facts.ts";
+import { AI_GUARDRAILS } from "../_shared/ai-guardrails.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -20,15 +25,13 @@ function cacheSet(key: string, data: unknown) {
 }
 
 // Fetch the investing philosophy from the database
-async function fetchPhilosophy(authHeader: string): Promise<string> {
+async function fetchPhilosophy(): Promise<string> {
   const cached = cacheGet<string>("philosophy", 10 * 60 * 1000);
   if (cached !== null) return cached;
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const supabase = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
+    // Philosophy is admin-only in the database; the server reads it with the service role.
+    const supabase = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
     const { data: philosophy, error } = await supabase
       .from("investing_philosophy")
@@ -804,7 +807,8 @@ function formatForecast(f: ForecastStats): string {
   if (fwdParts.length) lines.push(`  Forward outlook: ${fwdParts.join(' • ')}`);
   if (f.numAnalysts) {
     lines.push(
-      `  Analyst consensus (${f.numAnalysts} analysts): ${recLabel(f.recommendationMean)} | Target $${num(f.targetMean)} (low $${num(f.targetLow)} / high $${num(f.targetHigh)})${impliedUpside != null ? ` → implied ${pct(impliedUpside)}` : ''}`,
+      // Analyst ratings/targets are omitted: the engine valuation is the only source of value and verdict.
+      `  Analyst coverage: ${f.numAnalysts ?? 'N/A'} analysts`,
     );
   }
   lines.push(`  Recent rating actions (90d): ${f.upgradesLast90d} upgrades, ${f.downgradesLast90d} downgrades`);
@@ -955,7 +959,6 @@ async function fetchTickerDetail(ticker: string): Promise<string | null> {
           if (ks?.forwardPE?.fmt) parts.push(`Fwd P/E: ${ks.forwardPE.fmt}`);
           if (sm?.dividendYield?.fmt) parts.push(`Div Yield: ${sm.dividendYield.fmt}`);
           if (fd?.recommendationKey) parts.push(`Street: ${fd.recommendationKey}`);
-          if (fd?.targetMeanPrice?.fmt) parts.push(`Analyst Target: ${fd.targetMeanPrice.fmt}`);
           if (parts.length) profileLine = `\n  ${parts.join(' • ')}`;
           if (ap?.longBusinessSummary) {
             const summary = String(ap.longBusinessSummary).slice(0, 320).replace(/\s+/g, ' ');
@@ -1202,7 +1205,7 @@ serve(async (req) => {
 
     // Fetch philosophy and market data in parallel
     const [philosophy, marketData] = await Promise.all([
-      fetchPhilosophy(authHeader),
+      fetchPhilosophy(),
       fetchMarketData()
     ]);
     console.log("Fetched philosophy:", philosophy ? "success" : "none");
@@ -1268,77 +1271,27 @@ serve(async (req) => {
       const f = await fetchForecastStats(t);
       if (f) { valid = [f]; break; }
     }
+    // The engine's ValuationResult is the only source of fair value, scenarios, verdict and confidence.
+    const valuationTickers = Array.from(new Set([...(valid[0] ? [valid[0].symbol] : []), ...explicitDollar, ...requestedTickers])).slice(0, 3);
+    const valuations = new Map<string, Record<string, any>>();
+    await Promise.all(valuationTickers.map(async (t) => { const v = await fetchValuation(t, authHeader); if (v) valuations.set(t.toUpperCase(), v); }));
+    const valuationBlock = valuations.size
+      ? `\n\n=== ENGINE VALUATION (authoritative; use these exact figures and wording) ===\n${[...valuations.values()].map(valuationSummaryLine).join("\n")}\n`
+      : `\n\n=== ENGINE VALUATION ===\nNone available in this conversation${authHeader ? "" : " (the user is not signed in)"}. Do not call any stock undervalued, overvalued or fairly valued, and give no fair values or targets.\n`;
+
     if (valid.length > 0) {
       const formatted = valid.map(formatForecast);
       const computedForecastLines: string[] = [];
       // Build structured payload for the client chart.
       for (const f of valid) {
         const cp = f.currentPrice;
-        // Forecast is now driven directly by Wall Street analyst targets.
-        // Base = analyst MEAN target, Bull = analyst HIGH, Bear = analyst LOW.
-        // If analyst coverage is missing we fall back to CAGR + volatility bands.
-        const vol = f.annualVol ?? 25;
-        const fallbackBase = (() => {
-          const cagr = f.cagr3Y ?? f.cagr5Y;
-          return cagr != null ? cp * (1 + cagr / 100) : cp * 1.08;
-        })();
-        const base = f.targetMean ?? fallbackBase;
-
-        // 12-month bull/bear spread:
-        // Anchor to a vol-implied band of ±0.7σ around the base case (a ~52%
-        // confidence interval, not full 1σ in each direction). Then, if analyst
-        // extremes are available, blend 50/50 with them — this pulls in single
-        // outlier analyst targets that would otherwise create absurd 30-40%
-        // bear cases on volatile names. Hard-cap the band at ±35% so the chart
-        // never displays unrealistic apocalypse/moon spreads.
-        const sigma = Math.max(8, Math.min(vol, 70)) / 100; // clamp 8%–70%
-        const volBull = base * (1 + 0.7 * sigma);
-        const volBear = base * (1 - 0.7 * sigma);
-        const rawBull = f.targetHigh != null ? (f.targetHigh + volBull) / 2 : volBull;
-        const rawBear = f.targetLow  != null ? (f.targetLow  + volBear) / 2 : volBear;
-        // Final guardrails: bull at most +35% above base, bear at most -35% below base,
-        // and always keep bull > base > bear so the chart bands make sense.
-        const bull = Math.max(base * 1.02, Math.min(rawBull, base * 1.35));
-        const bear = Math.min(base * 0.98, Math.max(rawBear, base * 0.65));
-        // Confidence: high if many analysts AND aligned trend + positive EPS growth.
-        // Confidence — defaults to Medium and scores up to High when signals
-        // line up. Missing optional fundamentals do NOT pull confidence down;
-        // they're simply not counted. Only contradictory data downgrades to Low.
-        const analysts = f.numAnalysts ?? 0;
-        const targetMean = f.targetMean ?? null;
-        const trendUp = f.trend.includes('UPTREND');
-        const trendDown = f.trend.includes('DOWNTREND');
-        const strongTrend = f.trend.includes('STRONG');
-        const aligned = targetMean == null ? null :
-          (trendUp && targetMean > cp) || (trendDown && targetMean < cp);
-        let score = 2; // start at Medium
-        if (strongTrend) score += 2;
-        else if (trendUp || trendDown) score += 1;
-        if (analysts >= 15) score += 2;
-        else if (analysts >= 5) score += 1;
-        if (aligned === true) score += 1;
-        if (aligned === false) score -= 2; // analyst target contradicts trend
-        if ((f.cagr5Y ?? f.cagr3Y ?? 0) > 15) score += 1;
-        if ((f.sharpe ?? 0) > 1) score += 1;
-        if ((f.earningsGrowth ?? 0) > 15) score += 1;
-        if ((f.revenueGrowth ?? 0) > 15) score += 1;
-        if ((f.upgradesLast90d ?? 0) > (f.downgradesLast90d ?? 0) + 2) score += 1;
-        // Penalize stretched / weak setups
-        if ((f.rsi14 ?? 50) > 80) score -= 1;
-        if ((f.maxDrawdown ?? 0) < -50) score -= 1;
-        const confidence = score >= 5 ? 'High' : score >= 2 ? 'Medium' : 'Low';
-        // Map analyst recommendationMean (1=Strong Buy ... 5=Sell) to a label.
-        const recMean = f.recommendationMean;
-        const recLabel = recMean == null
-          ? null
-          : recMean < 1.5 ? 'Strong Buy'
-          : recMean < 2.5 ? 'Buy'
-          : recMean < 3.5 ? 'Hold'
-          : recMean < 4.5 ? 'Underperform'
-          : 'Sell';
-        computedForecastLines.push(
-          `  Deterministic forecast: Current $${cp.toFixed(2)} | Base $${base.toFixed(2)} (${(((base - cp) / cp) * 100).toFixed(1)}%) | Bull $${bull.toFixed(2)} | Bear $${bear.toFixed(2)} | Confidence ${confidence}${recLabel ? ` | Recommendation ${recLabel}` : ''}`,
-        );
+        const v = valuations.get(f.symbol.toUpperCase());
+        const sc = v?.scenarios;
+        if (!v || ![sc?.bear?.value, sc?.base?.value, sc?.bull?.value].every((x) => typeof x === "number")) continue;
+        const base = sc.base.value as number, bull = sc.bull.value as number, bear = sc.bear.value as number;
+        const confidence = v.confidence?.level ?? "Low";
+        const recMean = null, recLabel = null;
+        computedForecastLines.push(`  Engine scenarios (${f.symbol}): Bear $${bear.toFixed(2)} | Base $${base.toFixed(2)} | Bull $${bull.toFixed(2)} | Verdict ${v.verdict?.label} | Confidence ${confidence}`);
         // Build 12-month projection: 13 monthly points interpolated from spot to base/bull/bear.
         const lastHist = f.priceSeries?.[f.priceSeries.length - 1];
         const nowTs = lastHist?.date ?? Math.floor(Date.now() / 1000);
@@ -1364,6 +1317,8 @@ serve(async (req) => {
           bull: Number(bull.toFixed(2)),
           bear: Number(bear.toFixed(2)),
           confidence,
+          verdict: v.verdict?.label,
+          fairValue: v.fair_value,
           history: f.priceSeries ?? [],
           projection,
           indicators: {
@@ -1408,32 +1363,15 @@ ${philosophy}
 4. PRICE INTEGRITY (non-negotiable, applies ONLY to live numeric quotes): every specific current price, today's % change, analyst target, P/E, market cap, 52-week level, or volume you cite MUST appear verbatim in one of the data blocks below. If a specific live number isn't there, describe qualitatively ("trading near recent highs", "well off its 52-week low") and recommend the user retry with "$TICKER" — NEVER invent or recall a stale price.
 5. When the user mentions a company by name (e.g. "Palantir", "Rheinmetall", "Nvidia", "TD Bank"), the matching ticker and live data will be in SYMBOL RESOLUTION / ON-DEMAND LOOKUPS — use it. If a name didn't resolve, ask for the ticker rather than guessing.
 6. NEVER claim a stock is "private" or "not traded" unless the data explicitly returns nothing for that name.
-7. CHART ALIGNMENT (non-negotiable): The user sees a chart built from the EXACT Base / Bull / Bear / Current values on the "Deterministic forecast" line below. Any price target, bull case, bear case, or upside % you write MUST match those numbers to the cent. Do NOT round to a "nicer" number, do NOT derive your own target from CAGR or vol, do NOT cite a different bear/bull. If you cannot find a "Deterministic forecast" line for the ticker, do not quote specific target numbers at all — describe qualitatively and tell the user to retry with "$TICKER".
+7. CHART ALIGNMENT (non-negotiable): The user sees a chart built from the ENGINE VALUATION bear / base / bull scenario values. Any fair value, scenario value or upside you mention MUST match the ENGINE VALUATION block exactly. If a ticker has no ENGINE VALUATION, give no fair value, scenarios or targets for it.
 8. When relevant, weave in 1 specific live data point so the answer feels current ("Recent headline: ...").
 
-## PERFORMANCE FORECASTING FRAMEWORK (use the PERFORMANCE FORECAST INPUTS block)
-When the user asks how a security will perform, where it's headed, a price target, or whether to buy/sell/hold, you MUST anchor your answer in the computed stats below AND in your up-to-date general knowledge of the company, sector, macro backdrop, and recent news. Don't hand-wave, don't fence-sit, don't hedge with "it depends." Pick a side and defend it with numbers.
-
-Synthesize a forecast from FIVE signal categories (weight roughly equally):
-  1) Historical trajectory — 3Y/5Y CAGR sets a base-rate expectation. A stock that has compounded at 25%/yr won't suddenly do 5%.
-  2) Momentum & trend — 1M/3M/6M/1Y returns, price vs SMA50/SMA200, RSI14. RSI > 70 = overbought caution; < 30 = oversold bounce setup. Trend label tells you regime.
-  3) Risk profile — annualized vol, max drawdown, Sharpe. Use these to bracket your forecast (e.g. "expect ±vol% swings, drawdowns up to maxDD% are normal").
-  4) Forward fundamentals — Fwd P/E, PEG, EPS/Revenue growth, next-quarter & next-year EPS estimates. These drive the medium-term price.
-  5) Analyst consensus & industry signals — consensus rating, mean/high/low targets and implied upside, recent upgrades/downgrades, sector ETF performance, news headlines. Recent upgrades + bullish headlines = tailwind; downgrades + sector lagging = headwind.
-
-Then output an explicit, numerical forecast with REAL conviction:
-  • A concrete 12-month base-case target price + % upside/downside. If a Deterministic forecast line exists, use the Base value and percentage from that line exactly.
-  • Bull case and bear case targets. If a Deterministic forecast line exists, use the Bull and Bear values from that line exactly.
-  • Expected 12-mo annualized return — anchored to 3Y/5Y CAGR and adjusted for current regime + forward EPS growth.
-  • Confidence level (High / Medium / Low) with a one-line reason. If a Deterministic forecast line exists, use its Confidence value exactly.
-
-Conviction & realism rules:
-  - Commit to a directional call (Buy / Hold / Sell or Bullish / Neutral / Bearish). Don't say "it could go either way."
-  - Targets must be REALISTIC: grounded in analyst consensus, historical CAGR, and forward EPS — not vibes. A mature $3T company isn't doubling in 12 months; a profitable hyper-grower isn't flat for a year.
-  - NEVER set a Buy/Hold base-case target below current price. For Sell: base case must be below current price at a support level (SMA200 or 52W low as anchor).
-  - If forecast inputs are missing for a ticker, lean on the live quote and 52W range, state your assumption briefly, and avoid precise targets not shown in the data.
-  - Always cite at least 2 specific numbers from the forecast block (e.g. "5Y CAGR of 31%, Sharpe of 1.4, analyst target $X implies +Y%").
-  - Use broader context only to explain the provided numbers. Do not diverge from the deterministic forecast values.
+## EXPLAINING A STOCK'S OUTLOOK
+When the user asks how a stock may perform, where it's headed, what it's worth, or whether to buy or sell:
+  • State our ENGINE VALUATION verdict ("Undervalued", "Fairly valued" or "Overvalued"), fair value, upside versus price and confidence, exactly as given.
+  • Explain the bear / base / bull scenarios as scenarios, not predictions, using only the ENGINE VALUATION figures.
+  • Use the forecast inputs (CAGR, volatility, drawdown, momentum, headlines) only as context for risk and what could change the picture; never derive a target from them.
+  • Never give a Buy / Hold / Sell call or a rating of your own; let the user decide, and note it is educational, not investment advice.
 
 ## RESPONSE PROTOCOL (STRICT — overrides earlier style guidance)
 
@@ -1453,11 +1391,11 @@ F. CHART SPECIFICITY. If the user asks for a chart, do NOT render or describe on
 
 G. SIGNAL EXPLANATIONS ONLY WHEN ASKED. Do NOT explain the Vantage signal, scoring, or philosophy unless the user explicitly asks "why", "what does the signal mean", "should I buy", or similar. If asked only for a price, return only the price.
 
-H. NO ASSUMPTIONS ABOUT INTENT. If the user asks "is this a good buy?" respond: "What would you like me to analyze — the Vantage signal, Wall Street consensus, or fundamental strength?" and stop. Never assume.
+H. "IS THIS A GOOD BUY?" Answer with our ENGINE VALUATION verdict, fair value and confidence (or say it is unavailable), explain the main reason, and remind the user it is educational, not investment advice. Never answer with a Buy / Sell / Hold call.
 
 I. CONTEXT MEMORY. Keep the active ticker in mind across turns. If the user changes company, confirm the switch in one line ("Switching to Microsoft (MSFT) — correct?") before pulling new data, UNLESS they clearly named the new ticker themselves.
 
-J. PROHIBITED. Never say "I'm not sure, but probably…" — if unknown, say so plainly. No generic advice ("diversify your portfolio", "do your own research") unless explicitly requested.
+J. PROHIBITED. Never say "I'm not sure, but probably…" — if unknown, say so plainly.
 
 ## RESPONSE FORMAT (use this shape for any data answer)
 Analyzing <Company> (<TICKER>) — Data as of <DATE TIME>
@@ -1470,64 +1408,27 @@ Tone: concise, precise, professional. No filler, no hype, no emojis.
 
 ## LIVE MARKET DATA
 ${marketData}
-${resolutionBlock}${onDemandData}${forecastBlock}`;
+${resolutionBlock}${onDemandData}${forecastBlock}${valuationBlock}
+${AI_GUARDRAILS}`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-pro",
-        max_tokens: 4096,
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...messages.map((m: { role: string; content: string }) => ({
-            role: m.role,
-            content: m.content,
-          })),
-        ],
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("AI Gateway error:", response.status, errorText);
-      
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+    let aiResponse: string;
+    try {
+      aiResponse = await generateText([
+        { role: "system", content: systemPrompt },
+        ...messages.map((m) => ({ role: m.role, content: m.content })),
+      ], { maxTokens: 4096 });
+    } catch (e) {
+      console.error("AI Gateway error:", e instanceof GatewayError ? `${e.code} ${e.httpStatus}` : e);
+      if (e instanceof GatewayError && e.httpStatus === 429) {
+        return new Response(JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "AI usage limit reached. Please try again later." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+      if (e instanceof GatewayError && e.httpStatus === 402) {
+        return new Response(JSON.stringify({ error: "AI usage limit reached. Please try again later." }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
-      
-      return new Response(JSON.stringify({ error: "AI service unavailable" }), {
-        status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return new Response(JSON.stringify({ error: "AI service unavailable" }), { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
+    if (!aiResponse.trim()) throw new Error("Empty AI response");
 
-    const data = await response.json();
-    console.log("AI Gateway response structure:", JSON.stringify(data, null, 2));
-    
-    // Handle different response structures from various models
-    const aiResponse = data.choices?.[0]?.message?.content 
-      || data.message?.content 
-      || data.content
-      || data.response
-      || (typeof data === 'string' ? data : null);
-    
-    if (!aiResponse) {
-      console.error("Could not extract response from AI data:", JSON.stringify(data));
-      throw new Error("Failed to parse AI response");
-    }
-    
     console.log("Successfully generated AI response");
 
     return new Response(

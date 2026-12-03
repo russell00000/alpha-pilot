@@ -74,10 +74,10 @@ function MethodResult({ m, v }: { m: ValuationMethod; v: ValuationResult }) {
 function AnalystBar({ v }: { v: ValuationResult }) {
   const r = v.analyst.recommendation;
   if (!r || !r.total) return <p>Analyst recommendations: not available.</p>;
-  const parts = [["Strong buy", r.strong_buy, "bg-success"], ["Buy", r.buy, "bg-success/60"], ["Hold", r.hold, "bg-muted-foreground/50"], ["Sell", r.sell, "bg-destructive/60"], ["Strong sell", r.strong_sell, "bg-destructive"]] as const;
+  const parts = [["Most positive", r.strong_buy, "bg-success"], ["Positive", r.buy, "bg-success/60"], ["Neutral", r.hold, "bg-muted-foreground/50"], ["Negative", r.sell, "bg-destructive/60"], ["Most negative", r.strong_sell, "bg-destructive"]] as const;
   return (
     <div>
-      <p>Analyst consensus ({r.total} opinions, {r.period}):</p>
+      <p>Analyst opinion mix ({r.total} opinions, {r.period}; from most to least positive):</p>
       <div className="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-secondary">{parts.map(([l, n, c]) => n > 0 && <div key={l} className={c} style={{ width: `${(n / r.total) * 100}%` }} />)}</div>
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">{parts.map(([l, n]) => <span key={l}>{l} <span className="tabular-nums text-foreground">{n}</span></span>)}</div>
     </div>

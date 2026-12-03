@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_analyses: {
+        Row: {
+          generated_at: string
+          result: NonNullable<Json>
+          ticker: string
+          valuation_as_of: string
+        }
+        ComputedFields: never
+        Insert: {
+          generated_at?: string
+          result: NonNullable<Json>
+          ticker: string
+          valuation_as_of: string
+        }
+        Update: {
+          generated_at?: string
+          result?: NonNullable<Json>
+          ticker?: string
+          valuation_as_of?: string
+        }
+        Relationships: []
+      }
       brokerage_holdings: {
         Row: {
           asset_class: string | null
