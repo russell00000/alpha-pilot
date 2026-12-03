@@ -29,6 +29,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           asset_class?: string | null
           brokerage_id: string
@@ -78,6 +79,7 @@ export type Database = {
           thread_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -116,6 +118,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -150,6 +153,7 @@ export type Database = {
           symbol: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           debt_to_equity?: number | null
           dividend_yield?: number | null
@@ -196,6 +200,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           asset_allocation_rules?: string | null
           id?: string
@@ -233,6 +238,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date_of_birth: string
@@ -278,6 +284,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -309,6 +316,7 @@ export type Database = {
           item_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           access_token: string
           brokerage_id: string
@@ -346,9 +354,10 @@ export type Database = {
           created_at: string
           id: string
           rationale: string | null
-          recommended_funds: Json
+          recommended_funds: NonNullable<Json>
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           allocation_alternatives?: number
           allocation_bonds: number
@@ -359,7 +368,7 @@ export type Database = {
           created_at?: string
           id?: string
           rationale?: string | null
-          recommended_funds: Json
+          recommended_funds: NonNullable<Json>
           user_id: string
         }
         Update: {
@@ -372,7 +381,7 @@ export type Database = {
           created_at?: string
           id?: string
           rationale?: string | null
-          recommended_funds?: Json
+          recommended_funds?: NonNullable<Json>
           user_id?: string
         }
         Relationships: [
@@ -396,6 +405,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avg_cost_basis?: number
           created_at?: string
@@ -426,6 +436,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cash_balance?: number
           created_at?: string
@@ -454,6 +465,7 @@ export type Database = {
           trade_type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -487,6 +499,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date_of_birth?: string | null
@@ -509,17 +522,18 @@ export type Database = {
         Row: {
           cik: string
           fetched_at: string
-          raw_response: Json
+          raw_response: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           cik: string
           fetched_at?: string
-          raw_response: Json
+          raw_response: NonNullable<Json>
         }
         Update: {
           cik?: string
           fetched_at?: string
-          raw_response?: Json
+          raw_response?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -527,17 +541,18 @@ export type Database = {
         Row: {
           cik: string
           fetched_at: string
-          raw_response: Json
+          raw_response: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           cik: string
           fetched_at?: string
-          raw_response: Json
+          raw_response: NonNullable<Json>
         }
         Update: {
           cik?: string
           fetched_at?: string
-          raw_response?: Json
+          raw_response?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -545,17 +560,18 @@ export type Database = {
         Row: {
           fetched_at: string
           id: string
-          raw_response: Json
+          raw_response: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           fetched_at?: string
           id: string
-          raw_response: Json
+          raw_response: NonNullable<Json>
         }
         Update: {
           fetched_at?: string
           id?: string
-          raw_response?: Json
+          raw_response?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -572,6 +588,7 @@ export type Database = {
           symbol: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           exchange?: string | null
@@ -607,6 +624,7 @@ export type Database = {
           symbol: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           asset_type?: string
           exchange?: string | null
@@ -646,6 +664,7 @@ export type Database = {
           volume: number | null
           volume_score: number | null
         }
+        ComputedFields: never
         Insert: {
           avg_volume?: number | null
           change_pct?: number | null
@@ -696,6 +715,7 @@ export type Database = {
           refreshed_at: string
           source: string
         }
+        ComputedFields: never
         Insert: {
           id: string
           observation_date: string
@@ -719,6 +739,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -772,6 +793,7 @@ export type Database = {
           volume: number | null
           volume_score: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
