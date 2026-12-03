@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { hasActiveSession } from "@/lib/dcfSession";
 import { fmtMoney, fmtMultiple, fmtPct, fmtPerShare } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +55,7 @@ export default function ManualDcfPanel() {
         bridge: Object.fromEntries(Object.entries(inputs.bridge).map(([key, value]) => [key, numeric(value)])) as unknown as Bridge,
         dilutedShares: numeric(inputs.dilutedShares), price: numeric(inputs.price),
       };
+      if (!(await hasActiveSession())) { setSessionExpired(true); return; }
       const { data, error: invokeError } = await supabase.functions.invoke("calculate-dcf", { timeout: 15000, body: { action: "manual", manual } });
       if (invokeError) {
         const response = (invokeError as { context?: Response }).context;

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { hasActiveSession } from "@/lib/dcfSession";
 import DcfExtractionAudit, { type ExtractionAudit } from "./DcfExtractionAudit";
 import CountUp from "@/components/motion/CountUp";
 
@@ -93,6 +94,7 @@ export default function DcfPanel({ ticker: searchTicker }: { ticker: string }) {
     if (!ticker) return;
     const timer = window.setTimeout(async () => {
       try {
+        if (!(await hasActiveSession())) { if (active) setSessionExpired(true); return; }
         const { data, error: invokeError } = await supabase.functions.invoke("calculate-dcf", { timeout: 15000, body: { action: "prepare", ticker } });
         if (invokeError) {
           const response = (invokeError as { context?: Response }).context;
@@ -126,6 +128,7 @@ export default function DcfPanel({ ticker: searchTicker }: { ticker: string }) {
       if (!preparation?.historical_assumptions || !validProjectionInputs) throw new Error("Enter valid revenue growth, EBIT margin and share count assumptions.");
       const peers = peerTickers.trim() ? peerTickers.trim().toUpperCase().split(/[\s,]+/).map(peer => peer.replace(/\./g, "-")) : [];
       if (peers.length && (peers.length < 2 || peers.length > 5 || new Set(peers).size !== peers.length || peers.includes(ticker.toUpperCase()) || peers.some(peer => !/^[A-Z0-9]+(?:[.-][A-Z0-9]+)*$/.test(peer)))) throw new Error("Enter 2–5 distinct peer tickers, excluding the target company.");
+      if (!(await hasActiveSession())) { setSessionExpired(true); return; }
       const { data, error: invokeError } = await supabase.functions.invoke("calculate-dcf", { timeout: peers.length ? 45000 : 15000, body: { ticker, beta: Number(beta),
         ...(peers.length ? { peer_tickers: peers } : {}),
         revenue_growth_rate: projectionRate(growth, preparation.historical_assumptions.revenue_growth_rate),
