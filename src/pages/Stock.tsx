@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
+import { PRICE_RANGES } from "@/components/charts/priceRanges";
+const PriceChart = lazy(() => import("@/components/charts/PriceChart"));
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, TrendingUp, TrendingDown, RefreshCw, Loader2, ExternalLink, Eye, Newspaper, Star } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -103,10 +105,12 @@ const Stock = () => {
   const [historicalData, setHistoricalData] = useState<HistoricalDataPoint[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingChart, setIsLoadingChart] = useState(true);
+  const [histError, setHistError] = useState(false);
+  const [histAsOf, setHistAsOf] = useState<Date | null>(null);
   const [isLoadingAnalysis, setIsLoadingAnalysis] = useState(false);
   // Remember the last chart timeframe across visits.
   const [activeRange, setActiveRange] = useState(() => {
-    try { return localStorage.getItem("vantage:chart-range") || "1M"; } catch { return "1M"; }
+    try { const r = localStorage.getItem("vantage:chart-range"); return PRICE_RANGES.some(x => x.id === r) ? r! : "1M"; } catch { return "1M"; }
   });
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [insiderView, setInsiderView] = useState(false);
@@ -188,6 +192,8 @@ const Stock = () => {
         const parsed = JSON.parse(cached);
         if (parsed?.t && Date.now() - parsed.t < 5 * 60 * 1000 && Array.isArray(parsed.data)) {
           setHistoricalData(parsed.data);
+          setHistError(false);
+          setHistAsOf(new Date(parsed.t));
           setIsLoadingChart(false);
           return;
         }
@@ -195,6 +201,7 @@ const Stock = () => {
     } catch { /* ignore cache errors */ }
 
     setIsLoadingChart(true);
+    setHistError(false);
     try {
       const { data, error } = await supabase.functions.invoke("market-data", {
         body: { 
@@ -208,17 +215,18 @@ const Stock = () => {
 
       if (data?.data && Array.isArray(data.data) && data.data.length > 0) {
         setHistoricalData(data.data);
+        setHistAsOf(new Date());
         try {
           sessionStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), data: data.data }));
         } catch { /* quota — ignore */ }
       } else {
-        // Generate mock data if API returns empty results
-        generateMockHistoricalData(range);
+        setHistoricalData([]);
+        setHistError(true);
       }
     } catch (err) {
       console.error("Error fetching historical data:", err);
-      // Generate mock data if API fails
-      generateMockHistoricalData(range);
+      setHistoricalData([]);
+      setHistError(true);
     } finally {
       setIsLoadingChart(false);
     }
@@ -892,471 +900,10 @@ const Stock = () => {
           </div>
         </div>
 
-        {/* Chart Section */}
         <div className="glass-card p-3 sm:p-4 mb-6">
-          {/* Compact Header with Time Range */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">
-                    {activeRange === "1D" ? "Today" : 
-                     activeRange === "1W" ? "Past week" :
-                     activeRange === "1M" ? "Past month" :
-                     activeRange === "3M" ? "Past 3 months" :
-                     activeRange === "6M" ? "Past 6 months" :
-                     activeRange === "1Y" ? "Past year" :
-                     activeRange === "5Y" ? "Past 5 years" : "All time"}
-                  </span>
-                  {historicalData.length > 1 && (
-                    <span className={cn(
-                      "text-sm font-semibold px-2 py-0.5 rounded",
-                      priceChangePercent >= 0 ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
-                    )}>
-                      {priceChangePercent >= 0 ? "+" : ""}{priceChangePercent.toFixed(2)}%
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-            
-            {/* Insider View Toggle & Time Range Selector */}
-            <div className="flex items-center gap-3">
-              {/* Insider View Toggle */}
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <Checkbox 
-                  id="insider-view"
-                  checked={insiderView}
-                  onCheckedChange={(checked) => setInsiderView(checked === true)}
-                  className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-                />
-                <div className="flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5 text-muted-foreground" />
-                  <span className="text-xs font-medium text-muted-foreground">Insider View</span>
-                </div>
-              </label>
-              
-              <div className="w-px h-6 bg-border/50" />
-              
-              <div className="flex gap-0.5 p-0.5 bg-secondary/50 rounded-lg">
-                {timeRanges.map((range) => (
-                  <button
-                    key={range.id}
-                    onClick={() => handleRangeChange(range.id)}
-                    className={cn(
-                      "px-2.5 py-1.5 rounded text-xs font-medium transition-all",
-                      activeRange === range.id
-                        ? "bg-background text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {range.label}
-                  </button>
-                ))}
-              </div>
-              <Button 
-                variant="ghost" 
-                size="icon"
-                className="h-8 w-8"
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-              >
-                <RefreshCw className={cn("w-4 h-4", isRefreshing && "animate-spin")} />
-              </Button>
-            </div>
-          </div>
-
-          {/* Price Stats Bar */}
-          <div className="flex items-center gap-4 mb-2 px-1 text-xs">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-success" />
-              <span className="text-muted-foreground">High:</span>
-              <span className="text-success font-medium">${periodHigh.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-destructive" />
-              <span className="text-muted-foreground">Low:</span>
-              <span className="text-destructive font-medium">${periodLow.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-muted-foreground" />
-              <span className="text-muted-foreground">Open:</span>
-              <span className="text-foreground font-medium">${openingPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-            </div>
-          </div>
-
-          {/* Chart - Maximized */}
-          <div className="h-[450px] sm:h-[500px] w-full -mx-1">
-            {isLoadingChart ? (
-              <div className="h-full flex items-center justify-center">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={chartDataWithMA} margin={{ top: 10, right: 10, left: -15, bottom: 5 }}>
-                  <defs>
-                    <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={chartColor} stopOpacity={0.35} />
-                      <stop offset="40%" stopColor={chartColor} stopOpacity={0.15} />
-                      <stop offset="100%" stopColor={chartColor} stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="highLowGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={chartColor} stopOpacity={0.08} />
-                      <stop offset="50%" stopColor={chartColor} stopOpacity={0.04} />
-                      <stop offset="100%" stopColor={chartColor} stopOpacity={0.08} />
-                    </linearGradient>
-                    <linearGradient id="strokeGradient" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor={chartColor} stopOpacity={0.6} />
-                      <stop offset="50%" stopColor={chartColor} stopOpacity={1} />
-                      <stop offset="100%" stopColor={chartColor} stopOpacity={0.8} />
-                    </linearGradient>
-                    <linearGradient id="bbGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#ec4899" stopOpacity={0.15} />
-                      <stop offset="50%" stopColor="#ec4899" stopOpacity={0.05} />
-                      <stop offset="100%" stopColor="#ec4899" stopOpacity={0.15} />
-                    </linearGradient>
-                    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-                      <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
-                      <feMerge>
-                        <feMergeNode in="coloredBlur"/>
-                        <feMergeNode in="SourceGraphic"/>
-                      </feMerge>
-                    </filter>
-                  </defs>
-                  <CartesianGrid 
-                    strokeDasharray="1 4" 
-                    stroke="hsl(var(--border))" 
-                    strokeOpacity={0.3}
-                    vertical={false}
-                  />
-                  <XAxis 
-                    dataKey="displayDate" 
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: 'hsl(var(--muted-foreground))', fillOpacity: 0.85, fontSize: 11, fontFamily: "'JetBrains Mono', monospace" }}
-                    interval="preserveStartEnd"
-                    minTickGap={80}
-                    dy={8}
-                  />
-                  <YAxis 
-                    domain={['auto', 'auto']}
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: 'hsl(var(--muted-foreground))', fillOpacity: 0.85, fontSize: 11, fontFamily: "'JetBrains Mono', monospace" }}
-                    tickFormatter={(value) => {
-                      const v = Number(value);
-                      const formatted = v >= 1000
-                        ? v.toLocaleString(undefined, { maximumFractionDigits: 0 })
-                        : v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                      return `$${formatted}`;
-                    }}
-                    width={72}
-                    tickCount={8}
-                  />
-                  {/* Opening price reference line - Insider View only */}
-                  {insiderView && (
-                    <ReferenceLine 
-                      y={openingPrice} 
-                      stroke="hsl(var(--muted-foreground))" 
-                      strokeDasharray="6 4"
-                      strokeOpacity={0.4}
-                      strokeWidth={1}
-                    />
-                  )}
-                  {/* Support level - Insider View only */}
-                  {insiderView && support > 0 && (
-                    <ReferenceLine 
-                      y={support} 
-                      stroke="#22c55e"
-                      strokeDasharray="8 4"
-                      strokeOpacity={0.5}
-                      strokeWidth={1}
-                      label={{ value: 'Support', fill: '#22c55e', fontSize: 9, position: 'insideTopRight' }}
-                    />
-                  )}
-                  {/* Resistance level - Insider View only */}
-                  {insiderView && resistance > 0 && (
-                    <ReferenceLine 
-                      y={resistance} 
-                      stroke="#ef4444"
-                      strokeDasharray="8 4"
-                      strokeOpacity={0.5}
-                      strokeWidth={1}
-                      label={{ value: 'Resistance', fill: '#ef4444', fontSize: 9, position: 'insideBottomRight' }}
-                    />
-                  )}
-                  {/* Current price line - Insider View only */}
-                  {insiderView && historicalData.length > 0 && (
-                    <ReferenceLine 
-                      y={historicalData[historicalData.length - 1].price} 
-                      stroke={chartColor}
-                      strokeWidth={1}
-                      strokeOpacity={0.6}
-                    />
-                  )}
-                  <Tooltip 
-                    content={<CustomTooltip />} 
-                    cursor={{ 
-                      stroke: 'hsl(var(--foreground))', 
-                      strokeWidth: 1, 
-                      strokeOpacity: 0.15
-                    }}
-                  />
-                  {/* Bollinger Bands - Insider View only */}
-                  {insiderView && (
-                    <Area
-                      type="monotone"
-                      dataKey="bbBand"
-                      stroke="none"
-                      fill="url(#bbGradient)"
-                      dot={false}
-                      activeDot={false}
-                      animationDuration={600}
-                    />
-                  )}
-                  {/* High-Low range band - Insider View only */}
-                  {insiderView && (
-                    <Area
-                      type="monotone"
-                      dataKey="highLow"
-                      stroke="none"
-                      fill="url(#highLowGradient)"
-                      dot={false}
-                      activeDot={false}
-                      animationDuration={600}
-                    />
-                  )}
-                  {/* Main price line with gradient fill */}
-                  <Area
-                    type="monotone"
-                    dataKey="price"
-                    stroke="url(#strokeGradient)"
-                    strokeWidth={2.5}
-                    fill="url(#colorPrice)"
-                    dot={false}
-                    activeDot={{ 
-                      r: 6, 
-                      fill: chartColor, 
-                      stroke: 'hsl(var(--background))', 
-                      strokeWidth: 3,
-                      filter: 'url(#glow)'
-                    }}
-                    animationDuration={600}
-                    animationEasing="ease-out"
-                  />
-                  {/* Moving Average (SMA) line - Insider View only */}
-                  {insiderView && (
-                    <Line
-                      type="monotone"
-                      dataKey="ma"
-                      stroke="hsl(var(--primary))"
-                      strokeWidth={1.5}
-                      strokeDasharray="4 2"
-                      strokeOpacity={0.7}
-                      dot={false}
-                      activeDot={{ r: 3, fill: 'hsl(var(--primary))' }}
-                      animationDuration={800}
-                      connectNulls={false}
-                    />
-                  )}
-                  {/* EMA line - Insider View only */}
-                  {insiderView && (
-                    <Line
-                      type="monotone"
-                      dataKey="ema"
-                      stroke="#f59e0b"
-                      strokeWidth={1.5}
-                      strokeOpacity={0.7}
-                      dot={false}
-                      activeDot={{ r: 3, fill: '#f59e0b' }}
-                      animationDuration={800}
-                      connectNulls={false}
-                    />
-                  )}
-                  {/* VWAP line - Insider View only */}
-                  {insiderView && (
-                    <Line
-                      type="monotone"
-                      dataKey="vwap"
-                      stroke="#8b5cf6"
-                      strokeWidth={1.5}
-                      strokeOpacity={0.6}
-                      dot={false}
-                      activeDot={{ r: 3, fill: '#8b5cf6' }}
-                      animationDuration={800}
-                      connectNulls={false}
-                    />
-                  )}
-                  {/* Bollinger Upper Band - Insider View only */}
-                  {insiderView && (
-                    <Line
-                      type="monotone"
-                      dataKey="bbUpper"
-                      stroke="#ec4899"
-                      strokeWidth={1}
-                      strokeOpacity={0.5}
-                      strokeDasharray="3 3"
-                      dot={false}
-                      activeDot={false}
-                      connectNulls={false}
-                    />
-                  )}
-                  {/* Bollinger Lower Band - Insider View only */}
-                  {insiderView && (
-                    <Line
-                      type="monotone"
-                      dataKey="bbLower"
-                      stroke="#ec4899"
-                      strokeWidth={1}
-                      strokeOpacity={0.5}
-                      strokeDasharray="3 3"
-                      dot={false}
-                      activeDot={false}
-                      connectNulls={false}
-                    />
-                  )}
-                </ComposedChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-          
-          {/* Chart Legend - Full legend only in Insider View */}
-          {insiderView && (
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mt-3 pt-2 border-t border-border/20">
-              <div className="flex items-center gap-1.5">
-                <div className="w-4 h-0.5 rounded" style={{ background: chartColor }} />
-                <span className="text-xs text-muted-foreground">Price</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="w-4 h-0.5 rounded bg-primary" style={{ opacity: 0.7 }} />
-                <span className="text-xs text-muted-foreground">SMA {maWindow}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="w-4 h-0.5 rounded bg-amber-500" />
-                <span className="text-xs text-muted-foreground">EMA {emaWindow}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="w-4 h-0.5 rounded bg-violet-500" />
-                <span className="text-xs text-muted-foreground">VWAP</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="w-4 h-0.5 rounded bg-pink-500" style={{ opacity: 0.5 }} />
-                <span className="text-xs text-muted-foreground">Bollinger</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="w-3 h-3 rounded opacity-15 bg-pink-500" />
-                <span className="text-xs text-muted-foreground">BB Band</span>
-              </div>
-            </div>
-          )}
-          
-          {/* Technical Indicators Panel - Insider View only */}
-          {insiderView && latestData && (
-            <div className="mt-4 pt-4 border-t border-border/30">
-              <h4 className="text-base font-semibold text-foreground mb-4">Technical Indicators</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {/* RSI */}
-                <div className="bg-secondary/30 rounded-lg p-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-sm font-medium text-muted-foreground">RSI ({rsiPeriod})</span>
-                    <span className={cn(
-                      "text-xs px-2 py-0.5 rounded font-semibold",
-                      currentRSI && currentRSI > 70 ? "bg-destructive/10 text-destructive" :
-                      currentRSI && currentRSI < 30 ? "bg-success/10 text-success" :
-                      "bg-secondary text-muted-foreground"
-                    )}>
-                      {rsiSignal}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1 h-2 bg-secondary rounded-full overflow-hidden">
-                      <div 
-                        className={cn(
-                          "h-full rounded-full transition-all",
-                          currentRSI && currentRSI > 70 ? "bg-destructive" :
-                          currentRSI && currentRSI < 30 ? "bg-success" :
-                          "bg-cyan-500"
-                        )}
-                        style={{ width: `${currentRSI || 0}%` }}
-                      />
-                    </div>
-                    <span className="text-base font-bold text-foreground min-w-[36px] text-right">{currentRSI?.toFixed(0) || '—'}</span>
-                  </div>
-                  <div className="flex justify-between text-[10px] text-muted-foreground mt-1.5">
-                    <span>30</span>
-                    <span>70</span>
-                  </div>
-                </div>
-                
-                {/* VWAP vs Price */}
-                <div className="bg-secondary/30 rounded-lg p-4">
-                  <span className="text-sm font-medium text-muted-foreground">VWAP Position</span>
-                  <div className="mt-2">
-                    <div className="text-xl font-bold text-foreground">${currentVWAP?.toFixed(2) || '—'}</div>
-                    <div className={cn(
-                      "text-xs font-semibold mt-1.5",
-                      priceVsVWAP && parseFloat(priceVsVWAP) > 0 ? "text-success" : "text-destructive"
-                    )}>
-                      {priceVsVWAP ? `${parseFloat(priceVsVWAP) > 0 ? '+' : ''}${priceVsVWAP}% vs price` : '—'}
-                    </div>
-                  </div>
-                </div>
-                
-                {/* Support Level */}
-                <div className="bg-secondary/30 rounded-lg p-4">
-                  <span className="text-sm font-medium text-muted-foreground">Support Level</span>
-                  <div className="mt-2">
-                    <div className="text-xl font-bold text-success">${support.toFixed(2)}</div>
-                    <div className="text-xs text-muted-foreground mt-1.5">
-                      {latestData.price > support ? `${((latestData.price - support) / support * 100).toFixed(1)}% above` : 'At support'}
-                    </div>
-                  </div>
-                </div>
-                
-                {/* Resistance Level */}
-                <div className="bg-secondary/30 rounded-lg p-4">
-                  <span className="text-sm font-medium text-muted-foreground">Resistance Level</span>
-                  <div className="mt-2">
-                    <div className="text-xl font-bold text-destructive">${resistance.toFixed(2)}</div>
-                    <div className="text-xs text-muted-foreground mt-1.5">
-                      {latestData.price < resistance ? `${((resistance - latestData.price) / latestData.price * 100).toFixed(1)}% below` : 'At resistance'}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              
-              {/* Moving Averages Summary */}
-              <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="bg-secondary/20 rounded-lg p-3 text-center">
-                  <span className="text-[11px] font-medium text-primary uppercase tracking-wide">SMA {maWindow}</span>
-                  <div className="text-base font-semibold text-foreground mt-1">${latestData.ma?.toFixed(2) || '—'}</div>
-                  {latestData.ma && (
-                    <span className={cn("text-xs font-medium", latestData.price > latestData.ma ? "text-success" : "text-destructive")}>
-                      {latestData.price > latestData.ma ? 'Above' : 'Below'}
-                    </span>
-                  )}
-                </div>
-                <div className="bg-secondary/20 rounded-lg p-3 text-center">
-                  <span className="text-[11px] font-medium text-amber-500 uppercase tracking-wide">EMA {emaWindow}</span>
-                  <div className="text-base font-semibold text-foreground mt-1">${latestData.ema?.toFixed(2) || '—'}</div>
-                  {latestData.ema && (
-                    <span className={cn("text-xs font-medium", latestData.price > latestData.ema ? "text-success" : "text-destructive")}>
-                      {latestData.price > latestData.ema ? 'Above' : 'Below'}
-                    </span>
-                  )}
-                </div>
-                <div className="bg-secondary/20 rounded-lg p-3 text-center">
-                  <span className="text-[11px] font-medium text-pink-500 uppercase tracking-wide">BB Width</span>
-                  <div className="text-base font-semibold text-foreground mt-1">
-                    {latestData.bbUpper && latestData.bbLower ? `$${(latestData.bbUpper - latestData.bbLower).toFixed(2)}` : '—'}
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    {latestData.bbUpper && latestData.bbLower ? `${((latestData.bbUpper - latestData.bbLower) / latestData.price * 100).toFixed(1)}%` : ''}
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
+          <Suspense fallback={<div className="h-[280px] sm:h-[400px] animate-pulse rounded-lg bg-secondary/40" />}>
+            <PriceChart data={historicalData} range={activeRange} onRangeChange={handleRangeChange} loading={isLoadingChart} error={histError} onRetry={() => fetchHistoricalData(activeRange)} asOf={histAsOf} />
+          </Suspense>
         </div>
 
         {/* Stock Stats */}
