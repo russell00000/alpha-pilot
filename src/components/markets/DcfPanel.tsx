@@ -144,7 +144,7 @@ export default function DcfPanel({ ticker: searchTicker }: { ticker: string }) {
     <section aria-label="Vantage DCF" className="mt-6 border-t border-border pt-5">
       <h2 className="text-foreground">DCF model</h2>
       <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className="h-fit rounded-md border border-border bg-card p-4">
+        <aside className="h-fit rounded-lg border border-border bg-card p-4 shadow-sm">
           <h3 className="text-foreground">Assumptions</h3>
           <div className="mt-3 space-y-4">
             <ModelInput id="dcf-ticker" label="Ticker" value={tickerText} onChange={setTickerText} onBlur={commitTicker} onEnter={commitTicker} placeholder="e.g. AAPL" mono disabled={busy} />
@@ -179,7 +179,7 @@ export default function DcfPanel({ ticker: searchTicker }: { ticker: string }) {
           {preparation?.company_type.warnings.map((w) => <Notice key={w}><span className="font-medium">{preparation.company_type.sic_description ?? "Company type"}:</span> {w}</Notice>)}
           {preparation?.preparation_note && <p role="alert" className="text-sm text-destructive">{preparation.preparation_note}</p>}
           {busy ? <ResultsSkeleton /> : result ? <Results result={result} preparation={preparation} /> : !error && !sessionExpired && (
-            <div className="rounded-md border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">Choose a ticker and run the model</div>
+            <div className="rounded-lg border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground shadow-sm">Choose a ticker and run the model</div>
           )}
           {preparation?.extraction_audit && !busy && <DcfExtractionAudit audit={preparation.extraction_audit} />}
         </div>
@@ -210,11 +210,11 @@ function ModelInput({ id, label, value, onChange, onBlur, onEnter, suffix, place
 }) {
   return (
     <div>
-      <Label htmlFor={id} className="text-xs font-medium text-foreground">{label}</Label>
+      <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">{label}</Label>
       <div className="relative mt-1">
         <Input id={id} type={type} step={step} value={value} disabled={disabled} placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)} onBlur={onBlur} onKeyDown={(e) => { if (e.key === "Enter") onEnter?.(); }}
-          className={cn("h-9 border-border bg-model-input text-right tabular-nums text-model-input-foreground placeholder:text-left placeholder:text-muted-foreground/70", suffix && "pr-12", mono && "text-left font-mono uppercase placeholder:font-sans placeholder:normal-case")} />
+          className={cn("h-9 border-border bg-model-input text-right tabular-nums text-model-input-foreground placeholder:text-left placeholder:text-muted-foreground", suffix && "pr-12", mono && "text-left font-mono uppercase placeholder:font-sans placeholder:normal-case")} />
         {suffix && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{suffix}</span>}
       </div>
       {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
@@ -226,7 +226,7 @@ function Notice({ children }: { children: ReactNode }) {
 }
 function Card({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
   return (
-    <div className="rounded-md border border-border bg-card">
+    <div className="rounded-lg border border-border bg-card shadow-sm">
       <div className="flex items-baseline justify-between border-b border-border px-4 py-2.5"><h3 className="text-foreground">{title}</h3>{sub && <span className="text-xs text-muted-foreground">{sub}</span>}</div>
       <div className="p-4">{children}</div>
     </div>
@@ -288,10 +288,10 @@ function Results({ result, preparation }: { result: Result; preparation: Prepara
   const sticky = "sticky left-0 z-10 bg-card whitespace-nowrap px-3 py-1.5 text-left";
   return (
     <>
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border shadow-sm sm:grid-cols-4 xl:grid-cols-7">
         {summary.map(([label, value, tip, tone]) => <div key={label} className="bg-card p-3">
           <p className="text-xs text-muted-foreground">{label}<InfoTip text={tip} /></p>
-          <p className={cn("mt-1 text-lg font-semibold tabular-nums text-foreground", tone)}>{value}</p>
+          <p className={cn("mt-1 text-lg font-semibold tabular-nums text-foreground", label === "Value per share" && "hero-number", tone)}>{value}</p>
         </div>)}
       </div>
       {result.deviation_warning && <Notice>Value per share is {Math.abs(result.difference_pct).toFixed(1)}% {up ? "above" : "below"} the current price (more than 40%). The result is highly sensitive to growth, margin and discount-rate assumptions.</Notice>}
@@ -356,7 +356,7 @@ function Results({ result, preparation }: { result: Result; preparation: Prepara
         </div>
       </Card>
 
-      <Collapsible className="rounded-md border border-border bg-card">
+      <Collapsible className="rounded-lg border border-border bg-card shadow-sm">
         <CollapsibleTrigger className="group flex w-full items-center justify-between px-4 py-2.5 text-left">
           <h3 className="text-foreground">Model notes</h3><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
         </CollapsibleTrigger>
