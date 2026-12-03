@@ -9,7 +9,6 @@ import SparklineChart from "@/components/SparklineChart";
 import Header from "@/components/Header";
 import { useToast } from "@/hooks/use-toast";
 import { top100Stocks, topETFs, topMutualFunds } from "@/data/top-stocks";
-import financeBg from "@/assets/finance-bg.webp";
 import { SearchSuggestions } from "@/components/SearchSuggestions";
 import { useSymbolSearch } from "@/hooks/useSymbolSearch";
 import IndicesBar from "@/components/markets/IndicesBar";
@@ -764,9 +763,6 @@ const Markets = () => {
 
   return (
     <div className="min-h-screen bg-background relative">
-      {/* Finance background */}
-      <div className="fixed inset-0 pointer-events-none opacity-[0.16]" style={{ filter: "brightness(1.2) saturate(0.3) contrast(0.9)", backgroundImage: `url(${financeBg})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }} />
-      <div className="fixed inset-0 pointer-events-none bg-background/90" />
 
       <Header />
       
@@ -776,20 +772,13 @@ const Markets = () => {
         style={{ paddingInline: "clamp(1.5rem, 4vw, 3rem)" }}
       >
         {/* Editorial header + search */}
-        <section className="relative z-20 mb-10 overflow-visible">
-          <p className="font-mono text-[0.65rem] uppercase tracking-[0.2em] text-primary">
-            — Markets · Real-Time
-          </p>
-          <h1 className="mt-3 font-display text-[2.6rem] font-medium italic leading-[1.05] text-foreground">
-            Search the entire market.
-          </h1>
-          <p className="mt-2 font-sans text-[0.88rem] text-muted-foreground">
-            Live data across stocks, ETFs, mutual funds, and crypto.
-          </p>
+        <section className="relative z-20 mb-8 overflow-visible">
+          <h1 className="text-foreground">Markets</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Quotes, search and DCF valuation.</p>
 
           {/* Main Search Bar */}
-          <div className="relative mt-6 w-full">
-            <Search className="pointer-events-none absolute left-5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <div className="relative mt-5 w-full">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               ref={searchInputRef}
               placeholder="Search any stock, ETF, or crypto (e.g., AAPL, TSLA, BTC)..."
@@ -809,12 +798,12 @@ const Markets = () => {
                 // Delay hiding suggestions to allow click to register
                 setTimeout(() => setShowSuggestions(false), 200);
               }}
-              className="markets-search-input h-[52px] rounded-full border-foreground/[0.12] bg-foreground/[0.05] pl-12 pr-36 font-sans text-[0.9rem] text-foreground placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="h-11 rounded-md border border-border bg-card pl-10 pr-32 text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
             />
             {searchQuery && (
               <button
                 onClick={clearSearch}
-                className="absolute right-[7.5rem] top-1/2 z-10 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-[6.5rem] top-1/2 z-10 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -822,7 +811,7 @@ const Markets = () => {
             <button
               onClick={() => handleSearch()}
               disabled={isSearching || !searchQuery.trim()}
-              className="absolute right-1.5 top-1/2 z-10 flex h-[40px] -translate-y-1/2 items-center gap-2 rounded-full bg-primary px-5 font-mono text-[0.7rem] uppercase tracking-[0.16em] text-primary-foreground shadow-none transition-opacity hover:opacity-90 disabled:opacity-40"
+              className="absolute right-1 top-1/2 z-10 flex h-9 -translate-y-1/2 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {isSearching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
               Search
@@ -841,14 +830,14 @@ const Markets = () => {
 
           {/* Popular Searches */}
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="mr-1 font-mono text-[0.62rem] uppercase tracking-[0.18em] text-primary">
+            <span className="mr-1 text-xs font-medium text-muted-foreground">
               Popular
             </span>
             {popularSearches.map((item) => (
               <button
                 key={item.symbol}
                 onClick={() => handleQuickSearch(item.symbol)}
-                className="rounded-full border border-foreground/[0.15] bg-transparent px-[0.9rem] py-[0.3rem] font-mono text-[0.72rem] text-foreground transition-colors duration-200 hover:border-primary hover:text-primary"
+                className="rounded-md border border-border bg-card px-2.5 py-1 font-mono text-xs text-foreground hover:border-primary hover:text-primary"
               >
                 {item.symbol}
               </button>
@@ -859,7 +848,7 @@ const Markets = () => {
           {/* Watchlist strip — starred securities with live prices */}
           {watchlist.length > 0 && searchResults.length === 0 && (
             <div className="mt-5">
-              <p className="mb-2 font-mono text-[0.62rem] uppercase tracking-[0.18em] text-primary">Watchlist</p>
+              <p className="mb-2 text-xs font-medium text-muted-foreground">Watchlist</p>
               <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
                 {watchlist.map((entry) => {
                   const quote = liveQuotes[entry.symbol];
@@ -872,7 +861,7 @@ const Markets = () => {
                       key={entry.symbol}
                       onClick={() => navigate(`/stock/${entry.symbol}`)}
                       onMouseEnter={prefetchStockPage}
-                      className="flex flex-shrink-0 items-center gap-2.5 rounded-full border border-border/30 bg-background/50 backdrop-blur-sm px-3.5 py-2 transition-colors duration-200 hover:border-primary/40"
+                      className="flex flex-shrink-0 items-center gap-2.5 rounded-md border border-border bg-card px-3 py-1.5 hover:border-primary"
                     >
                       <Star className="watch-star active w-3 h-3" />
                       <span className="font-mono text-xs font-semibold text-foreground">{entry.symbol}</span>
@@ -880,7 +869,7 @@ const Markets = () => {
                         <span className="font-mono text-xs text-muted-foreground tabular-nums">${price}</span>
                       )}
                       {(quote || cached) && (
-                        <span className={cn("font-mono text-[10px] tabular-nums", positive ? "text-success" : "text-destructive")}>
+                        <span className={cn("text-xs tabular-nums", positive ? "text-success" : "text-destructive")}>
                           {positive ? "+" : ""}{pct.toFixed(2)}%
                         </span>
                       )}
@@ -895,10 +884,9 @@ const Markets = () => {
 
         {/* Search Results Banner */}
         {searchResults.length > 0 && (
-          <div className="flex items-center justify-between mb-6 p-4 rounded-2xl bg-background/50 backdrop-blur-sm border border-border/20">
+          <div className="flex items-center justify-between mb-4 rounded-md border border-border bg-card px-4 py-2.5">
             <div className="flex items-center gap-2">
-              <BarChart3 className="w-5 h-5 text-primary" />
-              <span className="font-medium text-foreground">
+                            <span className="font-medium text-foreground">
                 Search results for "{searchQuery}"
               </span>
               <span className="text-sm text-muted-foreground">
@@ -936,7 +924,7 @@ const Markets = () => {
 
         {/* Asset category tabs */}
         {searchResults.length === 0 && (
-          <div className="mb-6 flex flex-wrap items-center gap-1 border-b border-border/25">
+          <div className="mb-5 flex items-center gap-1 overflow-x-auto border-b border-border">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -944,14 +932,14 @@ const Markets = () => {
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    "relative px-4 py-3 font-mono text-[11px] uppercase tracking-[0.2em] transition-colors duration-300",
-                    isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground/80",
+                    "relative whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors",
+                    isActive ? "text-primary" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {tab.label}
                   <span
                     className={cn(
-                      "absolute inset-x-2 -bottom-px h-px transition-all duration-300",
+                      "absolute inset-x-2 -bottom-px h-0.5",
                       isActive ? "bg-primary opacity-100" : "opacity-0",
                     )}
                   />
@@ -965,7 +953,7 @@ const Markets = () => {
         {searchResults.length === 0 && (
           <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="font-display text-[2.2rem] font-medium italic leading-none tracking-tight text-foreground">
+              <h2 className="text-foreground">
                 {activeTab === "all" ? "All Markets" :
                  activeTab === "stocks" ? "Stocks" :
                  activeTab === "etf" ? "ETFs" :
@@ -974,28 +962,28 @@ const Markets = () => {
                  "Mutual Funds"}
               </h2>
               <div className="mt-2 flex flex-wrap items-center gap-3">
-                <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   Updated {clock} ET
                 </span>
-                <span className="flex items-center gap-1.5 rounded-full border border-border/30 bg-background/40 px-2.5 py-1">
+                <span className="flex items-center gap-1.5">
                   <span className={cn("h-1.5 w-1.5 rounded-full", isMarketOpen ? "bg-success" : "bg-muted-foreground")} />
-                  <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {isMarketOpen ? "Market Open" : "Market Closed"}
                   </span>
                 </span>
                 {isDelayed && (
-                  <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-primary/80">Delayed data</span>
+                  <span className="text-xs text-muted-foreground">Delayed data</span>
                 )}
               </div>
             </div>
             <button
               onClick={handleRefresh}
               disabled={isRefreshing}
-              className="group flex items-center gap-2 rounded-full border border-border/30 bg-background/40 px-4 py-2 font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
             >
               <RefreshCw
                 className={cn(
-                  "h-3.5 w-3.5 transition-transform duration-500 group-hover:text-primary",
+                  "h-3.5 w-3.5",
                   (isRefreshing || isLiveFetching) && "animate-spin",
                 )}
               />
@@ -1027,94 +1015,35 @@ const Markets = () => {
 
           return (
             <>
-              {/* Breadth summary */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
-                <div className="rounded-xl bg-background/50 backdrop-blur-sm border border-border/20 p-4">
-                  <p className="text-[10px] uppercase tracking-[0.2em] font-medium text-muted-foreground mb-1">Sector Average</p>
-                  <p className={cn("text-2xl font-semibold font-mono", avg >= 0 ? "text-success" : "text-destructive")}>
-                    {avg >= 0 ? "+" : ""}{avg.toFixed(2)}%
-                  </p>
-                </div>
-                <div className="rounded-xl bg-background/50 backdrop-blur-sm border border-border/20 p-4">
-                  <p className="text-[10px] uppercase tracking-[0.2em] font-medium text-muted-foreground mb-1">Leading Sector</p>
-                  <p className="text-lg font-semibold text-foreground truncate">
-                    {leader ? leader.name : "—"}
-                    {leader && <span className="ml-2 text-success font-mono text-sm">+{leader.changePercent.toFixed(2)}%</span>}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-background/50 backdrop-blur-sm border border-border/20 p-4">
-                  <p className="text-[10px] uppercase tracking-[0.2em] font-medium text-muted-foreground mb-1">Lagging Sector</p>
-                  <p className="text-lg font-semibold text-foreground truncate">
-                    {laggard ? laggard.name : "—"}
-                    {laggard && (
-                      <span className={cn("ml-2 font-mono text-sm", laggard.changePercent >= 0 ? "text-success" : "text-destructive")}>
-                        {laggard.changePercent >= 0 ? "+" : ""}{laggard.changePercent.toFixed(2)}%
-                      </span>
-                    )}
-                  </p>
-                </div>
+              <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                <span className="text-muted-foreground">Sector average <span className={cn("ml-1 font-medium tabular-nums", avg >= 0 ? "text-success" : "text-destructive")}>{avg >= 0 ? "+" : ""}{avg.toFixed(2)}%</span></span>
+                <span className="text-muted-foreground">Leading <span className="ml-1 font-medium text-foreground">{leader ? leader.name : "—"}</span></span>
+                <span className="text-muted-foreground">Lagging <span className="ml-1 font-medium text-foreground">{laggard ? laggard.name : "—"}</span></span>
               </div>
-
-              {/* Sector cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {sorted.map((sec) => {
-                  const isPositive = sec.changePercent >= 0;
-                  const intensity = Math.min(Math.abs(sec.changePercent) / 3, 1); // scale 0-1 (3% = full)
-                  return (
-                    <button
-                      key={sec.symbol}
-                      onClick={() => navigate(`/stock/${sec.symbol}`)}
-                      className={cn(
-                        "text-left rounded-xl border border-border/30 bg-background/50 backdrop-blur-sm p-5 transition-all duration-300 hover:border-primary/40 hover:-translate-y-0.5 hover:shadow-lg",
-                        "group relative overflow-hidden"
-                      )}
-                      style={{
-                        boxShadow: sec.hasPrice
-                          ? `inset 3px 0 0 0 ${isPositive ? "hsl(var(--success))" : "hsl(var(--destructive))"}`
-                          : undefined,
-                      }}
-                    >
-                      <div
-                        aria-hidden
-                        className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity"
-                        style={{
-                          background: `radial-gradient(600px circle at 0% 0%, ${isPositive ? "hsl(var(--success) / 0.08)" : "hsl(var(--destructive) / 0.08)"}, transparent 40%)`,
-                        }}
-                      />
-                      <div className="flex items-start justify-between mb-3 relative">
-                        <div>
-                          <p className="text-[10px] uppercase tracking-[0.2em] font-medium text-muted-foreground">{sec.symbol}</p>
-                          <h3 className="text-base font-semibold text-foreground leading-tight">{sec.name}</h3>
-                        </div>
-                        {sec.hasPrice ? (
-                          <div
-                            className={cn(
-                              "inline-flex items-center gap-1 px-2 py-1 rounded-md text-sm font-mono font-semibold",
-                              isPositive ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
-                            )}
-                            style={{ opacity: 0.7 + intensity * 0.3 }}
-                          >
-                            {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                            {isPositive ? "+" : ""}{sec.changePercent.toFixed(2)}%
-                          </div>
-                        ) : (
-                          <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground mb-3">{sec.description}</p>
-                      <div className="h-10 -mx-1">
-                        <SparklineChart
-                          data={sec.sparkline && sec.sparkline.length ? sec.sparkline : generateSparkline(sec.symbol, sec.changePercent)}
-                          positive={isPositive}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between mt-3 pt-3 border-t border-border/30">
-                        <span className="text-xs text-muted-foreground">Proxy · {sec.symbol}</span>
-                        <span className="text-sm font-mono text-foreground">{sec.hasPrice ? `$${sec.price}` : "—"}</span>
-                      </div>
-                    </button>
-                  );
-                })}
+              <div className="overflow-x-auto rounded-md border border-border bg-card">
+                <table className="w-full text-[13px]">
+                  <thead><tr className="border-b border-border text-xs text-muted-foreground">
+                    <th className="px-3 py-2 text-left font-medium">Sector</th>
+                    <th className="px-3 py-2 text-left font-medium">ETF</th>
+                    <th className="px-3 py-2 text-right font-medium">Price</th>
+                    <th className="px-3 py-2 text-right font-medium">Change</th>
+                    <th className="w-28 px-3 py-2 text-right font-medium">Today</th>
+                  </tr></thead>
+                  <tbody>{sorted.map((sec) => {
+                    const isPositive = sec.changePercent >= 0;
+                    return (
+                      <tr key={sec.symbol} onClick={() => navigate(`/stock/${sec.symbol}`)} className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-muted/50">
+                        <td className="whitespace-nowrap px-3 py-2 text-foreground">{sec.name}</td>
+                        <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{sec.symbol}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{sec.hasPrice ? `$${sec.price}` : "—"}</td>
+                        <td className={cn("px-3 py-2 text-right tabular-nums", !sec.hasPrice ? "text-muted-foreground" : isPositive ? "text-success" : "text-destructive")}>{sec.hasPrice ? `${isPositive ? "+" : ""}${sec.changePercent.toFixed(2)}%` : "—"}</td>
+                        <td className="px-3 py-2"><div className="ml-auto h-6 w-24">
+                          <SparklineChart data={sec.sparkline && sec.sparkline.length ? sec.sparkline : generateSparkline(sec.symbol, sec.changePercent)} positive={isPositive} />
+                        </div></td>
+                      </tr>
+                    );
+                  })}</tbody>
+                </table>
               </div>
             </>
           );
@@ -1122,49 +1051,48 @@ const Markets = () => {
 
         {/* Market Table */}
         {(searchResults.length > 0 || activeTab !== "sectors") && (
-        <div className="rounded-2xl bg-background/50 backdrop-blur-sm border border-border/20 overflow-hidden">
+        <div className="rounded-md border border-border bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full text-[13px]">
               <thead>
-                <tr className="border-b border-border/30">
-                  <th className="p-4 text-left font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">#</th>
-                  <th className="p-4 text-left font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Asset</th>
-                  <th className="p-4 text-right font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Price</th>
-                  <th className="p-4 text-right font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Change</th>
-                  <th className="hidden p-4 text-right font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground lg:table-cell">Market Cap</th>
-                  <th className="hidden p-4 text-right font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground lg:table-cell">Volume</th>
-                  <th className="hidden p-4 text-right font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground md:table-cell">Day Range</th>
-                  <th className="w-32 p-4 text-right font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground md:w-40">Chart</th>
+                <tr className="border-b border-border">
+                  <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">#</th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">Asset</th>
+                  <th className="px-3 py-2 text-right text-xs font-medium text-muted-foreground">Price</th>
+                  <th className="px-3 py-2 text-right text-xs font-medium text-muted-foreground">Change</th>
+                  <th className="hidden px-3 py-2 text-right text-xs font-medium text-muted-foreground lg:table-cell">Market Cap</th>
+                  <th className="hidden px-3 py-2 text-right text-xs font-medium text-muted-foreground lg:table-cell">Volume</th>
+                  <th className="hidden px-3 py-2 text-right text-xs font-medium text-muted-foreground md:table-cell">Day Range</th>
+                  <th className="w-28 px-3 py-2 text-right text-xs font-medium text-muted-foreground">Chart</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? (
                   [...Array(12)].map((_, i) => (
-                    <tr key={i} className="border-b border-border/50 animate-pulse">
-                      <td className="p-4"><div className="h-4 bg-muted rounded w-6" /></td>
-                      <td className="p-4">
+                    <tr key={i} className="border-b border-border/60 animate-pulse">
+                      <td className="px-3 py-2"><div className="h-4 bg-muted rounded w-6" /></td>
+                      <td className="px-3 py-2">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-muted" />
+                          <div className="w-7 h-7 rounded-md bg-muted" />
                           <div>
                             <div className="h-4 bg-muted rounded w-16 mb-1" />
                             <div className="h-3 bg-muted rounded w-24" />
                           </div>
                         </div>
                       </td>
-                      <td className="p-4 text-right"><div className="h-5 bg-muted rounded w-20 ml-auto" /></td>
-                      <td className="p-4 text-right"><div className="h-5 bg-muted rounded w-16 ml-auto" /></td>
-                      <td className="hidden p-4 text-right lg:table-cell"><div className="h-5 bg-muted rounded w-16 ml-auto" /></td>
-                      <td className="hidden p-4 text-right lg:table-cell"><div className="h-5 bg-muted rounded w-14 ml-auto" /></td>
-                      <td className="hidden p-4 text-right md:table-cell"><div className="h-5 bg-muted rounded w-20 ml-auto" /></td>
-                      <td className="p-4 text-right"><div className="h-12 bg-muted rounded w-24 md:w-32 ml-auto" /></td>
+                      <td className="px-3 py-2 text-right"><div className="h-4 bg-muted rounded w-20 ml-auto" /></td>
+                      <td className="px-3 py-2 text-right"><div className="h-4 bg-muted rounded w-16 ml-auto" /></td>
+                      <td className="hidden px-3 py-2 text-right lg:table-cell"><div className="h-4 bg-muted rounded w-16 ml-auto" /></td>
+                      <td className="hidden px-3 py-2 text-right lg:table-cell"><div className="h-4 bg-muted rounded w-14 ml-auto" /></td>
+                      <td className="hidden px-3 py-2 text-right md:table-cell"><div className="h-4 bg-muted rounded w-20 ml-auto" /></td>
+                      <td className="px-3 py-2 text-right"><div className="h-6 bg-muted rounded w-24 md:w-32 ml-auto" /></td>
                     </tr>
                   ))
                 ) : displayData.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="p-12 text-center">
                       <div className="flex flex-col items-center gap-3">
-                        <Search className="w-12 h-12 text-muted-foreground/50" />
-                        <p className="text-muted-foreground">
+                                                <p className="text-muted-foreground">
                           {searchQuery 
                             ? "No results found. Try searching for a different symbol." 
                             : "No data available."}
@@ -1181,18 +1109,15 @@ const Markets = () => {
                     return (
                       <tr
                         key={item.symbol}
-                        className="group cursor-pointer border-b border-border/25 shadow-[inset_3px_0_0_0_transparent] transition-all duration-300 hover:bg-foreground/[0.035] hover:shadow-[inset_3px_0_0_0_hsl(var(--primary))]"
+                        className="group cursor-pointer border-b border-border/60 last:border-0 hover:bg-muted/50"
                         onClick={() => navigate(`/stock/${item.symbol}`)}
                         onMouseEnter={prefetchStockPage}
                       >
-                        <td className="p-4 text-muted-foreground text-sm">{index + 1}</td>
-                        <td className="p-4">
+                        <td className="px-3 py-2 text-muted-foreground tabular-nums">{index + 1}</td>
+                        <td className="px-3 py-2">
                           <div className="flex items-center gap-3">
                             <div className={cn(
-                              "w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm overflow-hidden bg-secondary",
-                              item.type === "crypto" ? "bg-primary/20 text-primary" :
-                              item.type === "etf" ? "bg-accent/20 text-accent-foreground" :
-                              item.type === "mutual_fund" ? "bg-warning/20 text-warning" :
+                              "w-7 h-7 shrink-0 rounded-md flex items-center justify-center font-semibold text-[10px] overflow-hidden bg-secondary",
                               "text-foreground"
                             )}>
                               <img
@@ -1207,12 +1132,12 @@ const Markets = () => {
                                   if (target.nextElementSibling) (target.nextElementSibling as HTMLElement).style.display = 'flex';
                                 }}
                               />
-                              <span className="hidden items-center justify-center w-full h-full text-sm font-bold">
+                              <span className="hidden items-center justify-center w-full h-full">
                                 {item.symbol.slice(0, 2)}
                               </span>
                             </div>
                             <div className="min-w-0">
-                              <p className="flex items-center gap-1.5 font-mono text-[1rem] uppercase leading-tight text-primary">
+                              <p className="flex items-center gap-1.5 font-mono text-[13px] font-medium leading-tight text-foreground">
                                 {item.symbol}
                                 <button
                                   aria-label={isWatched(item.symbol) ? `Remove ${item.symbol} from watchlist` : `Add ${item.symbol} to watchlist`}
@@ -1228,11 +1153,11 @@ const Markets = () => {
                                   <Star className={cn("watch-star w-3.5 h-3.5", isWatched(item.symbol) && "active")} />
                                 </button>
                               </p>
-                              <p className="truncate text-[0.82rem] text-muted-foreground">{item.name}</p>
+                              <p className="max-w-[10rem] truncate text-xs text-muted-foreground sm:max-w-xs">{item.name}</p>
                             </div>
                           </div>
                         </td>
-                        <td className="p-4 text-right">
+                        <td className="px-3 py-2 text-right">
                           {isLoadingThis ? (
                             <Loader2 className="w-4 h-4 animate-spin ml-auto text-muted-foreground" />
                           ) : hasPrice ? (
@@ -1240,7 +1165,7 @@ const Markets = () => {
                               <p
                                 key={`${item.symbol}-${item.price}`}
                                 className={cn(
-                                  "font-display text-[1.2rem] font-medium leading-none text-foreground tabular-nums",
+                                  "tabular-nums text-foreground",
                                   item.tick === "up" && "price-flash-up",
                                   item.tick === "down" && "price-flash-down",
                                 )}
@@ -1248,42 +1173,37 @@ const Markets = () => {
                                 ${item.price}
                               </p>
                               {item.delayed && (
-                                <span className="font-mono text-[8px] uppercase tracking-[0.18em] text-muted-foreground">delayed</span>
+                                <span className="text-[11px] text-muted-foreground">delayed</span>
                               )}
                             </div>
                           ) : (
                             <div className="flex items-center justify-end gap-2">
-                              <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
-                              <span className="text-sm text-muted-foreground">Loading...</span>
+                              <span className="text-muted-foreground">—</span>
                             </div>
                           )}
                         </td>
-                        <td className="p-4 text-right">
+                        <td className="px-3 py-2 text-right">
                           {hasPrice ? (
-                            <div className={cn(
-                              "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-xs font-semibold tabular-nums",
-                              isPositive ? "bg-success/[0.08] text-success" : "bg-destructive/[0.08] text-destructive"
-                            )}>
-                              {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                            <span className={cn("tabular-nums", isPositive ? "text-success" : "text-destructive")}>
                               {isPositive ? "+" : ""}{safeNumber(item.changePercent).toFixed(2)}%
-                            </div>
+                            </span>
                           ) : (
                             <span className="text-muted-foreground">—</span>
                           )}
                         </td>
-                        <td className="hidden p-4 text-right font-mono text-xs text-muted-foreground tabular-nums lg:table-cell">
+                        <td className="hidden px-3 py-2 text-right text-muted-foreground tabular-nums lg:table-cell">
                           {compact(item.marketCap)}
                         </td>
-                        <td className="hidden p-4 text-right font-mono text-xs text-muted-foreground tabular-nums lg:table-cell">
+                        <td className="hidden px-3 py-2 text-right text-muted-foreground tabular-nums lg:table-cell">
                           {compact(item.volumeShares)}
                         </td>
-                        <td className="hidden p-4 text-right font-mono text-xs text-muted-foreground tabular-nums md:table-cell">
+                        <td className="hidden px-3 py-2 text-right text-muted-foreground tabular-nums md:table-cell">
                           {item.dayLow && item.dayHigh
                             ? `${formatPrice(item.dayLow)} – ${formatPrice(item.dayHigh)}`
                             : "—"}
                         </td>
-                        <td className="w-32 p-4 text-right md:w-40">
-                          <div className="ml-auto h-12 w-24 md:w-32">
+                        <td className="w-28 px-3 py-2 text-right">
+                          <div className="ml-auto h-6 w-24">
                             <SparklineChart data={item.sparkline || []} positive={isPositive} />
                           </div>
                         </td>
@@ -1306,8 +1226,8 @@ const Markets = () => {
         )}
 
         {/* Info Section */}
-        <div className="mt-6 p-4 rounded-2xl bg-background/50 backdrop-blur-sm border border-border/20">
-          <h3 className="font-semibold text-foreground mb-2">About Market Data</h3>
+        <div className="mt-6 rounded-md border border-border bg-card p-4">
+          <h3 className="mb-1 text-foreground">About market data</h3>
           <p className="text-sm text-muted-foreground">
             Browse the top 100 US stocks by market cap, popular ETFs, mutual funds, and how the eleven S&P 500 sectors are moving today.
             Prices update automatically when you switch tabs. Use the search bar to find any publicly traded asset.
@@ -1315,14 +1235,7 @@ const Markets = () => {
           </p>
         </div>
 
-        {/* Live indicator */}
-        <div className="flex items-center justify-center gap-2 mt-6">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
-          </span>
-          <span className="text-sm text-muted-foreground">Live data • Auto-updates every 15s</span>
-        </div>
+        <p className="mt-3 text-center text-xs text-muted-foreground">Prices refresh every 15 seconds.</p>
       </main>
     </div>
   );

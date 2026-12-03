@@ -4,7 +4,6 @@ import QuickActions from "@/components/QuickActions";
 import MarketOverview from "@/components/MarketOverview";
 import AIChat from "@/components/AIChat";
 import TrendingNews from "@/components/TrendingNews";
-import Reveal from "@/components/motion/Reveal";
 import LandingHero from "@/components/LandingHero";
 import TickerBar from "@/components/TickerBar";
 
@@ -44,54 +43,35 @@ const Index = () => {
       <main className="relative">
         <LandingHero />
 
-        <section className="container px-4 md:px-6 pb-14 md:pb-20">
-          <Reveal variant="stagger">
-            <QuickActions />
-          </Reveal>
+        <section className="container px-4 md:px-6 py-6">
+          <QuickActions />
         </section>
 
-        {/* Market Overview + AI Chat (resizable split on lg+) */}
-        <section
-          ref={rowRef}
-          data-scene="analytics"
-          className="container px-4 md:px-6 flex flex-col lg:flex-row gap-6 mb-20 md:mb-28"
-        >
-          <Reveal
-            variant="depth"
-            className="rounded-[22px] luxe-glass p-6 w-full lg:w-auto lg:flex-1 min-w-0"
-          >
+        <section ref={rowRef} className="container px-4 md:px-6 mb-8 flex flex-col gap-6 lg:flex-row">
+          <div className="w-full min-w-0 lg:w-auto lg:flex-1">
             <MarketOverview />
-          </Reveal>
-
-          {/* Drag handle — visible on lg+ */}
+          </div>
           <div
             onPointerDown={onDragStart}
             onPointerMove={onDragMove}
             onPointerUp={onDragEnd}
             onPointerCancel={onDragEnd}
-            className="hidden lg:flex items-center justify-center w-2 -mx-2 cursor-col-resize group/handle touch-none"
+            className="hidden lg:flex items-center justify-center w-2 -mx-2 cursor-col-resize touch-none"
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize panels"
           >
-            <div className="h-20 w-px rounded-full bg-foreground/12 transition-colors group-hover/handle:bg-gold/60" />
+            <div className="h-20 w-px bg-border" />
           </div>
-
-          <Reveal
-            variant="depth"
-            delay={120}
-            className="w-full lg:w-auto min-w-0"
-            style={{ flexBasis: `${chatPct}%`, flexGrow: 0, flexShrink: 0 }}
-          >
+          <div className="w-full lg:w-auto min-w-0" style={{ flexBasis: `${chatPct}%`, flexGrow: 0, flexShrink: 0 }}>
             <AIChat onResetSize={() => setChatPct(40)} />
-          </Reveal>
+          </div>
         </section>
 
-        {/* News - full width */}
-        <section data-scene="insights" className="container px-4 md:px-6 mb-20 md:mb-28">
-          <Reveal variant="drift-x" className="rounded-[22px] luxe-glass p-6 md:p-8">
+        <section className="container px-4 md:px-6 mb-10">
+          <div className="rounded-md border border-border bg-card p-4 md:p-6">
             <TrendingNews />
-          </Reveal>
+          </div>
         </section>
       </main>
 

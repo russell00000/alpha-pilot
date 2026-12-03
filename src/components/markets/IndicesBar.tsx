@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -45,60 +44,36 @@ const IndicesBar = () => {
 
   const placeholders = [
     { key: "SPX", label: "S&P 500" },
-    { key: "NDX", label: "NASDAQ" },
-    { key: "DJI", label: "DOW JONES" },
+    { key: "NDX", label: "Nasdaq" },
+    { key: "DJI", label: "Dow Jones" },
     { key: "VIX", label: "VIX" },
   ];
 
   const rows = indices.length > 0 ? indices : placeholders.map((p) => ({ ...p, proxy: "", c: 0, d: 0, dp: 0 }));
 
   return (
-    <div className="mb-10 w-full border-b border-foreground/[0.08] pb-6">
-      <div className="grid grid-cols-2 md:grid-cols-4">
-        {rows.map((index, i) => {
-          const positive = index.dp >= 0;
-          const hasData = index.c > 0;
-          return (
-            <div
-              key={index.key}
-              className={cn(
-                "flex flex-col gap-1.5 px-5 first:pl-0",
-                i > 0 && "md:border-l md:border-foreground/[0.08]",
-              )}
-            >
-              <span className="font-mono text-[0.62rem] uppercase tracking-[0.16em] text-foreground/40">
-                {index.label}
-                {index.proxy && <span className="ml-2 text-foreground/30">via {index.proxy}</span>}
-                {delayed && hasData && <span className="ml-2 text-foreground/30">delayed</span>}
+    <div className="mb-8 grid grid-cols-2 overflow-hidden rounded-md border border-border bg-card md:grid-cols-4">
+      {rows.map((index, i) => {
+        const positive = index.dp >= 0;
+        const hasData = index.c > 0;
+        return (
+          <div key={index.key} className={cn("min-w-0 px-4 py-3", i % 2 === 1 && "border-l border-border", i >= 2 && "border-t border-border md:border-t-0", i === 2 && "md:border-l")}>
+            <p className="truncate text-xs text-muted-foreground">
+              {index.label}
+              {index.proxy && <span className="ml-1.5">via {index.proxy}</span>}
+              {delayed && hasData && <span className="ml-1.5">· delayed</span>}
+            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+              <span className="text-lg font-semibold tabular-nums text-foreground">
+                {hasData ? index.c.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
               </span>
-              <div className="flex items-baseline gap-3">
-                <span className="font-display text-[2.4rem] font-medium leading-none tracking-tight text-foreground tabular-nums">
-                  {hasData ? index.c.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
-                </span>
-                <span
-                  className={cn(
-                    "flex items-center gap-0.5 font-mono text-[0.72rem] font-medium tabular-nums",
-                    positive ? "text-primary" : "text-destructive",
-                  )}
-                >
-                  {hasData ? (
-                    <>
-                      {positive ? (
-                        <ArrowUpRight className="h-3 w-3" strokeWidth={2.2} />
-                      ) : (
-                        <ArrowDownRight className="h-3 w-3" strokeWidth={2.2} />
-                      )}
-                      {`${positive ? "+" : ""}${index.dp.toFixed(2)}%`}
-                    </>
-                  ) : (
-                    "·"
-                  )}
-                </span>
-              </div>
+              <span className={cn("text-[13px] tabular-nums", !hasData ? "text-muted-foreground" : positive ? "text-success" : "text-destructive")}>
+                {hasData ? `${positive ? "+" : ""}${index.dp.toFixed(2)}%` : ""}
+              </span>
             </div>
-          );
-        })}
-      </div>
+          </div>
+        );
+      })}
     </div>
   );
 };

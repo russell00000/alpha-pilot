@@ -63,7 +63,7 @@ const TrendingNews = () => {
         setNews(fallbackNews);
       }
     } catch (err) {
-      console.error("Failed to fetch news:", err);
+      console.warn("News unavailable:", err);
       setError("Unable to load news");
       setNews(fallbackNews);
     } finally {
@@ -85,10 +85,8 @@ const TrendingNews = () => {
     <div className="h-full flex flex-col">
       <div className="flex items-center justify-between mb-5">
         <div>
-          <h2 className="text-2xl font-semibold text-foreground tracking-tight">Latest Intelligence</h2>
-          <p className="text-[10px] text-muted-foreground uppercase tracking-[0.2em] font-medium mt-1.5">
-            {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : "Global market impact reports"}
-          </p>
+          <h2 className="text-foreground">Market news</h2>
+          {lastUpdated && <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">Updated {lastUpdated.toLocaleTimeString()}</p>}
         </div>
         <Button
           variant="ghost"
@@ -101,24 +99,24 @@ const TrendingNews = () => {
         </Button>
       </div>
 
-      {error && (
-        <div className="flex items-center gap-2 p-3 mb-4 rounded-xl bg-destructive/5 text-destructive text-xs">
-          <AlertCircle className="w-3.5 h-3.5" />
-          <span>{error}</span>
+      {error && !isLoading && (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
+          <span>Data unavailable. Try again.</span>
+          <Button variant="outline" size="sm" onClick={() => fetchNews()}>Retry</Button>
         </div>
       )}
 
-      {isLoading ? (
+      {error && !isLoading ? null : isLoading ? (
         <div className="space-y-2 flex-1">
           {[...Array(6)].map((_, i) => (
-            <div key={i} className="p-3.5 rounded-xl bg-secondary/20 animate-pulse">
+            <div key={i} className="p-3 rounded-md border border-border animate-pulse">
               <div className="h-4 bg-muted rounded w-full mb-2" />
               <div className="h-3 bg-muted rounded w-2/3" />
             </div>
           ))}
         </div>
       ) : (
-        <div className="space-y-3 flex-1 overflow-y-auto scrollbar-hide animate-stagger">
+        <div className="flex-1">
           {news.map((item, index) => {
             const domain =
               item.domain ||
@@ -128,7 +126,7 @@ const TrendingNews = () => {
             <div
               key={`${item.url}-${index}`}
               onClick={() => handleNewsClick(item.url)}
-              className="flex gap-4 p-5 rounded-2xl bg-foreground/[0.02] border border-foreground/[0.06] hover:bg-foreground/[0.04] hover:border-foreground/[0.15] hover:-translate-y-0.5 hover:shadow-[0_12px_32px_hsl(0_0%_0%_/_0.12),inset_0_1px_0_hsl(0_0%_100%_/_0.6)] active:scale-[0.99] transition-all duration-300 ease-out cursor-pointer group"
+              className="flex gap-4 border-b border-border py-3 last:border-0 cursor-pointer group hover:bg-muted/40"
             >
               <div className="hidden md:flex w-16 h-16 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.04] border border-foreground/[0.06] group-hover:bg-foreground/[0.08] transition-colors overflow-hidden">
                 {logo ? (

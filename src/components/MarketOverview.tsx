@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { RefreshCw, AlertCircle } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import MarketCard from "./MarketCard";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -21,7 +20,7 @@ interface MarketData {
 const MarketOverview = () => {
   const navigate = useNavigate();
   const [marketData, setMarketData] = useState<MarketData[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -45,11 +44,13 @@ const MarketOverview = () => {
         }
       }
     } catch (err) {
-      console.error("Error fetching market data:", err);
+      console.warn("Market data unavailable:", err);
       setError(err instanceof Error ? err.message : "Failed to fetch market data");
       if (showToast) {
         toast({ title: "Error", description: "Failed to refresh market data", variant: "destructive" });
       }
+    } finally {
+      setIsLoading(false);
     }
   }, [toast]);
 
@@ -65,82 +66,59 @@ const MarketOverview = () => {
     setIsRefreshing(false);
   };
 
-  const displayData = marketData.length > 0
-    ? [...marketData].sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent)).slice(0, 6)
-    : [
-        { symbol: "AAPL", name: "Apple Inc.", price: "—", change: 0, changePercent: 0.5, volume: "—", type: "stock" as const },
-        { symbol: "MSFT", name: "Microsoft Corp.", price: "—", change: 0, changePercent: 0.3, volume: "—", type: "stock" as const },
-        { symbol: "GOOGL", name: "Alphabet Inc.", price: "—", change: 0, changePercent: -0.2, volume: "—", type: "stock" as const },
-        { symbol: "BTC", name: "Bitcoin", price: "—", change: 0, changePercent: 1.5, volume: "—", type: "crypto" as const },
-        { symbol: "ETH", name: "Ethereum", price: "—", change: 0, changePercent: 1.2, volume: "—", type: "crypto" as const },
-        { symbol: "NVDA", name: "NVIDIA Corp.", price: "—", change: 0, changePercent: 0.8, volume: "—", type: "stock" as const },
-      ];
+  const sorted = [...marketData].sort((a, b) => b.changePercent - a.changePercent);
+  const gainers = sorted.filter((r) => r.changePercent >= 0).slice(0, 5);
+  const losers = sorted.filter((r) => r.changePercent < 0).reverse().slice(0, 5);
+
+  const table = (title: string, rows: MarketData[]) => (
+    <div className="min-w-0 rounded-md border border-border bg-card">
+      <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">{title}</p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-[13px]">
+          <thead><tr className="border-b border-border text-xs text-muted-foreground">
+            <th className="px-3 py-1.5 text-left font-medium">Symbol</th>
+            <th className="px-3 py-1.5 text-right font-medium">Price</th>
+            <th className="px-3 py-1.5 text-right font-medium">Change</th>
+          </tr></thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr><td colSpan={3} className="px-3 py-3 text-muted-foreground">None today</td></tr>
+            ) : rows.map((r) => (
+              <tr key={r.symbol} onClick={() => navigate(`/stock/${r.symbol}`)} className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-muted/50">
+                <td className="px-3 py-1.5"><span className="font-mono font-medium text-foreground">{r.symbol}</span><span className="ml-2 hidden text-xs text-muted-foreground sm:inline">{r.name}</span></td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{r.price === "—" ? "—" : `$${r.price}`}</td>
+                <td className={cn("px-3 py-1.5 text-right tabular-nums", r.changePercent >= 0 ? "text-success" : "text-destructive")}>{r.changePercent >= 0 ? "+" : ""}{r.changePercent.toFixed(2)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="h-full flex flex-col">
-      <div className="flex items-center justify-between mb-5">
+    <div>
+      <div className="mb-3 flex items-center justify-between">
         <div>
-          <h2 className="font-display text-[2.2rem] font-medium leading-none text-foreground tracking-tight">Top Movers</h2>
-          <p className="font-mono text-[10px] text-muted-foreground uppercase tracking-[0.2em] mt-2">
-            {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : "Loading prices"}
-          </p>
+          <h2 className="text-foreground">Top movers</h2>
+          {lastUpdated && <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">Updated {lastUpdated.toLocaleTimeString()}</p>}
         </div>
-        <Button 
-          variant="ghost" 
-          size="icon" 
-          onClick={handleRefresh}
-          disabled={isRefreshing || isLoading}
-          className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-secondary/40"
-        >
-          <RefreshCw className={cn("w-3.5 h-3.5", (isRefreshing || isLoading) && "animate-spin")} />
+        <Button variant="ghost" size="icon" aria-label="Refresh top movers" onClick={handleRefresh} disabled={isRefreshing || isLoading} className="h-8 w-8 text-muted-foreground">
+          <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
         </Button>
       </div>
-
-      {error && (
-        <div className="flex items-center justify-between gap-2 p-3 mb-4 rounded-xl bg-destructive/5 border border-destructive/15 text-destructive">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4" />
-            <span className="text-xs">{error}</span>
-          </div>
-          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing} className="text-destructive border-destructive/20 hover:bg-destructive/10 text-xs h-7">
-            Retry
-          </Button>
+      {marketData.length > 0 ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{table("Gainers", gainers)}{table("Losers", losers)}</div>
+      ) : error ? (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+          <span>Data unavailable. Try again.</span>
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing}>Retry</Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-label="Loading top movers">
+          {[0, 1].map((i) => <div key={i} className="h-48 animate-pulse rounded-md border border-border bg-muted/50" />)}
         </div>
       )}
-
-      {isLoading && marketData.length === 0 && (
-        <div className="grid grid-cols-2 gap-3 flex-1">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="p-4 rounded-xl bg-secondary/20">
-              <div className="h-4 bg-muted rounded w-16 mb-2 shimmer" />
-              <div className="h-3 bg-muted rounded w-24 mb-4 shimmer" />
-              <div className="h-6 bg-muted rounded w-20 shimmer" />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {displayData.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 flex-1 animate-stagger">
-          {displayData.map((item) => (
-            <div key={item.symbol} onClick={() => navigate(`/stock/${item.symbol}`)} className="cursor-pointer">
-              <MarketCard {...item} />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {!isLoading && error && marketData.length === 0 && (
-        <div className="text-center py-12 text-muted-foreground text-sm">Unable to load market data</div>
-      )}
-
-      <div className="flex items-center gap-2 mt-5 px-3 py-1.5 bg-foreground/[0.03] border border-foreground/[0.06] rounded-full w-fit">
-        <span className="relative flex h-1.5 w-1.5">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-success"></span>
-        </span>
-        <span className="text-[10px] uppercase tracking-[0.2em] font-medium text-muted-foreground">Live · 60s Refresh</span>
-      </div>
     </div>
   );
 };
