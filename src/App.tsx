@@ -24,8 +24,6 @@ const PortfolioAnalysis = lazy(() => import("./pages/PortfolioAnalysis"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 import PageTransition from "./components/PageTransition";
 import ErrorBoundary from "./components/ErrorBoundary";
-import AmbientBackground from "./components/AmbientBackground";
-import MotionLayer from "./components/motion/MotionLayer";
 
 /* Warm every page in the background once the landing page is idle, so
    switching tabs is instant instead of waiting on a download. */
@@ -73,8 +71,6 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <ErrorBoundary>
-        <AmbientBackground />
-        <MotionLayer />
         <PageTransition>
         <Suspense fallback={<RouteFallback />}>
         <Routes>

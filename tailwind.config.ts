@@ -15,8 +15,8 @@ export default {
     extend: {
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
-        display: ['Cormorant Garamond', 'Instrument Serif', 'Georgia', 'serif'],
-        editorial: ['Cormorant Garamond', 'Instrument Serif', 'Georgia', 'serif'],
+        display: ['Inter', 'system-ui', 'sans-serif'],
+        editorial: ['Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'monospace'],
       },
       colors: {
@@ -59,6 +59,8 @@ export default {
         graphite: {
           DEFAULT: "hsl(var(--graphite))",
         },
+        positive: "hsl(var(--positive))",
+        negative: "hsl(var(--negative))",
         muted: {
           DEFAULT: "hsl(var(--muted))",
           foreground: "hsl(var(--muted-foreground))",
@@ -87,11 +89,22 @@ export default {
         },
       },
       borderRadius: {
+        sm: "4px",
+        DEFAULT: "var(--radius)",
+        md: "var(--radius)",
         lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
-        "2xl": "1rem",
-        "3xl": "1.5rem",
+        xl: "var(--radius)",
+        "2xl": "var(--radius)",
+        "3xl": "var(--radius)",
+      },
+      boxShadow: {
+        sm: "none",
+        DEFAULT: "none",
+        md: "var(--shadow-popover)",
+        lg: "var(--shadow-popover)",
+        xl: "var(--shadow-popover)",
+        "2xl": "var(--shadow-popover)",
+        inner: "none",
       },
       keyframes: {
         "accordion-down": {
