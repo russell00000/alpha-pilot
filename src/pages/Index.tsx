@@ -6,6 +6,7 @@ import AIChat from "@/components/AIChat";
 import TrendingNews from "@/components/TrendingNews";
 import LandingHero from "@/components/LandingHero";
 import TickerBar from "@/components/TickerBar";
+import Reveal from "@/components/motion/Reveal";
 
 const Index = () => {
   // Chat panel width as % of the row (lg+ only). Min 28, Max 60.
@@ -30,7 +31,7 @@ const Index = () => {
 
   const onDragEnd = useCallback((e: React.PointerEvent) => {
     draggingRef.current = false;
-    try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch {}
+    try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch { /* Capture may already be released. */ }
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
   }, []);
@@ -39,7 +40,7 @@ const Index = () => {
     <div className="min-h-screen bg-background relative">
       <Header />
       <TickerBar />
-      
+
       <main className="relative">
         <LandingHero />
 
@@ -49,7 +50,9 @@ const Index = () => {
 
         <section ref={rowRef} className="container px-4 md:px-6 mb-8 flex flex-col gap-6 lg:flex-row">
           <div className="w-full min-w-0 lg:w-auto lg:flex-1">
-            <MarketOverview />
+            <Reveal>
+              <MarketOverview />
+            </Reveal>
           </div>
           <div
             onPointerDown={onDragStart}
@@ -69,9 +72,11 @@ const Index = () => {
         </section>
 
         <section className="container px-4 md:px-6 mb-10">
-          <div className="rounded-md border border-border bg-card p-4 md:p-6">
-            <TrendingNews />
-          </div>
+          <Reveal>
+            <div className="rounded-md border border-border bg-card p-4 md:p-6">
+              <TrendingNews />
+            </div>
+          </Reveal>
         </section>
       </main>
 

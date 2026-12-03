@@ -1,26 +1,24 @@
 import { useLocation } from "react-router-dom";
-import { ReactNode, useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import type { ReactNode } from "react";
 
-/**
- * Wraps route content with a soft blur/fade entrance keyed to the pathname
- * and paints a thin luminous progress sweep across the top of the viewport,
- * giving navigations a classy, deliberate feel.
- */
+/** Opacity-only route transition; the fixed router location preserves exiting content. */
 const PageTransition = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
-  const [progressKey, setProgressKey] = useState(0);
-
-  useEffect(() => {
-    setProgressKey((k) => k + 1);
-  }, [location.pathname]);
+  const reducedMotion = useReducedMotion();
 
   return (
-    <>
-      <span key={progressKey} className="route-progress" aria-hidden="true" />
-      <div key={location.pathname} className="animate-page-in">
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={location.pathname}
+        initial={reducedMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={reducedMotion ? { opacity: 1 } : { opacity: 0 }}
+        transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeOut" }}
+      >
         {children}
-      </div>
-    </>
+      </motion.div>
+    </AnimatePresence>
   );
 };
 

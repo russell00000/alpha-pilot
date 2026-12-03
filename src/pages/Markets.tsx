@@ -17,6 +17,7 @@ import { useFinnhubQuotes } from "@/hooks/useFinnhubQuotes";
 import { useMarketClock } from "@/hooks/useMarketClock";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import DcfPanel from "@/components/markets/DcfPanel";
+import Reveal from "@/components/motion/Reveal";
 
 const prefetchStockPage = () => { void import("@/pages/Stock"); };
 
@@ -784,6 +785,7 @@ const Markets = () => {
       >
         {/* Editorial header + search */}
         <section className="relative z-20 mb-8 overflow-visible">
+          <Reveal>
           <h1 className="text-foreground">Markets</h1>
           <p className="mt-1 text-sm text-muted-foreground">Quotes, search and DCF valuation.</p>
 
@@ -890,6 +892,7 @@ const Markets = () => {
               </div>
             </div>
           )}
+          </Reveal>
         </section>
 
 
@@ -912,10 +915,11 @@ const Markets = () => {
         )}
 
         {/* Index chips */}
-        {searchResults.length === 0 && <IndicesBar />}
+        {searchResults.length === 0 && <Reveal><IndicesBar /></Reveal>}
 
         {/* Sector heat map */}
         {searchResults.length === 0 && (
+          <Reveal>
           <SectorHeatMap
             sectors={sectorProxies.map((sector) => {
               const quote = liveQuotes[sector.symbol];
@@ -931,6 +935,7 @@ const Markets = () => {
             })}
             onSelect={(symbol) => navigate(`/stock/${symbol}`)}
           />
+          </Reveal>
         )}
 
         {/* Asset category tabs */}
@@ -1025,7 +1030,7 @@ const Markets = () => {
           const laggard = withPrice[withPrice.length - 1];
 
           return (
-            <>
+            <Reveal>
               <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
                 <span className="text-muted-foreground">Sector average <span className={cn("ml-1 font-medium tabular-nums", avg >= 0 ? "text-success" : "text-destructive")}>{avg >= 0 ? "+" : ""}{avg.toFixed(2)}%</span></span>
                 <span className="text-muted-foreground">Leading <span className="ml-1 font-medium text-foreground">{leader ? leader.name : "—"}</span></span>
@@ -1056,12 +1061,13 @@ const Markets = () => {
                   })}</tbody>
                 </table>
               </div>
-            </>
+            </Reveal>
           );
         })()}
 
         {/* Market Table */}
         {(searchResults.length > 0 || activeTab !== "sectors") && (
+        <Reveal>
         <div className="rounded-md border border-border bg-card">
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
@@ -1226,6 +1232,7 @@ const Markets = () => {
             </table>
           </div>
         </div>
+        </Reveal>
         )}
 
         {(searchResults.length > 0 || activeTab !== "sectors") && visibleRows < displayData.length && (
@@ -1237,14 +1244,14 @@ const Markets = () => {
         )}
 
         {/* Info Section */}
-        <div className="mt-6 rounded-md border border-border bg-card p-4">
+        <Reveal className="mt-6 rounded-md border border-border bg-card p-4">
           <h3 className="mb-1 text-foreground">About market data</h3>
           <p className="text-sm text-muted-foreground">
             Browse the top 100 US stocks by market cap, popular ETFs, mutual funds, and how the eleven S&P 500 sectors are moving today.
             Prices update automatically when you switch tabs. Use the search bar to find any publicly traded asset.
             Real-time quotes, fundamentals and crypto pricing are provided by Finnhub, refreshed every 15 seconds. Sector moves are tracked via SPDR sector ETFs.
           </p>
-        </div>
+        </Reveal>
 
         <p className="mt-3 text-center text-xs text-muted-foreground">Prices refresh every 15 seconds.</p>
       </main>

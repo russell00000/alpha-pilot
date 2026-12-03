@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import CountUp from "@/components/motion/CountUp";
 
 interface IndexQuote {
   key: string;
@@ -65,7 +66,10 @@ const IndicesBar = () => {
             </p>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
               <span className="text-lg font-semibold tabular-nums text-foreground">
-                {hasData ? index.c.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
+                <CountUp
+                  value={hasData ? index.c : null}
+                  format={(value) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                />
               </span>
               <span className={cn("text-[13px] tabular-nums", !hasData ? "text-muted-foreground" : positive ? "text-success" : "text-destructive")}>
                 {hasData ? `${positive ? "+" : ""}${index.dp.toFixed(2)}%` : ""}

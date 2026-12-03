@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import DcfExtractionAudit, { type ExtractionAudit } from "./DcfExtractionAudit";
+import CountUp from "@/components/motion/CountUp";
 
 interface CompanyType { sic: number | null; sic_description: string | null; warnings: string[] }
 interface Result {
@@ -249,14 +250,14 @@ function Results({ result, preparation }: { result: Result; preparation: Prepara
   const exitLabel = result.assumptions.exit_multiple_source === "user_input" ? "User input"
     : result.assumptions.exit_multiple_source === "peer_median_ev_ebitda" ? `Peer median (${result.peer_comps.resolved.map((r) => r.ticker).join(", ")})`
     : result.assumptions.exit_multiple_source === "placeholder_company_trailing_ev_ebitda" ? "Fallback: company's own trailing EV/EBITDA" : "Unavailable";
-  const summary: [string, string, string, string?][] = [
-    ["Enterprise value", fmtMoney(result.enterprise_value, "m", 0), "Sum of discounted free cash flows plus discounted terminal value (Gordon growth)"],
-    ["Equity value", fmtMoney(result.equity_value, "m", 0), "Enterprise value + cash − debt"],
-    ["Value per share", fmtPerShare(result.implied_share_price), "Equity value ÷ diluted shares"],
-    ["Current price", fmtPerShare(result.current_price), `Latest market quote (${result.market_price_source})`],
-    ["Upside/(downside)", `${up ? "+" : "("}${Math.abs(result.difference_pct).toFixed(1)}%${up ? "" : ")"}`, "Value per share ÷ current price − 1", up ? "text-success" : "text-destructive"],
-    ["TV % of EV", fmtPct(g.terminal_pct_of_ev), "Present value of terminal value ÷ enterprise value"],
-    ["WACC", fmtPct(result.wacc), "Weighted average of cost of equity (CAPM) and after-tax cost of debt"],
+  const summary: { label: string; value: number; tip: string; format: (value: number) => string; tone?: string }[] = [
+    { label: "Enterprise value", value: result.enterprise_value, format: (value) => fmtMoney(value, "m", 0), tip: "Sum of discounted free cash flows plus discounted terminal value (Gordon growth)" },
+    { label: "Equity value", value: result.equity_value, format: (value) => fmtMoney(value, "m", 0), tip: "Enterprise value + cash − debt" },
+    { label: "Value per share", value: result.implied_share_price, format: fmtPerShare, tip: "Equity value ÷ diluted shares" },
+    { label: "Current price", value: result.current_price, format: fmtPerShare, tip: `Latest market quote (${result.market_price_source})` },
+    { label: "Upside/(downside)", value: result.difference_pct, format: (value) => value >= 0 ? `+${Math.abs(value).toFixed(1)}%` : `(${Math.abs(value).toFixed(1)}%)`, tip: "Value per share ÷ current price − 1", tone: up ? "text-success" : "text-destructive" },
+    { label: "TV % of EV", value: g.terminal_pct_of_ev, format: fmtPct, tip: "Present value of terminal value ÷ enterprise value" },
+    { label: "WACC", value: result.wacc, format: fmtPct, tip: "Weighted average of cost of equity (CAPM) and after-tax cost of debt" },
   ];
   const rows: { label: string; tip: string; cells: string[]; strong?: boolean; italic?: boolean }[] = [
     { label: "Revenue", tip: "Prior-year revenue × (1 + growth)", cells: p.map((r) => mm(r.revenue)) },
@@ -289,9 +290,11 @@ function Results({ result, preparation }: { result: Result; preparation: Prepara
   return (
     <>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border shadow-sm sm:grid-cols-4 xl:grid-cols-7">
-        {summary.map(([label, value, tip, tone]) => <div key={label} className="bg-card p-3">
-          <p className="text-xs text-muted-foreground">{label}<InfoTip text={tip} /></p>
-          <p className={cn("mt-1 text-lg font-semibold tabular-nums text-foreground", label === "Value per share" && "hero-number", tone)}>{value}</p>
+        {summary.map((metric) => <div key={metric.label} className="bg-card p-3">
+          <p className="text-xs text-muted-foreground">{metric.label}<InfoTip text={metric.tip} /></p>
+          <p className={cn("mt-1 text-lg font-semibold tabular-nums text-foreground", metric.label === "Value per share" && "hero-number", metric.tone)}>
+            <CountUp value={metric.value} format={metric.format} />
+          </p>
         </div>)}
       </div>
       {result.deviation_warning && <Notice>Value per share is {Math.abs(result.difference_pct).toFixed(1)}% {up ? "above" : "below"} the current price (more than 40%). The result is highly sensitive to growth, margin and discount-rate assumptions.</Notice>}

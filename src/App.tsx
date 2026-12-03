@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { Suspense, lazy } from "react";
 /* Landing experience stays in the initial bundle. */
 import Root from "./pages/Root";
@@ -24,6 +24,7 @@ const PortfolioAnalysis = lazy(() => import("./pages/PortfolioAnalysis"));
 const Methodology = lazy(() => import("./pages/Methodology"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 import PageTransition from "./components/PageTransition";
+import MotionSystem from "./components/motion/MotionSystem";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SiteFooter from "./components/SiteFooter";
 
@@ -66,40 +67,49 @@ const queryClient = new QueryClient({
   },
 });
 
+const AppShell = () => {
+  const location = useLocation();
+  return (
+    <MotionSystem>
+      <ErrorBoundary>
+        <PageTransition>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes location={location}>
+              <Route path="/" element={<ErrorBoundary><Root /></ErrorBoundary>} />
+              <Route path="/index" element={<ErrorBoundary><Index /></ErrorBoundary>} />
+              <Route path="/markets" element={<ErrorBoundary><Markets /></ErrorBoundary>} />
+              <Route path="/screener" element={<ErrorBoundary><Screener /></ErrorBoundary>} />
+              <Route path="/portfolio" element={<ErrorBoundary><Portfolio /></ErrorBoundary>} />
+              <Route path="/chat" element={<ErrorBoundary><Chat /></ErrorBoundary>} />
+              <Route path="/chat/:threadId" element={<ErrorBoundary><Chat /></ErrorBoundary>} />
+              <Route path="/terms" element={<ErrorBoundary><Terms /></ErrorBoundary>} />
+              <Route path="/privacy" element={<ErrorBoundary><Privacy /></ErrorBoundary>} />
+              <Route path="/stock/:symbol" element={<ErrorBoundary><Stock /></ErrorBoundary>} />
+              <Route path="/auth" element={<ErrorBoundary><Auth /></ErrorBoundary>} />
+              <Route path="/admin/philosophy" element={<ErrorBoundary><AdminPhilosophy /></ErrorBoundary>} />
+              <Route path="/alerts" element={<ErrorBoundary><Alerts /></ErrorBoundary>} />
+              <Route path="/practice" element={<ErrorBoundary><Practice /></ErrorBoundary>} />
+              <Route path="/practice/risk" element={<ErrorBoundary><PracticeRisk /></ErrorBoundary>} />
+              <Route path="/analysis" element={<ErrorBoundary><PortfolioAnalysis /></ErrorBoundary>} />
+              <Route path="/methodology" element={<ErrorBoundary><Methodology /></ErrorBoundary>} />
+              {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
+        </PageTransition>
+        <SiteFooter />
+      </ErrorBoundary>
+    </MotionSystem>
+  );
+};
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <ErrorBoundary>
-        <PageTransition>
-        <Suspense fallback={<RouteFallback />}>
-        <Routes>
-          <Route path="/" element={<ErrorBoundary><Root /></ErrorBoundary>} />
-          <Route path="/index" element={<ErrorBoundary><Index /></ErrorBoundary>} />
-          <Route path="/markets" element={<ErrorBoundary><Markets /></ErrorBoundary>} />
-          <Route path="/screener" element={<ErrorBoundary><Screener /></ErrorBoundary>} />
-          <Route path="/portfolio" element={<ErrorBoundary><Portfolio /></ErrorBoundary>} />
-          <Route path="/chat" element={<ErrorBoundary><Chat /></ErrorBoundary>} />
-          <Route path="/chat/:threadId" element={<ErrorBoundary><Chat /></ErrorBoundary>} />
-          <Route path="/terms" element={<ErrorBoundary><Terms /></ErrorBoundary>} />
-          <Route path="/privacy" element={<ErrorBoundary><Privacy /></ErrorBoundary>} />
-          <Route path="/stock/:symbol" element={<ErrorBoundary><Stock /></ErrorBoundary>} />
-          <Route path="/auth" element={<ErrorBoundary><Auth /></ErrorBoundary>} />
-          <Route path="/admin/philosophy" element={<ErrorBoundary><AdminPhilosophy /></ErrorBoundary>} />
-          <Route path="/alerts" element={<ErrorBoundary><Alerts /></ErrorBoundary>} />
-          <Route path="/practice" element={<ErrorBoundary><Practice /></ErrorBoundary>} />
-          <Route path="/practice/risk" element={<ErrorBoundary><PracticeRisk /></ErrorBoundary>} />
-          <Route path="/analysis" element={<ErrorBoundary><PortfolioAnalysis /></ErrorBoundary>} />
-          <Route path="/methodology" element={<ErrorBoundary><Methodology /></ErrorBoundary>} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-        </Suspense>
-        </PageTransition>
-        <SiteFooter />
-        </ErrorBoundary>
+        <AppShell />
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
