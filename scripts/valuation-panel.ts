@@ -26,7 +26,8 @@ async function value(ticker: string) {
     const r = await fetch(`${url}/valuation`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ ticker, refresh: true }), signal: AbortSignal.timeout(150000) }).catch(() => null);
     const data = r ? await r.json().catch(() => ({ error: `HTTP ${r.status}` })) : { error: "transport failure" };
     if (String(data.error ?? "").includes("expired sign-in") && await renew()) continue;
-    if (!String(data.error ?? "").includes("429")) return data;
+    const err = String(data.error ?? "");
+    if (!/429|rate limit|busy/i.test(err)) return data; // the function words a Finnhub 429 as "Market data is busy"
     await sleep(65000);
   }
   return { error: "Finnhub rate limit persisted" };

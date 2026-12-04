@@ -19,12 +19,12 @@ describe("quality-adjusted peer multiples", () => {
     const hi = qualityFactor("pe_ttm", { growth: 0.15, margin: 0.30 }, { growth: 0.05, margin: 0.15 })!;
     const lo = qualityFactor("pe_ttm", { growth: 0.0, margin: 0.08 }, { growth: 0.05, margin: 0.15 })!;
     expect(hi).toBeGreaterThan(1.1); expect(lo).toBeLessThan(0.95);
-    // growth part: (1.15/1.05)^(3*0.5) ≈ 1.146; margin part: 2^0.25 ≈ 1.189
-    expect(hi).toBeCloseTo(Math.pow(1.15 / 1.05, 1.5) * Math.pow(2, 0.25), 9);
+    const gExp = QUALITY.growth_years * QUALITY.growth_shrink, mExp = QUALITY.margin_exponent.pe_ttm;
+    expect(hi).toBeCloseTo(Math.pow(1.15 / 1.05, gExp) * Math.pow(2, mExp), 9);
   });
   test("EV/Sales scales fully with margin; P/B ignores margin", () => {
-    const evs = qualityFactor("ev_sales", { growth: 0.05, margin: 0.30 }, { growth: 0.05, margin: 0.20 })!;
-    expect(evs).toBeCloseTo(1.5, 9);
+    const evs = qualityFactor("ev_sales", { growth: 0.05, margin: 0.24 }, { growth: 0.05, margin: 0.20 })!;
+    expect(evs).toBeCloseTo(1.2, 9);
     expect(qualityFactor("pb", { growth: 0.05, margin: null }, { growth: 0.05, margin: null })).toBeCloseTo(1, 12);
   });
   test("factors are clamped so one odd peer cannot swing the answer", () => {
@@ -34,7 +34,7 @@ describe("quality-adjusted peer multiples", () => {
   });
   test("growth is clamped before compounding (a one-off +200% year is not trusted)", () => {
     expect(qualityFactor("pb", { growth: 2.0, margin: null }, { growth: 0.05, margin: null }))
-      .toBeCloseTo(Math.pow(1.4 / 1.05, 1.5), 9);
+      .toBeCloseTo(Math.min(QUALITY.factor_clamp[1], Math.pow(1.4 / 1.05, QUALITY.growth_years * QUALITY.growth_shrink)), 9);
   });
   test("peers without growth or a usable margin are skipped; too few left -> null", () => {
     expect(qualityFactor("pe_ttm", { growth: 0.1, margin: 0.2 }, { growth: null, margin: 0.2 })).toBeNull();
