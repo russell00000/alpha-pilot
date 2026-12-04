@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Search } from "lucide-react";
 import { Badge, DisplayTitle, Pill, TypeMono, delay, useReveal } from "@/components/relay/kit";
@@ -49,11 +49,19 @@ function ExampleCard({ visible }: { visible: boolean }) {
 }
 
 /** Homepage hero: the skyline the intro film ends on (video loop when available, else the still with a slow drift). */
-const LandingHero = ({ overFilm = false }: { overFilm?: boolean }) => {
+const LandingHero = () => {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const mobile = useMedia("(max-width: 767px)");
   const copy = useReveal<HTMLDivElement>("0px");
+  // The skyline fills the whole first screen, under the nav and ticker, so it lines up exactly with the intro
+  // film's final frame (no shift at the hand-off).
+  const hero = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = hero.current; if (!el) return;
+    const fit = () => { el.style.marginTop = "0px"; const top = el.getBoundingClientRect().top + window.scrollY; el.style.marginTop = `-${top}px`; };
+    fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit);
+  }, []);
   const [cardOn, setCardOn] = useState(false);
   useEffect(() => { const t = window.setTimeout(() => setCardOn(true), 900); return () => clearTimeout(t); }, []);
 
@@ -65,11 +73,12 @@ const LandingHero = ({ overFilm = false }: { overFilm?: boolean }) => {
   };
 
   return (
-    <section className={cn("r-hero relative isolate h-[100svh] min-h-[640px] overflow-hidden", !overFilm && "bg-black")} aria-label="Vantage">
-      {overFilm ? null : INTRO.skyline.video
-        ? <video className="absolute inset-0 h-full w-full object-cover" src={INTRO.skyline.video} poster={INTRO.skyline.image} autoPlay muted loop playsInline aria-hidden="true" />
-        : <img src={INTRO.skyline.image} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}
-      <div className={cn("pointer-events-none absolute inset-0", overFilm && "hidden")} style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.5) 38%, transparent 70%), linear-gradient(0deg, #000 0%, transparent 34%)" }} />
+    <section ref={hero} className="r-hero relative isolate h-[100svh] min-h-[640px] overflow-hidden bg-black" aria-label="Vantage">
+      {INTRO.skyline.video
+        ? <video className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: `${INTRO.film.focusX * 100}% 50%` }} src={INTRO.skyline.video} poster={INTRO.skyline.image} autoPlay muted loop playsInline aria-hidden="true" />
+        : <img src={INTRO.skyline.image} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: `${INTRO.film.focusX * 100}% 50%` }} />}
+      <div className="pointer-events-none absolute inset-0" style={{ background: INTRO.skyline.shade }} />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3" style={{ background: "linear-gradient(0deg, #000, transparent)" }} />
 
       <div ref={copy} className="r-arrive r-page relative z-10 flex h-full flex-col justify-center py-16">
         <div className="max-w-[40rem]">

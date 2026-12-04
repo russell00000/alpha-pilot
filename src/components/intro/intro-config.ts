@@ -1,29 +1,25 @@
 /**
- * Intro film: door at night → through it into a city street → up to the skyline → homepage.
- * The film is scroll-driven: clips are cut into stills by scripts/build-intro-sequence.sh and drawn by ScrollFilm.
- *
- * Footage: generated for Vantage in GetLayers Studio (GPT Image 2.5 key frames → Veo 3.1 Lite clips, upscaled to 1080p; masters in media-src/intro),
- * each clip starting on the previous clip's last frame so the cuts are invisible. Masters live in the Studio.
+ * Intro film: door at night → through it into a city street → up to the dusk rooftops → homepage.
+ * Footage: generated for Vantage in GetLayers Studio (GPT Image 2.5 key frames → Veo 3.1 Lite clips, upscaled to
+ * 1080p; masters in media-src/intro). scripts/build-intro-film.py evens the grade, retimes the clips to a steady
+ * cruise (slower at the door, eased in and out) and synthesises in-between frames: 60 fps desktop, 30 fps phones.
  */
-export const INTRO = {
-  /** Shown until the first frame has loaded. */
-  idle: { poster: "/intro/door-poster.webp" },
-  /** Final frame of the film; also the homepage hero background (slow loop of the closing seconds). */
-  skyline: { image: "/intro/skyline-hd.webp", video: "/intro/skyline-loop.mp4" as string | null },   // dusk rooftop view, loop starts on the film's last frame
-  /** Scroll-driven film: the clips cut into stills (scripts/build-intro-sequence.sh), drawn to a pinned canvas. */
-  sequence: {
-    desktop: "/intro/seq/d", mobile: "/intro/seq/m",
-    motion: "/intro/seq/motion.json",  // cumulative camera motion per frame: scroll maps to motion, not frame number
-    count: 384,                     // shots 1–2 + shot 3 up to the dissolve (3.4 s) × 20 fps (scripts/build-intro-sequence.py)
-    scrollScreens: 6.2,             // section height in screens
-    hold: 0.28,                     // last share of the scroll rests on the final frame: message, then arrival
-    ease: 0.08,                     // how quickly the camera catches up with the scroll (0–1 per frame): the glide
-    headlineFrom: 0.94,             // film progress where the message appears
-    settleFrom: 0.88,               // page progress where the message fades and the edges begin to darken
-    arriveFrom: 0.96,               // page progress where the homepage blends in over the final frame
-    focusX: 0.62,                   // horizontal crop focus when the frame is cropped (0 left … 1 right): keeps the door in view on phones
-  },
+const SHADE = "radial-gradient(ellipse 75% 70% at 60% 45%, transparent 35%, rgba(0,0,0,0.72) 100%), linear-gradient(90deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.35) 40%, transparent 70%)";
 
+export const INTRO = {
+  film: {
+    desktop: "/intro/film-1600.mp4",
+    mobile: "/intro/film-960.mp4",
+    idle: "/intro/door-idle.mp4",
+    poster: "/intro/door-poster.webp",
+    messageMs: 3200,               // the message rests on the final frame
+    settleMs: 1500,                // edges darken before the homepage arrives
+    fadeMs: 1400,                  // the intro overlay fades as the homepage blends in
+    settleShade: SHADE,            // the homepage hero uses the same shading, so the hand-off is invisible
+    focusX: 0.62,                  // horizontal crop focus when the frame is cropped (keeps the door in view on phones)
+  },
+  /** Final frame of the film; the homepage hero background (loop starts on that frame). */
+  skyline: { image: "/intro/skyline-hd.webp", video: "/intro/skyline-loop.mp4" as string | null, shade: SHADE },
   /** localStorage key: returning visitors skip straight to the homepage. */
   seenKey: "vantage:intro-seen:v1",
 } as const;

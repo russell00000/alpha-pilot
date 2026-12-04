@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""
+Renders the homepage intro film as one smooth video (src/components/intro/FilmIntro.tsx).
+
+  python3 scripts/build-intro-film.py clip-1.mp4 clip-2.mp4 clip-3.mp4:3.4
+
+A ':seconds' suffix trims a clip. Steps:
+  1. Join the clips (dropping each later clip's first frame, a duplicate of the previous clip's last).
+  2. Even the grade: pull each frame's LAB statistics toward a heavily smoothed curve so light changes
+     gradually through the joins.
+  3. Measure camera motion per frame (optical flow) and retime the film so the camera moves at a steady
+     cruise: slower on the approach to the door, a gentle ease-in at the start and ease-out at the end.
+  4. Synthesise in-between frames from optical flow (no duplicated or skipped frames) and encode
+     60 fps for desktop and 30 fps for phones, plus the welcome loop, final still and homepage loop.
+"""
+import os, subprocess, sys, tempfile
+import cv2
+import numpy as np
+from scipy.ndimage import gaussian_filter1d
+
+W, H = 1600, 900          # desktop master
+MW, MH = 960, 540         # phones
+OUT_FPS = 60
+DURATION = 24.0           # seconds of film after "Step inside"
+DOOR_END_S = 4.6          # source seconds (clip 1) by which the camera is through the door
+DOOR_SLOW = 1.7           # the approach to the door takes this much longer per unit of motion
+EASE = 0.09               # share of the film spent easing in, and again easing out
+STRENGTH = 0.85           # grade smoothing strength
+
+
+def frames_of(specs):
+    for k, spec in enumerate(specs):
+        path, _, end = spec.partition(":")
+        cap = cv2.VideoCapture(path)
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30
+        limit = int(float(end) * fps) if end else None
+        i = 0
+        while True:
+            ok, f = cap.read()
+            if not ok or (limit is not None and i >= limit):
+                break
+            if not (k > 0 and i == 0):
+                yield cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA), fps
+            i += 1
+
+
+def ffmpeg_writer(path, w, h, fps, crf, extra=()):
+    return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps),
+                             "-i", "-", *extra, "-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-pix_fmt", "yuv420p",
+                             "-movflags", "+faststart", path], stdin=subprocess.PIPE)
+
+
+def main(specs):
+    tmp = tempfile.mkdtemp()
+    # 1+2. read once into a disk-backed array, collecting grade statistics
+    n = sum(1 for _ in frames_of(specs)); src_fps = next(frames_of(specs))[1]
+    store = np.lib.format.open_memmap(os.path.join(tmp, "f.npy"), mode="w+", dtype=np.uint8, shape=(n, H, W, 3))
+    mean, std = [], []
+    for i, (f, _) in enumerate(frames_of(specs)):
+        store[i] = f
+        lab = cv2.cvtColor(cv2.resize(f, (480, 270)), cv2.COLOR_BGR2LAB).astype(np.float32).reshape(-1, 3)
+        mean.append(lab.mean(0)); std.append(lab.std(0) + 1e-3)
+    mean, std = np.array(mean), np.array(std)
+    mean_s = gaussian_filter1d(mean, src_fps * 0.9, axis=0, mode="nearest")
+    std_s = gaussian_filter1d(std, src_fps * 0.9, axis=0, mode="nearest")
+    for i in range(n):
+        lab = cv2.cvtColor(store[i], cv2.COLOR_BGR2LAB).astype(np.float32)
+        t = (lab - mean[i]) / std[i] * std_s[i] + mean_s[i]
+        store[i] = cv2.cvtColor(np.clip(lab * (1 - STRENGTH) + t * STRENGTH, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
+    print(f"{n} source frames at {src_fps:.0f} fps, graded")
+
+    # 3. motion per frame and the retiming curve
+    dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    flows = np.lib.format.open_memmap(os.path.join(tmp, "flow.npy"), mode="w+", dtype=np.float16, shape=(n - 1, H // 2, W // 2, 2))
+    motion = [0.0]
+    prev = cv2.cvtColor(cv2.resize(store[0], (W // 2, H // 2)), cv2.COLOR_BGR2GRAY)
+    for i in range(1, n):
+        cur = cv2.cvtColor(cv2.resize(store[i], (W // 2, H // 2)), cv2.COLOR_BGR2GRAY)
+        fl = dis.calc(prev, cur, None)
+        flows[i - 1] = fl.astype(np.float16)
+        motion.append(float(np.linalg.norm(fl, axis=2).mean()))
+        prev = cur
+    m = gaussian_filter1d(np.array(motion), src_fps * 0.3, mode="nearest")
+    m = np.maximum(m, 0.3 * np.median(m))
+    slow = np.where(np.arange(n) < DOOR_END_S * src_fps, DOOR_SLOW, 1.0)
+    slow = gaussian_filter1d(slow, src_fps * 0.6, mode="nearest")        # no sudden change of pace
+    cost = np.cumsum(m * slow); cost = (cost - cost[0]) / (cost[-1] - cost[0])   # 0..1 "time budget" per source frame
+
+    def ramp(u):  # ease in / cruise / ease out, continuous speed
+        e = EASE
+        if u < e:      return (u * u / (2 * e)) / (1 - e)
+        if u > 1 - e:  v = 1 - u; return 1 - (v * v / (2 * e)) / (1 - e)
+        return (u - e / 2) / (1 - e)
+
+    n_out = int(DURATION * OUT_FPS)
+    src_pos = []
+    for k in range(n_out):
+        c = ramp(k / (n_out - 1))
+        j = int(np.clip(np.searchsorted(cost, c) - 1, 0, n - 2))
+        span = cost[j + 1] - cost[j]
+        src_pos.append(j + (c - cost[j]) / span if span > 0 else j)
+
+    # 4. synthesise frames with flow-based interpolation and encode
+    gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
+    def between(j, t):
+        if t < 0.01: return np.asarray(store[j])
+        if t > 0.99: return np.asarray(store[j + 1])
+        t = np.float32(t)
+        fl = cv2.resize(flows[j].astype(np.float32), (W, H)) * np.float32(2.0)          # flow j→j+1 at full size
+        a = cv2.remap(np.asarray(store[j]), gx - fl[..., 0] * t, gy - fl[..., 1] * t, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        b = cv2.remap(np.asarray(store[j + 1]), gx + fl[..., 0] * (1 - t), gy + fl[..., 1] * (1 - t), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        return cv2.addWeighted(a, float(1 - t), b, float(t), 0)
+
+    os.makedirs("public/intro", exist_ok=True)
+    desk = ffmpeg_writer("public/intro/film-1600.mp4", W, H, OUT_FPS, int(os.environ.get("FILM_CRF", "24")))
+    mob = ffmpeg_writer("public/intro/film-960.mp4", MW, MH, OUT_FPS // 2, 24)
+    last = None
+    for k, s in enumerate(src_pos):
+        j = min(int(s), n - 2); fr = between(j, s - j)
+        desk.stdin.write(fr.tobytes())
+        if k % 2 == 0:
+            mob.stdin.write(cv2.resize(fr, (MW, MH), interpolation=cv2.INTER_AREA).tobytes())
+        last = fr
+    desk.stdin.close(); mob.stdin.close(); desk.wait(); mob.wait()
+
+    # welcome loop: the first second, slowed and played forward then back
+    idle = [store[i] for i in range(int(src_fps * 1.0))]
+    w = ffmpeg_writer("public/intro/door-idle.mp4", W, H, src_fps * 0.4, 23, ("-r", "30"))
+    for f in idle + idle[::-1]:
+        w.stdin.write(f.tobytes())
+    w.stdin.close(); w.wait()
+    cv2.imwrite("public/intro/door-poster.webp", store[0], [cv2.IMWRITE_WEBP_QUALITY, 84])
+    cv2.imwrite("public/intro/skyline-hd.webp", last, [cv2.IMWRITE_WEBP_QUALITY, 88])
+    # homepage loop: starts on the film's last frame, drifts back slowly and returns
+    tail = [store[i] for i in range(n - int(src_fps * 1.2), n)]
+    w = ffmpeg_writer("public/intro/skyline-loop.mp4", W, H, src_fps / 3, 22, ("-vf", "minterpolate=fps=30:mi_mode=blend"))
+    for f in tail[::-1] + tail:
+        w.stdin.write(f.tobytes())
+    w.stdin.close(); w.wait()
+    for f in ("film-1600.mp4", "film-960.mp4", "door-idle.mp4", "skyline-loop.mp4"):
+        print(f, round(os.path.getsize(f"public/intro/{f}") / 1e6, 1), "MB")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
