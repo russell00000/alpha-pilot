@@ -21,8 +21,11 @@ function useMedia(q: string) {
 /** Example card: numbers only from the engine's cached ValuationResult; without one, the card shows no numbers. */
 function ExampleCard({ visible }: { visible: boolean }) {
   const verdicts = useMarketVerdicts();
-  const ticker = verdicts[EXAMPLE_TICKER] ? EXAMPLE_TICKER : Object.keys(verdicts)[0] ?? EXAMPLE_TICKER;
+  // Show a stock whose valuation is finished (a fair value and a verdict), preferring the default example
+  const ready = (t: string) => verdicts[t]?.fair_value != null && ["Undervalued", "Fairly valued", "Overvalued"].includes(verdicts[t]?.verdict ?? "");
+  const ticker = ready(EXAMPLE_TICKER) ? EXAMPLE_TICKER : Object.keys(verdicts).find(ready) ?? EXAMPLE_TICKER;
   const v = verdicts[ticker];
+  if (!ready(ticker)) return null; // no finished valuation to show yet: keep the hero clean
   const tone = v?.verdict === "Undervalued" ? "text-success" : v?.verdict === "Overvalued" ? "text-destructive" : "text-muted-foreground";
   return (
     <div data-testid="hero-example-card" aria-hidden={!visible}
@@ -102,7 +105,8 @@ const LandingHero = () => {
         </div>
       </div>
 
-      <div className={cn("r-arrive absolute z-10", mobile ? "bottom-6 left-4 right-4 hidden justify-center sm:flex" : "right-[7%] top-[30%]")}>
+      {/* Only beside the copy when there is room for both; narrower screens keep the hero clear */}
+      <div className={cn("r-arrive absolute z-10", mobile ? "hidden" : "right-[5%] top-[30%] hidden min-[1200px]:block")}>
         <ExampleCard visible={cardOn} />
       </div>
     </section>
