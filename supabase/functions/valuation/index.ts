@@ -363,6 +363,7 @@ Deno.serve(async (req) => {
   } catch (error) {
     const status = (error as { status?: number }).status;
     if (status && status >= 400 && status < 500) return reply({ error: (error as Error).message }, status);
+    if (error instanceof Error && /\b429\b/.test(error.message)) return reply({ error: "Market data is busy right now. Try again in a minute." }, 503);
     return reply({ error: error instanceof DataTimeoutError ? TEMPORARY_DATA_MESSAGE : error instanceof Error ? error.message : "Valuation unavailable." }, 503);
   }
 });
