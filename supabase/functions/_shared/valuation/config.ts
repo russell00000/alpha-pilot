@@ -82,6 +82,25 @@ export const FORWARD_EXIT = {
 } as const;
 export const RELATIVE_METHODS: MethodId[] = ["relative_peers", "forward_exit", "own_history", "ev_sales", "pb", "pe", "p_ffo"];
 
+/**
+ * Quality-adjusted peer multiples (used when the growth/margin regression is not usable, which is most curated
+ * sets): each peer's multiple is scaled by how the company compares with that peer, then the median is taken.
+ *   factor = ((1 + g_company) / (1 + g_peer)) ^ (growth_years × growth_shrink) × (m_company / m_peer) ^ margin_exponent[key]
+ * Growth is trailing revenue growth clamped to growth_clamp and only half-trusted (shrink), compounded over
+ * growth_years of excess growth; margin is EBIT margin. Earnings multiples already contain margin, so they get a
+ * small quality exponent; EV/Sales scales fully with margin. Each factor is clamped to factor_clamp so one odd peer
+ * cannot swing the answer. Banks/insurers and REITs are not adjusted (margin is not meaningful there).
+ */
+export const QUALITY = {
+  growth_years: 3,
+  growth_shrink: 0.5,
+  growth_clamp: [-0.1, 0.4] as const,
+  margin_exponent: { pe_ttm: 0.25, forward_pe: 0.25, ev_ebitda: 0.25, p_fcf: 0.25, ev_sales: 1, pb: 0, p_ffo: 0, pe_mid: 0, ev_ebitda_mid: 0 } as Record<string, number>,
+  min_margin: 0.02,
+  factor_clamp: [0.67, 1.6] as const,
+  min_peers: 3,
+} as const;
+
 export const RELATIVE = {
   /** Growth/quality regression needs at least this many peers with growth and EBIT margin… */
   min_regression_peers: 6,

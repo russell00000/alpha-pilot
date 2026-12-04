@@ -206,7 +206,7 @@ export function buildValuation(input: ValuationInput) {
     const s = stats[key];
     if (!regress) return isNum(s.median) && isNum(s.p25) && isNum(s.p75) ? { basis: "median", multiple: s.median, p25: s.p25, p75: s.p75, median: s.median, fit: null, reason: "Plain peer median of through-cycle multiples (no growth adjustment)." } : null;
     return adjustMultiple(s.values.filter(v => v.included).map(v => ({ multiple: v.multiple, growth: fin(byTicker.get(v.ticker)?.revenue_growth), margin: fin(byTicker.get(v.ticker)?.ebit_margin) })),
-      { growth: fin(t.revenue_growth), margin: fin(t.ebit_margin) }, s);
+      { growth: fin(t.revenue_growth), margin: fin(t.ebit_margin) }, s, { key, quality: type !== "financial" && type !== "reit" });
   };
   const peerMult = (key: PeerMultipleKey, regress: boolean, basis: string): Mult | null => {
     const a = adjusted(key, regress);

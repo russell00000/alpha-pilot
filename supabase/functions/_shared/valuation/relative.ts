@@ -1,5 +1,5 @@
 // Relative valuation helpers (pure): growth/quality-adjusted peer multiples and own-history multiples.
-import { RELATIVE } from "./config.ts";
+import { QUALITY, RELATIVE } from "./config.ts";
 import { isNum, quantile } from "./stats.ts";
 
 export interface FitResult { intercept: number; growth_coef: number; margin_coef: number; r2: number; n: number }
@@ -33,8 +33,8 @@ function solve3(A: number[][], b: number[]): number[] | null {
 }
 
 export interface AdjustedMultiple {
-  basis: "regression" | "median"; multiple: number; p25: number; p75: number; median: number;
-  fit: FitResult | null; reason: string; predicted_unclamped?: number | null;
+  basis: "regression" | "quality" | "median"; multiple: number; p25: number; p75: number; median: number;
+  fit: FitResult | null; reason: string; predicted_unclamped?: number | null; quality?: QualityAdjusted;
 }
 /**
  * Growth/quality adjustment: regress peer multiples (already outlier-screened) on revenue growth and EBIT margin,
@@ -42,12 +42,47 @@ export interface AdjustedMultiple {
  * RELATIVE.min_regression_peers peers have both inputs or R² < RELATIVE.min_r2. The prediction is clamped to the
  * peer range (no extrapolation); bear/bull scale it by the peer p25/median and p75/median ratios.
  */
+/** Per-peer quality factor (see QUALITY in config.ts); null when either side lacks growth or a usable margin. */
+export function qualityFactor(key: string, target: { growth: number | null; margin: number | null }, peer: { growth: number | null; margin: number | null }): number | null {
+  if (!isNum(target.growth) || !isNum(peer.growth)) return null;
+  const [glo, ghi] = QUALITY.growth_clamp;
+  const g = (x: number) => Math.min(ghi, Math.max(glo, x));
+  let f = Math.pow((1 + g(target.growth)) / (1 + g(peer.growth)), QUALITY.growth_years * QUALITY.growth_shrink);
+  const e = QUALITY.margin_exponent[key] ?? 0;
+  if (e > 0) {
+    if (!isNum(target.margin) || !isNum(peer.margin) || target.margin < QUALITY.min_margin || peer.margin < QUALITY.min_margin) return null;
+    f *= Math.pow(target.margin / peer.margin, e);
+  }
+  const [lo, hi] = QUALITY.factor_clamp;
+  return Math.min(hi, Math.max(lo, f));
+}
+
+export interface QualityAdjusted { multiple: number; p25: number; p75: number; n: number; factors: { multiple: number; factor: number; adjusted: number }[] }
+/** Median (and quartiles) of peer multiples each scaled by the company's quality factor vs that peer. */
+export function qualityAdjust(key: string, peers: { multiple: number; growth: number | null; margin: number | null }[], target: { growth: number | null; margin: number | null }): QualityAdjusted | null {
+  const factors = peers.map(p => ({ p, f: qualityFactor(key, target, p) })).filter(x => x.f !== null).map(x => ({ multiple: x.p.multiple, factor: x.f as number, adjusted: x.p.multiple * (x.f as number) }));
+  if (factors.length < QUALITY.min_peers) return null;
+  const adj = factors.map(x => x.adjusted);
+  const m = quantile(adj, 0.5), lo = quantile(adj, 0.25), hi = quantile(adj, 0.75);
+  if (!isNum(m) || !isNum(lo) || !isNum(hi)) return null;
+  return { multiple: m, p25: lo, p75: hi, n: factors.length, factors };
+}
+
 export function adjustMultiple(peers: { multiple: number; growth: number | null; margin: number | null }[], target: { growth: number | null; margin: number | null },
-  stats: { median: number | null; p25: number | null; p75: number | null }): AdjustedMultiple | null {
+  stats: { median: number | null; p25: number | null; p75: number | null }, opts: { key?: string; quality?: boolean } = {}): AdjustedMultiple | null {
   if (!isNum(stats.median) || !isNum(stats.p25) || !isNum(stats.p75)) return null;
-  const plain = (reason: string, fit: FitResult | null = null): AdjustedMultiple => ({ basis: "median", multiple: stats.median!, p25: stats.p25!, p75: stats.p75!, median: stats.median!, fit, reason });
+  const median = (reason: string, fit: FitResult | null = null): AdjustedMultiple => ({ basis: "median", multiple: stats.median!, p25: stats.p25!, p75: stats.p75!, median: stats.median!, fit, reason });
+  // When the regression is not usable, price the company against each peer adjusted for growth and margin.
+  const plain = (reason: string, fit: FitResult | null = null): AdjustedMultiple => {
+    if (opts.quality && opts.key) {
+      const q = qualityAdjust(opts.key, peers, target);
+      if (q) return { basis: "quality", multiple: q.multiple, p25: q.p25, p75: q.p75, median: stats.median!, fit, quality: q,
+        reason: `Quality-adjusted peers: each of ${q.n} peer multiples scaled for the company's revenue growth${(QUALITY.margin_exponent[opts.key] ?? 0) > 0 ? " and EBIT margin" : ""} versus that peer (median ${stats.median!.toFixed(1)}× → ${q.multiple.toFixed(1)}×). ${reason.replace(/^Plain peer median: /, "Regression not used: ")}` };
+    }
+    return median(reason, fit);
+  };
   const rows = peers.filter(p => isNum(p.growth) && isNum(p.margin)).map(p => ({ y: p.multiple, growth: p.growth as number, margin: p.margin as number }));
-  if (!isNum(target.growth) || !isNum(target.margin)) return plain("Plain peer median: company growth or EBIT margin unavailable.");
+  if (!isNum(target.growth) || !isNum(target.margin)) return median("Plain peer median: company growth or EBIT margin unavailable.");
   if (rows.length < RELATIVE.min_regression_peers) return plain(`Plain peer median: ${rows.length} peers with growth and margin (regression needs ${RELATIVE.min_regression_peers}).`);
   const fit = fitGrowthMargin(rows);
   if (!fit) return plain("Plain peer median: regression could not be solved.");
