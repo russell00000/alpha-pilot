@@ -233,6 +233,7 @@ export function buildValuation(input: ValuationInput) {
   const pfcfMult = peerMult("p_fcf", true, "trailing on both sides (company latest fiscal-year FCF per diluted share × peers' TTM price/FCF)");
   const latestFcf = input.years[0]?.fcf;
   const fcfPerShare = isNum(latestFcf) && latestFcf > 0 && shares !== null && shares > 0 ? latestFcf / shares : null;
+  const profitable = (isNum(t.forward_eps) && t.forward_eps > 0) || (isNum(t.eps_ttm) && t.eps_ttm > 0) || (isNum(t.ebitda_ttm) && t.ebitda_ttm > 0);
   const relParts: Record<string, (n: ScenarioName) => number> = midCycle ? {
     "P/E (mid-cycle)": apply(peMult, fewPeers("7-year median P/E"), fin(t.mid_cycle_eps), "mid-cycle EPS", false),
     "EV/EBITDA (mid-cycle)": apply(evMult, fewPeers("7-year median EV/EBITDA"), fin(t.mid_cycle_ebitda), "mid-cycle EBITDA", true),
@@ -243,7 +244,9 @@ export function buildValuation(input: ValuationInput) {
   } : {
     [useForwardPe ? "P/E (forward)" : "P/E (trailing)"]: apply(peMult, fewPeers(useForwardPe ? "forward P/E" : "P/E"), useForwardPe ? fin(t.forward_eps) : fin(t.eps_ttm), useForwardPe ? "forward EPS" : "trailing EPS", false),
     "EV/EBITDA (trailing)": apply(evMult, fewPeers("EV/EBITDA"), fin(t.ebitda_ttm), "EBITDA", true),
-    "EV/Sales (trailing)": apply(evSalesMult, fewPeers("EV/Sales"), fin(t.sales_ttm), "revenue", true),
+    // EV/Sales prices revenue regardless of margin, so it only values companies without positive earnings or EBITDA;
+    // for profitable companies it marks high-margin businesses down to their low-margin peers' sales multiple.
+    ...(profitable ? {} : { "EV/Sales (trailing)": apply(evSalesMult, fewPeers("EV/Sales"), fin(t.sales_ttm), "revenue", true) }),
     // Cash conversion: EBITDA multiples miss capital intensity (e.g. peers spending 40% of revenue on capex);
     // price / free cash flow compares what each business actually converts to cash.
     "P/FCF (trailing)": apply(pfcfMult, fewPeers("P/FCF"), fcfPerShare, "free cash flow per share", false),

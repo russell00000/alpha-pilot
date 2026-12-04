@@ -291,4 +291,11 @@ describe("v4: peer comparables + forward exit multiple", () => {
     const m = r.methods.find(x => x.id === "forward_exit")!;
     expect(m.inputs.year2_growth).toBe(0);
   });
+  test("profitable companies are never priced on revenue (EV/Sales stays out of the peer blend)", () => {
+    const peersWithSales = fwdPeers.map(p => ({ ...p, ev_sales: 2 }));
+    const r = buildValuation(fwd({ peers: peersWithSales }));
+    const peers = r.methods.find(m => m.id === "relative_peers")!;
+    expect(JSON.stringify(peers.inputs)).not.toMatch(/EV\/Sales \(trailing\)/);
+    expect(peers.value_per_share!).toBeCloseTo(0.5 * 108 + 0.5 * 99, 6);   // forward P/E + EV/EBITDA only
+  });
 });
