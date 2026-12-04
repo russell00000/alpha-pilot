@@ -21,9 +21,9 @@ from scipy.ndimage import gaussian_filter1d
 W, H = 1600, 900          # desktop master
 MW, MH = 960, 540         # phones
 OUT_FPS = 60
-DURATION = 24.0           # seconds of film after "Step inside"
+DURATION = 21.0           # seconds of film after "Step inside"
 DOOR_END_S = 4.6          # source seconds (clip 1) by which the camera is through the door
-DOOR_SLOW = 1.7           # the approach to the door takes this much longer per unit of motion
+DOOR_SLOW = 1.35          # the approach to the door takes this much longer per unit of motion
 EASE = 0.09               # share of the film spent easing in, and again easing out
 STRENGTH = 0.85           # grade smoothing strength
 
@@ -80,8 +80,10 @@ def main(specs):
         flows[i - 1] = fl.astype(np.float16)
         motion.append(float(np.linalg.norm(fl, axis=2).mean()))
         prev = cur
-    m = gaussian_filter1d(np.array(motion), src_fps * 0.3, mode="nearest")
-    m = np.maximum(m, 0.3 * np.median(m))
+    # Retime on the RAW per-frame motion: the generated clips move unevenly (every other frame about half as far),
+    # so stepping a fixed amount of motion per output frame removes that judder. A floor keeps near-still frames moving.
+    raw = np.array(motion)
+    m = np.maximum(raw, 0.3 * gaussian_filter1d(raw, src_fps * 0.5, mode="nearest"))
     slow = np.where(np.arange(n) < DOOR_END_S * src_fps, DOOR_SLOW, 1.0)
     slow = gaussian_filter1d(slow, src_fps * 0.6, mode="nearest")        # no sudden change of pace
     cost = np.cumsum(m * slow); cost = (cost - cost[0]) / (cost[-1] - cost[0])   # 0..1 "time budget" per source frame
@@ -113,12 +115,15 @@ def main(specs):
 
     os.makedirs("public/intro", exist_ok=True)
     desk = ffmpeg_writer("public/intro/film-1600.mp4", W, H, OUT_FPS, int(os.environ.get("FILM_CRF", "24")))
-    mob = ffmpeg_writer("public/intro/film-960.mp4", MW, MH, OUT_FPS // 2, 24)
+    mob = ffmpeg_writer("public/intro/film-960.mp4", MW, MH, OUT_FPS, 26)
     last = None
     for k, s in enumerate(src_pos):
-        j = min(int(s), n - 2); fr = between(j, s - j)
+        # light motion blur: average this instant with one a third of a frame later (shutter ~120 degrees)
+        s2 = src_pos[min(k + 1, n_out - 1)]; s2 = s + (s2 - s) / 3
+        j = min(int(s), n - 2); j2 = min(int(s2), n - 2)
+        fr = cv2.addWeighted(between(j, s - j), 0.5, between(j2, s2 - j2), 0.5, 0)
         desk.stdin.write(fr.tobytes())
-        if k % 2 == 0:
+        if True:
             mob.stdin.write(cv2.resize(fr, (MW, MH), interpolation=cv2.INTER_AREA).tobytes())
         last = fr
     desk.stdin.close(); mob.stdin.close(); desk.wait(); mob.wait()
