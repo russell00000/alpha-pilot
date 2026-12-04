@@ -27,7 +27,7 @@ for (const ticker of only ?? PANEL) {
   const row = v.error ? { ticker, error: v.error } : {
     ticker, type: v.classification.type, price: v.price.value, fair_value: v.fair_value, upside: v.upside, verdict: v.verdict.label, confidence: v.confidence.level,
     methods: v.methods.filter((m: any) => m.status !== "dropped" || m.default_weight > 0).map((m: any) => ({ id: m.id, status: m.status, weight: m.weight, value: m.value_per_share, reason: m.reason })),
-    flags: v.flags ?? [], reverse_dcf: v.reverse_dcf?.text ?? null, wacc: v.dcf_model?.wacc_build?.wacc ?? null, warnings: v.warnings,
+    class_flags: v.classification.flags ?? [], hysteresis: v.classification.hysteresis?.note ?? null, flags: v.flags ?? [], reverse_dcf: v.reverse_dcf?.text ?? null, wacc: v.dcf_model?.wacc_build?.wacc ?? null, warnings: v.warnings,
   };
   rows.push(row);
   console.log(JSON.stringify(row));

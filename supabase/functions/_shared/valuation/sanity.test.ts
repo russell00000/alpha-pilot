@@ -6,7 +6,8 @@ import { reverseDcf } from "./dcf-runner.ts";
 const years = (revenues: number[], margins: number[], fcfs: number[]): YearRow[] =>
   revenues.map((revenue, i) => ({ fiscal_year: 2026 - i, period_end: `${2026 - i}-08-31`, revenue, ebit: revenue * margins[i], fcf: fcfs[i] }));
 // Micron-like: boom year (+256%), volatile margins with a down-cycle.
-const memory = years([133, 37.4, 25.1, 15.5, 30.8], [0.75, 0.26, 0.05, -0.37, 0.32], [59, 1, -1, -6, 3]);
+// Ten annual years (memory down-cycles in FY2019–20 and FY2023), newest first.
+const memory = years([133, 37.4, 25.1, 15.5, 30.8, 27.7, 21.4, 23.4, 30.4, 20.3], [0.75, 0.26, 0.05, -0.37, 0.32, 0.28, 0.18, 0.27, 0.49, 0.16], [59, 1, -1, -6, 3, 3, 2, 4, 9, 3]);
 const dcf = (gordon: number, tv = 0.7): DcfRunner => (p) => ({ gordon_per_share: gordon, gordon_tv_pct: tv, exit_per_share: p.exit_multiple === null ? null : gordon, exit_tv_pct: tv,
   wacc: 0.1, base_revenue_growth: 0.05, assumptions: {} });
 const peers = ["A", "B", "C", "D"].map((ticker, i) => ({ ticker, market_cap: 1, pe_ttm: 18 + i, forward_pe: 16 + i, ev_ebitda: 12 + i, ev_sales: 3 + i, pb: 3 }));
@@ -19,7 +20,7 @@ const input = (over: Partial<ValuationInput> = {}): ValuationInput => ({
 });
 
 describe("classification precedence", () => {
-  test("volatile-margin semis with a boom year are cyclical, not high growth", () => {
+  test("memory maker with repeated downturns and a boom year is cyclical, not high growth", () => {
     const c = classifyCompany(3674, memory);
     expect(c.type).toBe("cyclical");
     expect(c.checks.find(x => x.type === "high_growth")!.matched).toBe(true); // would have matched, but cyclical is evaluated first

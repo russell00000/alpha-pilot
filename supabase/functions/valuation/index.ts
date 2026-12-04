@@ -1,3 +1,4 @@
+import type { CompanyType } from "../_shared/valuation/config.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { toPublicValuation } from "../_shared/valuation/public.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -6,7 +7,7 @@ import { boundedFetch, DataTimeoutError, TEMPORARY_DATA_MESSAGE } from "../_shar
 import { createTreasuryLoader, TREASURY_STALE_BUSINESS_DAYS } from "../_shared/dcf/treasury-cache.ts";
 import type { DcfData, FinancialValue } from "../_shared/dcf/math.ts";
 import { buildValuation, type PeerMetrics } from "../_shared/valuation/engine.ts";
-import { classifyCompany, type YearRow } from "../_shared/valuation/classify.ts";
+import { classifyWithHysteresis, type YearRow } from "../_shared/valuation/classify.ts";
 import { createDcfRunner, midCycleMargin } from "../_shared/valuation/dcf-runner.ts";
 import { alignCloses, regressBeta, selectBeta } from "../_shared/valuation/beta.ts";
 import { ANALYST_TARGETS_UNAVAILABLE, BETA, PEERS } from "../_shared/valuation/config.ts";
@@ -80,7 +81,7 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.5", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.6", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
       if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
@@ -97,7 +98,10 @@ Deno.serve(async (req) => {
       return { fiscal_year: rev.fiscal_year, period_end: rev.period.end, revenue: rev.value, ebit: ebitMap.get(rev.period.end)?.value ?? null,
         fcf: ocf && capex ? ocf.value - capex.value : ocf && sic !== null && sic >= 6000 && sic <= 6799 ? ocf.value : null };
     });
-    const type = classifyCompany(sic, years).type;
+    // Hysteresis: the stored classification only changes when the new rule holds in two consecutive annual results.
+    const { data: classState } = await db.from("classification_state").select("type,period_end").eq("ticker", ticker).maybeSingle();
+    const previous_classification = (classState?.type ?? null) as CompanyType | null;
+    const type = classifyWithHysteresis(sic, years, previous_classification).type;
 
     // Target market metrics, analyst data, peers, volatility and Treasury in parallel.
     const yahooChart = async () => {
@@ -220,7 +224,7 @@ Deno.serve(async (req) => {
     const parts = bridge ? { debt: bv(bridge.debt), preferred: bv(bridge.preferred), nci: bv(bridge.nci), excess_cash: bv(bridge.excess_cash), investments: bv(bridge.investments) } : null;
     const net_claims = parts && Object.values(parts).every(v => v !== null)
       ? (parts.debt as number) + (parts.preferred as number) + (parts.nci as number) - (parts.excess_cash as number) - (parts.investments as number) : null;
-    const margins = years.filter(y => isNum(y.ebit) && isNum(y.revenue) && (y.revenue as number) > 0).map(y => (y.ebit as number) / (y.revenue as number));
+    const margins = years.slice(0, 5).filter(y => isNum(y.ebit) && isNum(y.revenue) && (y.revenue as number) > 0).map(y => (y.ebit as number) / (y.revenue as number));
     const midMargin = midCycleMargin(margins);
     const niMap = byEnd("net_income");
     const netMargins = years.slice(0, 5).flatMap(y => { const ni = niMap.get(y.period_end)?.value; return isNum(ni) && isNum(y.revenue) && (y.revenue as number) > 0 ? [ni / (y.revenue as number)] : []; });
@@ -261,6 +265,7 @@ Deno.serve(async (req) => {
 
     const as_of = new Date().toISOString();
     const result = buildValuation({
+      previous_classification,
       ticker, company_name: financials.company_name ?? null, as_of, price, price_as_of: priceAsOf, price_source: "Finnhub quote (may be delayed)",
       sic, sic_description: financials.company_profile?.sic_description ?? null, years, diluted_shares: shares, net_claims,
       net_claims_detail: parts ? { ...parts, formula: "debt + preferred + NCI − cash − investments", tags: Object.fromEntries(Object.entries(bridge).filter(([k]) => k !== "notes").map(([k, v]) => [k, (v as FinancialValue | null)?.tag ?? null])), notes: bridge.notes ?? [] } : undefined,
@@ -286,6 +291,7 @@ Deno.serve(async (req) => {
     });
     const full = { ...result, risk_free_rate };
     const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: full });
+    await db.from("classification_state").upsert({ ticker, type: result.classification.type, period_end: years[0]?.period_end ?? null, updated_at: as_of });
     if (writeError) console.error("valuation cache write failed", writeError.message);
     return reply(shape({ ...full, cache: { hit: false, as_of, inputs_hash } }));
   } catch (error) {

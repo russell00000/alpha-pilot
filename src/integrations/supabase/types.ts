@@ -157,6 +157,28 @@ export type Database = {
         }
         Relationships: []
       }
+      classification_state: {
+        Row: {
+          period_end: string | null
+          ticker: string
+          type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          period_end?: string | null
+          ticker: string
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          period_end?: string | null
+          ticker?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       fundamentals: {
         Row: {
           debt_to_equity: number | null

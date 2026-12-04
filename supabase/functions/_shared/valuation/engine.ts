@@ -1,6 +1,6 @@
 import { ANALYST_TARGETS_UNAVAILABLE, CONFIDENCE, DEFAULT_WEIGHTS, PEERS, RISK, SCENARIOS, SCENARIO_PROBABILITIES, VERDICT,
   type CompanyType, type MethodId, type ScenarioName, type ScenarioSpec } from "./config.ts";
-import { classifyCompany, type Classification, type YearRow } from "./classify.ts";
+import { classifyWithHysteresis, type Classification, type YearRow } from "./classify.ts";
 import { SANITY } from "./config.ts";
 import { isNum, quantile } from "./stats.ts";
 
@@ -29,6 +29,8 @@ export interface AnalystInput {
   targets_reason?: string | null; source: string;
 }
 export interface ValuationInput {
+  /** Stored classification from the previous valuation (hysteresis). */
+  previous_classification?: CompanyType | null;
   ticker: string; company_name: string | null; as_of: string;
   price: number; price_as_of: string | null; price_source: string;
   sic: number | null; sic_description: string | null; years: YearRow[];
@@ -114,7 +116,7 @@ function scenarioGrowthShift(spec: ScenarioSpec, baseGrowth: number) {
 
 export function buildValuation(input: ValuationInput) {
   const warnings = [...(input.warnings ?? [])];
-  const classification: Classification = classifyCompany(input.sic, input.years);
+  const classification: Classification = classifyWithHysteresis(input.sic, input.years, input.previous_classification ?? null);
   const type: CompanyType = classification.type;
   const defaults = DEFAULT_WEIGHTS[type];
   const shares = fin(input.diluted_shares), netClaims = fin(input.net_claims), price = input.price;
@@ -163,7 +165,9 @@ export function buildValuation(input: ValuationInput) {
       const spec = SCENARIOS[name];
       try {
         const run = input.dcf({ revenue_growth_shift: name === "base" ? 0 : scenarioGrowthShift(spec, baseGrowth), margin_factor: spec.margin_factor,
-          wacc_adjustment: spec.wacc_adjustment, exit_multiple: exitBase === null ? null : exitBase * spec.exit_multiple_factor, mid_cycle: midCycle,
+          wacc_adjustment: spec.wacc_adjustment, exit_multiple: exitBase === null ? null : exitBase * spec.exit_multiple_factor,
+          // Cyclicality-risk high-growth names keep their methods, but the bear case assumes mid-cycle margins.
+          mid_cycle: midCycle || (name === "bear" && classification.metrics.cyclicality_risk),
           two_stage: twoStage, base_growth_override: midCycle || twoStage ? classification.metrics.revenue_cagr : null, reverse: name === "base" });
         if (name === "base") baseGrowth = run.base_revenue_growth;
         dcfRuns[name] = run;
@@ -297,7 +301,7 @@ export function buildValuation(input: ValuationInput) {
   const rec = input.analyst.recommendation;
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
-    engine_version: "valuation-v2.5", ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
+    engine_version: "valuation-v2.6", ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
     price: { value: price, as_of: input.price_as_of, source: input.price_source },
     classification: { ...classification, sic_description: input.sic_description },
     weights: { defaults, normalized: norm.weights, available_share: norm.available_share, renormalization_notes },

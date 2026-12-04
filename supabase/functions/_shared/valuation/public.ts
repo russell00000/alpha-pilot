@@ -17,7 +17,7 @@ export function toPublicValuation(full: Record<string, any>): Record<string, any
   return {
     ticker: full.ticker, company_name: full.company_name ?? null, as_of: full.as_of,
     price: full.price,
-    classification: { type: full.classification?.type, rule: "", sic_description: full.classification?.sic_description ?? null,
+    classification: { type: full.classification?.type, rule: "", flags: full.classification?.flags ?? [], flags: full.classification?.flags ?? [], sic_description: full.classification?.sic_description ?? null,
       metrics: { revenue_cagr: num(m.revenue_cagr), latest_growth: num(m.latest_growth), margin_std: num(m.margin_std), years_used: num(m.years_used),
         latest_ebit: m.latest_ebit == null ? null : (m.latest_ebit > 0 ? 1 : -1) } },
     weights: { defaults: {}, normalized: full.weights?.normalized ?? {}, available_share: full.weights?.available_share ?? null, renormalization_notes: [] },

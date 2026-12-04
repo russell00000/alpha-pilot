@@ -22,14 +22,22 @@ export const CLASSIFICATION = {
   margin_std_threshold: 0.05,
   /** stable_compounder: positive FCF in at least this many of the lookback years. */
   stable_min_positive_fcf_years: 4,
-  /** cyclical: revenue declined year-over-year in at least this many of the last cyclical_decline_window growth years. */
+  /** cyclical = repeated downturns: revenue declined year-over-year in at least this many of the last cyclical_decline_window growth years… */
   cyclical_min_revenue_declines: 2,
-  /** Growth years (pairs of annual revenue) scanned for cyclical revenue declines; 5 growth years = 6 annual revenues. */
-  cyclical_decline_window: 5,
-  /** cyclical margin rule needs this many annual EBIT margins (5+ years). */
-  cyclical_min_margin_years: 5,
-  /** cyclical margin rule also needs at least one year-over-year EBIT margin drop of this size (a down-cycle), so steadily improving growth companies are not cyclical. */
-  cyclical_margin_drop: 0.05,
+  /** Growth years scanned for revenue declines (7 growth years = 8 annual revenues). */
+  cyclical_decline_window: 7,
+  /** …or at least this many separate EBIT-margin drawdowns… */
+  cyclical_min_drawdowns: 2,
+  /** …each at least this far (8pp) below the prior peak margin… */
+  cyclical_drawdown_pp: 0.08,
+  /** …within this many annual margins (10 years). A drawdown ends once margin recovers to within drawdown_recovery_pp of its peak. */
+  cyclical_drawdown_years: 10,
+  drawdown_recovery_pp: 0.04,
+  /** One downturn + revenue CAGR ≥ this + latest margin within cyclicality_near_high_pp of its highest → high_growth with a cyclicality-risk flag. */
+  cyclicality_risk_cagr: 0.3,
+  cyclicality_near_high_pp: 0.05,
+  /** Annual revenues kept for classification (decline window + 1, up to drawdown_years). */
+  history_years: 10,
 } as const;
 
 /** Default method weights by company type (overridable later by the caller). */

@@ -335,7 +335,7 @@ export function extractFinancials(raw: CompanyFacts) {
     current_financing: { selected: linked_financials.current_financing, tags: auditTags([...currentTags, "DebtCurrent", "LongTermDebtCurrent", "ShortTermBorrowings", "CommercialPaper"]) },
     noncurrent_financing: { selected: linked_financials.noncurrent_financing, tags: auditTags([...noncurrentTags, "DebtNoncurrent", "LongTermDebtNoncurrent"]) },
   };
-  // Five-year annual series for company classification and non-DCF methods.
+  // Ten-year annual series: classification scans 7–10 years for repeated downturns; other methods use the latest five.
   // Selected per period across tags; never fills gaps or affects missing_fields.
   const valuation_history = Object.fromEntries(Object.entries(VALUATION_HISTORY_TAGS).map(([field, spec]) => {
     const unique = new Map<string, ReturnType<typeof provenance>>();
@@ -343,7 +343,7 @@ export function extractFinancials(raw: CompanyFacts) {
       const key = item.period.end;
       if (!unique.has(key)) unique.set(key, item);
     }
-    return [field, [...unique.values()].slice(0, 5)];
+    return [field, [...unique.values()].slice(0, 10)];
   }));
   return { financials, history, valuation_history, missing_fields, linked_financials, linked_missing_fields,
     operating_working_capital, operating_working_capital_missing_fields,

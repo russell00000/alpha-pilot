@@ -94,6 +94,7 @@ function whatWouldChange(v: ValuationResult): string[] {
   if (c.dcf_terminal_value_share != null && c.dcf_terminal_value_share >= 0.75) out.push("Less reliance on terminal value — it is " + fmtPct(c.dcf_terminal_value_share, 0) + " of DCF enterprise value.");
   if (v.dcf_model?.wacc_build.cost_of_debt_estimated) out.push("Disclosed interest expense, replacing the estimated cost of debt.");
   if (v.classification.type === "unprofitable_growth") out.push("Sustained positive earnings or cash flow; confidence is capped at Low until then.");
+  if (v.classification.flags?.length) out.push("Another downturn would point to a cyclical business, which we value on average (mid-cycle) margins rather than today's.");
   if (!out.length) out.push("Large changes in reported results, peer multiples or interest rates would move the value; each input is shown above.");
   return out;
 }
@@ -112,6 +113,8 @@ export default function HowWeValued({ v }: { v: ValuationResult }) {
         <Step n={1} title="What kind of company this is">
           <p><span className="text-foreground">{classificationFacts(v)}</span> → <span className="font-medium text-primary">{TYPE_LABELS[type] ?? type}</span>.</p>
           {!v.model_private && <p className="text-xs">Rule: {v.classification.rule}</p>}
+          {v.classification.flags?.map((f) => <p key={f} className="text-warning" data-testid="classification-flag">{f}</p>)}
+          {!v.model_private && v.classification.hysteresis && <p className="text-xs">{v.classification.hysteresis.note}</p>}
           <p>{TYPE_MEANING[type]}</p>
         </Step>
         <Step n={2} title="Methods we used and why">

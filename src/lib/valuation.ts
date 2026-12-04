@@ -28,7 +28,7 @@ export interface DcfModel {
 export interface ValuationResult {
   ticker: string; company_name: string | null; as_of: string;
   price: { value: number; as_of: string | null; source: string };
-  classification: { type: string; rule: string; metrics: Record<string, any>; sic_description?: string | null };
+  classification: { type: string; rule: string; metrics: Record<string, any>; sic_description?: string | null; flags?: string[]; hysteresis?: { note: string; held: boolean } | null };
   weights: { defaults: Record<string, number>; normalized: Record<string, number>; available_share: number; renormalization_notes: string[] };
   methods: ValuationMethod[];
   fair_value: number | null; upside: number | null;
