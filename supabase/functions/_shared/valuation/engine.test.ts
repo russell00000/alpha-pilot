@@ -87,15 +87,15 @@ describe("engine", () => {
   });
   test("a dropped DCF re-normalizes to comps with recorded reason", () => {
     const r = buildValuation(baseInput({ dcf: null, dcf_unavailable_reason: "Missing audited capex" }));
-    const comps = r.methods.find(m => m.id === "peer_comps")!;
-    expect(comps.weight).toBe(1);
+    const comps = r.methods.find(m => m.id === "relative_peers")!;
+    expect(comps.weight).toBe(1); // own history has no series in this fixture
     expect(r.methods.find(m => m.id === "dcf_gordon")!.reason).toBe("Missing audited capex");
-    expect(r.weights.renormalization_notes.length).toBe(2);
+    expect(r.weights.renormalization_notes.length).toBe(3);
     expect(r.confidence.level).toBe("Low");
   });
-  test("bank uses P/B and P/E only, equity-direct", () => {
+  test("bank uses P/B and P/E plus own-history P/B and P/E, equity-direct", () => {
     const r = buildValuation(baseInput({ sic: 6021, dcf: null }));
-    expect(r.methods.map(m => m.id).sort()).toEqual(["pb", "pe"]);
+    expect(r.methods.map(m => m.id).sort()).toEqual(["own_history", "pb", "pe"]);
     const pb = r.methods.find(m => m.id === "pb")!;
     expect(pb.value_per_share).toBe(4 * 20);
     expect(r.methods.find(m => m.id === "pe")!.value_per_share).toBe(20 * 5);
@@ -103,12 +103,15 @@ describe("engine", () => {
   test("EV methods go through the equity bridge, never P/E on EBITDA", () => {
     const r = buildValuation(baseInput({ sic: 1311, years: years([1000, 1200, 900, 1100, 800], [0.1, 0.25, 0.02, 0.2, 0.05], [50, 200, -10, 150, 20]) }));
     expect(r.classification.type).toBe("cyclical");
-    expect(r.methods.find(m => m.id === "ev_ebitda")!.value_per_share).toBeCloseTo((13 * 75 - 50) / 10, 10);
+    const peers = [12, 14, 13, 13].map((ev_ebitda_mid, i) => ({ ticker: `P${i}`, market_cap: 1, ev_ebitda_mid, ev_ebitda: 30 }));
+    const c = buildValuation(baseInput({ sic: 1311, years: years([1000, 1200, 900, 1100, 800], [0.1, 0.25, 0.02, 0.2, 0.05], [50, 200, -10, 150, 20]), peers }));
+    // Mid-cycle EBITDA (75) × peers' through-cycle EV/EBITDA median (13), never the peak trailing 30×.
+    expect(c.methods.find(m => m.id === "relative_peers")!.value_per_share).toBeCloseTo((13 * 75 - 50) / 10, 10);
   });
   test("unprofitable growth is capped at Low confidence", () => {
     const r = buildValuation(baseInput({ sic: 3711, years: years([500, 300, 200, 100, 50], [-0.2, -0.3, -0.4, -0.5, -0.6], [-100, -90, -80, -70, -60]),
       peers: [{ ticker: "A", market_cap: 1, ev_sales: 3 }, { ticker: "B", market_cap: 1, ev_sales: 5 }, { ticker: "C", market_cap: 1, ev_sales: 4 }, { ticker: "D", market_cap: 1, ev_sales: 4.5 }] }));
-    expect(r.methods.map(m => m.id)).toEqual(["ev_sales"]);
+    expect(r.methods.map(m => m.id)).toEqual(["ev_sales", "own_history"]);
     expect(r.confidence.level).toBe("Low");
   });
   test("no usable method yields Insufficient data without NaN", () => {
@@ -124,7 +127,7 @@ describe("minimum peer rule and peer screen", () => {
     const peers = [{ ticker: "A", market_cap: 1, pe_ttm: 18, ev_ebitda: 12 }, { ticker: "B", market_cap: 1, pe_ttm: 22, ev_ebitda: 14 }, { ticker: "C", market_cap: 1, pe_ttm: 20, ev_ebitda: 13 }];
     expect(peerStats(peers, "pe_ttm").median).toBeNull();
     const r = buildValuation(baseInput({ peers }));
-    const comps = r.methods.find(m => m.id === "peer_comps")!;
+    const comps = r.methods.find(m => m.id === "relative_peers")!;
     expect(comps.status).not.toBe("used");
     expect(comps.weight).toBe(0);
     expect(String(comps.reason)).toContain("after outlier removal");

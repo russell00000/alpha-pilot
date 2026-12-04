@@ -28,6 +28,14 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
     );
   }
   const v = q.data;
+  if (v.verdict.label === "Valuation under review") {
+    return (
+      <Card title="Our valuation">
+        <p className="text-sm text-foreground" data-testid="verdict">Valuation under review</p>
+        <p className="mt-1 text-sm text-muted-foreground">Our model's result for {v.ticker} is unusually far from the market price, so we're checking it before showing it.</p>
+      </Card>
+    );
+  }
   if (v.fair_value == null) {
     return (
       <Card title="Our valuation">

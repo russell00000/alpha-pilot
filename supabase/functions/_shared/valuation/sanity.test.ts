@@ -33,7 +33,12 @@ describe("classification precedence", () => {
   });
   test("cyclical P/E uses mid-cycle EPS, never trailing peak EPS", () => {
     const r = buildValuation(input({ sic: 3674, years: memory, target: { eps_ttm: 74, forward_eps: 150, bvps: 100, ebitda_ttm: 108, sales_ttm: 133, ffo_per_share: null, mid_cycle_ebitda: 36, mid_cycle_eps: 4 } }));
-    expect(r.methods.find(m => m.id === "pe")!.value_per_share).toBeCloseTo(19.5 * 4, 9);
+    const mid = peers.map((p, i) => ({ ...p, pe_mid: 10 + i, ev_ebitda_mid: 6 + i }));
+    const m = buildValuation(input({ sic: 3674, years: memory, peers: mid, target: { eps_ttm: 74, forward_eps: 150, bvps: 100, ebitda_ttm: 108, sales_ttm: 133, ffo_per_share: null, mid_cycle_ebitda: 36, mid_cycle_eps: 4 } }));
+    const rel = m.methods.find(x => x.id === "relative_peers")!;
+    expect(String(rel.inputs.pe_basis)).toContain("mid-cycle");
+    // P/E (mid-cycle EPS 4 × peers' 7-year median 11.5) and EV/EBITDA (mid-cycle 36 × 7.5) averaged.
+    expect(rel.value_per_share).toBeCloseTo((4 * 11.5 + (36 * 7.5 - 50) / 10) / 2, 9);
   });
 });
 
@@ -66,8 +71,9 @@ describe("sanity checks", () => {
   test("forward EPS more than 3× trailing blocks forward P/E", () => {
     const r = buildValuation(input({ sic: 3674, years: years([2000, 1300, 900, 600, 400], [0.4, 0.35, 0.3, 0.3, 0.25], [5, 3, 2, 1, 1]),
       target: { eps_ttm: 2, forward_eps: 7, bvps: 20, ebitda_ttm: 80, sales_ttm: 2000, ffo_per_share: null, mid_cycle_ebitda: 75 } }));
-    const f = r.methods.find(m => m.id === "forward_multiples")!;
-    expect(String((f.inputs.sub_method_notes as string[]).join(" "))).toContain("3.5× trailing");
+    const f = r.methods.find(m => m.id === "relative_peers")!;
+    expect(String(f.inputs.pe_basis)).toContain("3.5× trailing");
+    expect(String(f.inputs.pe_basis)).toContain("trailing on both sides");
   });
 });
 

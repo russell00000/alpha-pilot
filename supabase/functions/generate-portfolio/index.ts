@@ -1,3 +1,4 @@
+import { heldForReview, type Approval } from "../_shared/valuation/review-gate.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "https://esm.sh/zod@3.23.8";
@@ -91,7 +92,11 @@ serve(async (req) => {
     // Philosophy is admin-only in the database; read it with the service role.
     const admin = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
     const { data: cachedVals } = await admin.from("valuations").select("ticker,result").order("as_of", { ascending: false }).limit(60);
-    const knownValuations = (cachedVals ?? []).map((r: { result: Record<string, unknown> }) => valuationSummaryLine(r.result)).join("\n");
+    const { data: approvals } = await admin.from("valuation_reviews").select("ticker,status,approved_fair_value");
+    const approvalBy = new Map((approvals ?? []).map((a: Approval & { ticker: string }) => [a.ticker, a]));
+    // Results held for admin review are never cited.
+    const knownValuations = (cachedVals ?? []).filter((r: { ticker: string; result: Record<string, any> }) => !heldForReview(r.result?.review?.required, r.result?.fair_value, approvalBy.get(r.ticker)))
+      .map((r: { result: Record<string, unknown> }) => valuationSummaryLine(r.result)).join("\n");
     const { data: philosophy, error: philError } = await admin
       .from("investing_philosophy")
       .select("*")

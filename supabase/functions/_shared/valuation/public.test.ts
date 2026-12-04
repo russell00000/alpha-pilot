@@ -29,3 +29,18 @@ test("public valuation strips model internals", () => {
   expect(toPublicValuation(full).dcf_model).toBeNull();
   for (const secret of ["LongTermDebt", "AMD\",\"multiple", "cost_of_debt", "threshold", "revenue CAGR >= 20%", "margin_factor", "dcf_terminal_value_share\":0.8", "Beta 1.9"]) expect(s).not.toContain(secret);
 });
+
+test("pending review hides the verdict and fair value from the public", () => {
+  const p = toPublicValuation({ ...full, review: { required: true, status: "pending", reason: "x" } });
+  expect(p.verdict.label).toBe("Valuation under review");
+  expect(p.fair_value).toBeNull(); expect(p.methods).toEqual([]);
+  expect(toPublicValuation({ ...full, review: { required: true, status: "approved" } }).verdict.label).toBe("Fairly valued");
+});
+
+import { heldForReview } from "./review-gate.ts";
+test("review gate: held until an approval within 10% of the fair value exists", () => {
+  expect(heldForReview(true, 150, null)).toBe(true);
+  expect(heldForReview(true, 150, { status: "approved", approved_fair_value: 145 })).toBe(false);
+  expect(heldForReview(true, 200, { status: "approved", approved_fair_value: 145 })).toBe(true);
+  expect(heldForReview(false, 200, null)).toBe(false);
+});

@@ -2,6 +2,7 @@
 // filters/sort/pagination in SQL and attaches the engine's cached valuation verdict per row.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { heldForReview, UNDER_REVIEW, type Approval } from "../_shared/valuation/review-gate.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -44,6 +45,14 @@ Deno.serve(async (req) => {
   try {
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
     const service = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    // Large-cap results held for admin review show "Valuation under review" with no numbers.
+    const gateReviews = async (rows: any[]) => {
+      const held = rows.filter(r => r.review_required === true);
+      if (!held.length) return rows;
+      const { data: approvals } = await service.from("valuation_reviews").select("ticker,status,approved_fair_value").in("ticker", held.map(r => r.ticker));
+      const byT = new Map((approvals ?? []).map((a: any) => [a.ticker, a]));
+      return rows.map(r => heldForReview(r.review_required, r.fair_value, byT.get(r.ticker) as Approval | undefined) ? { ...r, verdict: UNDER_REVIEW, upside: null, fair_value: null, confidence: null } : r);
+    };
     const body = req.method === "POST" ? await req.json() : {};
 
     // Serve from cache when hot.
@@ -62,8 +71,9 @@ Deno.serve(async (req) => {
 
     // Verdict-only mode for the Markets tables: cached engine verdict + upside per ticker, nothing else.
     if (body?.verdicts_only === true) {
-      const { data: vals, error: valError } = await service.from("valuations").select("ticker,as_of,verdict:result->verdict->>label,upside:result->upside,fair_value:result->fair_value,price:result->price->value");
+      const { data: vals0, error: valError } = await service.from("valuations").select("ticker,as_of,verdict:result->verdict->>label,upside:result->upside,fair_value:result->fair_value,price:result->price->value,review_required:result->review->required");
       if (valError) throw valError;
+      const vals = await gateReviews(vals0 ?? []);
       const map = Object.fromEntries((vals ?? []).filter((v: any) => v.verdict && v.verdict !== "Insufficient data").map((v: any) => [v.ticker, { verdict: v.verdict, upside: typeof v.upside === "number" ? v.upside : null, fair_value: typeof v.fair_value === "number" ? v.fair_value : null, price: typeof v.price === "number" ? v.price : null, as_of: v.as_of }]));
       return new Response(JSON.stringify({ success: true, valuations: map }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
@@ -113,9 +123,10 @@ Deno.serve(async (req) => {
     if (minChange != null) query = query.gte("change_pct", minChange);
     if (maxChange != null) query = query.lte("change_pct", maxChange);
     if (minDivYield != null) query = query.gte("dividend_yield", minDivYield);
-    const { data: vals, error: valError } = await service.from("valuations")
-      .select("ticker,as_of,verdict:result->verdict->>label,upside:result->upside,confidence:result->confidence->>level,fair_value:result->fair_value");
+    let { data: vals, error: valError } = await service.from("valuations")
+      .select("ticker,as_of,verdict:result->verdict->>label,upside:result->upside,confidence:result->confidence->>level,fair_value:result->fair_value,review_required:result->review->required");
     if (valError) throw valError;
+    vals = await gateReviews(vals ?? []);
     const valuations = new Map<string, ValuationSummary>((vals ?? []).map((v: any) => [v.ticker, { verdict: v.verdict, upside: typeof v.upside === "number" ? v.upside : null,
       confidence: v.confidence, fair_value: typeof v.fair_value === "number" ? v.fair_value : null, as_of: v.as_of }]));
     const valued = [...valuations.entries()].filter(([, v]) => (!verdict || v.verdict === verdict) && (!sortUpside || v.upside != null));

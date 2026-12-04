@@ -14,7 +14,7 @@ export interface FinancialLine { value: number; tag: string; period?: { end: str
 export interface DcfModel {
   fiscal_year: number;
   projections: { year: number; fiscal_year: number; revenue: number; revenue_growth_rate: number; ebit: number; nopat: number; depreciation_amortization: number; capex: number; change_nwc: number; ufcf: number; discounted_ufcf: number }[];
-  wacc_build: { risk_free_rate: number; beta: number; beta_detail?: BetaDetail | null; equity_risk_premium: number; cost_of_equity: number; cost_of_debt: number; cost_of_debt_estimated: boolean; cost_of_debt_source: string; tax_rate: number; after_tax_cost_of_debt: number; equity_weight: number; debt_weight: number; market_cap: number; wacc: number };
+  wacc_build: { risk_free_rate: number; beta: number; beta_detail?: BetaDetail | null; equity_risk_premium: number; erp_as_of?: string | null; erp_source?: string; erp_fallback?: boolean; cost_of_equity: number; cost_of_debt: number; cost_of_debt_estimated: boolean; cost_of_debt_source: string; tax_rate: number; after_tax_cost_of_debt: number; equity_weight: number; debt_weight: number; market_cap: number; wacc: number };
   terminal: { growth_rate: number; gordon: { terminal_value: number; discounted_terminal_value: number; terminal_pct_of_ev: number; implied_multiple: number | null };
     exit: { terminal_value: number; discounted_terminal_value: number; enterprise_value: number; equity_value: number; implied_share_price: number; terminal_pct_of_ev: number; exit_multiple: number; ebitda_year_5: number } | null;
     cross_checks: { implied_growth_rate: number | null; implied_multiple: number | null } };
@@ -34,13 +34,16 @@ export interface ValuationResult {
   fair_value: number | null; upside: number | null;
   scenarios: Record<ScenarioName, { value: number | null; move: number | null; probability: number; assumptions: Record<string, any> }>;
   probability_weighted_value: number | null; probability_weights: Record<ScenarioName, number>;
-  verdict: { label: "Undervalued" | "Fairly valued" | "Overvalued" | "Insufficient data"; upside: number | null; confidence: string; text: string; thresholds: { undervalued_min_upside: number; overvalued_max_upside: number } };
+  verdict: { label: "Undervalued" | "Fairly valued" | "Overvalued" | "Insufficient data" | "Valuation under review"; upside: number | null; confidence: string; text: string; thresholds: { undervalued_min_upside: number; overvalued_max_upside: number } };
   confidence: { level: "High" | "Medium" | "Low"; reasons: string[]; metrics: { data_completeness: number; method_spread: number | null; dcf_terminal_value_share: number | null } };
   risk: { label: "Low" | "Medium" | "High" | null; beta: number | null; volatility_1y: number | null; reasons: string[] };
   analyst: { recommendation: { period: string; strong_buy: number; buy: number; hold: number; sell: number; strong_sell: number; total: number } | null;
     targets: { mean: number; high: number | null; low: number | null; count: number | null } | null; targets_reason: string | null; source: string };
   dcf_model: DcfModel | null;
-  reverse_dcf?: { implied_cagr_5y: number | null; base_cagr_5y: number; wacc: number; ebit_margin: number; forecast_years: number; gap_vs_base: number | null; gap_limit: number; flagged: boolean; text: string; note: string } | null;
+  reverse_dcf?: { implied_cagr_5y: number | null; base_cagr_5y: number; wacc: number; ebit_margin: number; forecast_years: number; gap_vs_base: number | null; gap_limit: number; flagged: boolean; text: string; note: string; expectation?: "above" | "below" | "in_line" | null } | null;
+  /** Needs-review gate for large caps far from price and consensus; public sees "Valuation under review" while pending. */
+  review?: { required?: boolean; status: "not_required" | "pending" | "approved"; reason?: string | null } | null;
+  equity_risk_premium?: { rate: number | null; as_of: string | null; source?: string; fallback?: boolean } | null;
   flags?: string[];
   peers: { tickers: string[]; notes: string[]; source?: string; curated?: { rationale: string } | null };
   risk_free_rate: { rate: number; as_of: string; tenor: string; fallback_used: boolean; stale: boolean; business_days_old: number } | null;

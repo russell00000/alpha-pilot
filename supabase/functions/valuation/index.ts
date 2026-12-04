@@ -10,7 +10,9 @@ import { buildValuation, type PeerMetrics } from "../_shared/valuation/engine.ts
 import { classifyWithHysteresis, type YearRow } from "../_shared/valuation/classify.ts";
 import { createDcfRunner, midCycleMargin } from "../_shared/valuation/dcf-runner.ts";
 import { alignCloses, regressBeta, selectBeta } from "../_shared/valuation/beta.ts";
-import { ANALYST_TARGETS_UNAVAILABLE, BETA, PEERS } from "../_shared/valuation/config.ts";
+import { ANALYST_TARGETS_UNAVAILABLE, BETA, ERP, PEERS, RELATIVE, REVIEW, SANITY } from "../_shared/valuation/config.ts";
+import { seriesMedian, type SeriesPoint } from "../_shared/valuation/relative.ts";
+import { parseDamodaranErp } from "../_shared/valuation/erp.ts";
 import { isFinancialSic, selectPeers, type PeerCandidate } from "../_shared/valuation/peers.ts";
 import { annualizedVolatility, isNum } from "../_shared/valuation/stats.ts";
 
@@ -35,6 +37,9 @@ const pool = async <T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>
 };
 const num = (v: unknown) => isNum(v) ? v : null;
 const pos = (v: unknown) => isNum(v) && v > 0 ? v : null;
+const pct = (v: unknown) => isNum(v) ? v / 100 : null;
+const series = (annual: Record<string, unknown> | undefined, key: string): SeriesPoint[] =>
+  (Array.isArray(annual?.[key]) ? annual![key] as { period?: unknown; v?: unknown }[] : []).flatMap(p => typeof p?.period === "string" && isNum(p.v) ? [{ period: p.period, v: p.v }] : []);
 
 async function sha256(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -60,9 +65,22 @@ Deno.serve(async (req) => {
   const { data: adminRole } = internal ? { data: true } : await client.rpc("has_role", { _user_id: claims.claims.sub, _role: "admin" });
   const isAdmin = adminRole === true;
   if (!isAdmin && (parsed.data.refresh || parsed.data.peers)) return reply({ error: "Only admins can refresh valuations or override peers." }, 403);
-  const shape = (r: Record<string, unknown>) => (isAdmin ? r : toPublicValuation(r));
+  const db0 = createClient(url, service, { auth: { persistSession: false }, global: { fetch: boundedFetch } });
+  // Needs-review state is applied at reply time so an admin approval takes effect without recomputing.
+  const shape = async (r: Record<string, unknown>) => {
+    const review = (r.review ?? null) as { required?: boolean } | null;
+    let status: "not_required" | "pending" | "approved" = "not_required";
+    let row: Record<string, unknown> | null = null;
+    if (review?.required) {
+      ({ data: row } = await db0.from("valuation_reviews").select("status,approved_fair_value,approved_at,flagged_at").eq("ticker", r.ticker as string).maybeSingle());
+      const fv = r.fair_value as number | null, ok = row?.status === "approved" && isNum(row?.approved_fair_value) && isNum(fv) && Math.abs(fv / (row!.approved_fair_value as number) - 1) <= REVIEW.approval_tolerance;
+      status = ok ? "approved" : "pending";
+    }
+    const withReview = { ...r, review: review ? { ...review, status, approved_at: row?.approved_at ?? null } : null };
+    return isAdmin ? withReview : toPublicValuation(withReview);
+  };
   const ticker = parsed.data.ticker.toUpperCase().replace(/\./g, "-");
-  const db = createClient(url, service, { auth: { persistSession: false }, global: { fetch: boundedFetch } });
+  const db = db0;
 
   try {
     const loadFinancials = async (symbol: string) => {
@@ -81,11 +99,11 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.6", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v3.0", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
       if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
-        return reply(shape({ ...cached.result, cache: { hit: true, as_of: cached.as_of, inputs_hash } }));
+        return reply(await shape({ ...cached.result, cache: { hit: true, as_of: cached.as_of, inputs_hash } }));
       }
     }
 
@@ -131,15 +149,35 @@ Deno.serve(async (req) => {
       async read() { const { data, error } = await db.from("treasury_yield_cache").select("rate,observation_date,source,refreshed_at").eq("id", "US10Y").maybeSingle(); if (error) throw new Error("Unable to read the Treasury yield cache."); return data; },
       async write(value) { const { error } = await db.from("treasury_yield_cache").upsert({ id: "US10Y", ...value }); if (error) throw new Error("Unable to persist the Treasury yield cache."); },
     }, boundedFetch);
-    const [metricRes, recRes, ptRes, peersRes, volatility, treasury] = await Promise.all([
+    // Market-implied ERP (Damodaran monthly, S&P 500), cached service-side; flat fallback with a warning.
+    const loadErp = async () => {
+      const { data: c } = await db.from("erp_cache").select("rate,as_of,source,refreshed_at").eq("id", "US").maybeSingle();
+      const fresh = c && Date.now() - Date.parse(c.refreshed_at) < ERP.refresh_days * 864e5;
+      if (fresh) return { rate: Number(c.rate), as_of: c.as_of as string, source: c.source as string, fallback: false, stale_cache: false };
+      try {
+        const r = await boundedFetch("https://pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm", { headers: { "User-Agent": "Mozilla/5.0 (Vantage valuation engine)" } });
+        const parsedErp = r.ok ? parseDamodaranErp(await r.text()) : (await r.body?.cancel(), null);
+        if (parsedErp) {
+          await db.from("erp_cache").upsert({ id: "US", rate: parsedErp.rate, as_of: parsedErp.as_of, source: ERP.source, refreshed_at: new Date().toISOString() });
+          return { ...parsedErp, source: ERP.source, fallback: false, stale_cache: false };
+        }
+      } catch (e) { if (!(e instanceof DataTimeoutError)) console.error("ERP refresh failed", (e as Error).message); }
+      if (c) return { rate: Number(c.rate), as_of: c.as_of as string, source: c.source as string, fallback: false, stale_cache: true };
+      return null;
+    };
+    const [metricRes, recRes, ptRes, peersRes, volatility, treasury, erpLoaded] = await Promise.all([
       finnhub(`stock/metric?symbol=${ticker}&metric=all`), finnhub(`stock/recommendation?symbol=${ticker}`),
       finnhub(`stock/price-target?symbol=${ticker}`), finnhub(`stock/peers?symbol=${ticker}`),
       yahooChart().catch(e => { if (e instanceof DataTimeoutError) throw e; return null; }),
       treasuryLoader().catch(e => { if (e instanceof DataTimeoutError) throw e; return null; }),
+      loadErp().catch(() => null),
     ]);
+    const erp = erpLoaded ?? { rate: ERP.fallback, as_of: null, source: "Flat fallback (implied ERP unavailable)", fallback: true, stale_cache: false };
     const m = metricRes.data?.metric ?? {};
     const targetCap = isNum(m.marketCapitalization) ? m.marketCapitalization * 1e6 : null;
     const warnings: string[] = [];
+    if (erp.fallback) warnings.push(`Market-implied equity risk premium unavailable — using the ${(ERP.fallback * 100).toFixed(1)}% fallback.`);
+    else if (erp.stale_cache || (erp.as_of && Date.now() - Date.parse(erp.as_of) > ERP.stale_days * 864e5)) warnings.push(`Implied equity risk premium refresh failed or is old — using ${(erp.rate * 100).toFixed(2)}% as of ${erp.as_of}.`);
 
     // Peers: user override, else Finnhub company-specific peers first, then the
     // industry grouping; screened by size band (and gross margin for mega caps).
@@ -163,6 +201,9 @@ Deno.serve(async (req) => {
         return { ticker: symbol, source, market_cap: isNum(pm.marketCapitalization) ? pm.marketCapitalization * 1e6 : null,
           gross_margin: isNum(pm.grossMarginTTM) ? pm.grossMarginTTM / 100 : isNum(pm.grossMarginAnnual) ? pm.grossMarginAnnual / 100 : null,
           pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null, enterprise_value: isNum(pm.enterpriseValue) ? pm.enterpriseValue * 1e6 : null,
+          revenue_growth: pct(pm.revenueGrowthTTMYoy), ebit_margin: pct(pm.operatingMarginTTM),
+          ev_ebitda_mid: seriesMedian(series(r.data?.series?.annual, "evEbitda"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.ev_ebitda),
+          pe_mid: seriesMedian(series(r.data?.series?.annual, "pe"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.pe_ttm),
           finnhub_beta: num(pm.beta), debt_to_equity_market: isNum(pm["totalDebt/totalEquityAnnual"]) && pos(pm.pb) ? pm["totalDebt/totalEquityAnnual"] / pm.pb : null };
       } catch (e) { if (e instanceof DataTimeoutError) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
     };
@@ -239,7 +280,18 @@ Deno.serve(async (req) => {
       ffo_per_share: reitFfo ? reitFfo.ffo / reitFfo.shares : null,
       mid_cycle_ebitda: isNum(midMargin) && latestRev && isNum(latestDa) ? midMargin * latestRev.value + latestDa : null,
       mid_cycle_eps: isNum(midNetMargin) && latestRev && isNum(shares) && shares > 0 ? midNetMargin * latestRev.value / shares : null,
+      revenue_growth: pct(m.revenueGrowthTTMYoy), ebit_margin: pct(m.operatingMarginTTM),
     };
+    // Own fiscal-year multiples (Finnhub annual series). REIT P/FFO_t = P/E_t × net income_t ÷ FFO_t (shares cancel), FFO from SEC.
+    const annual = metricRes.data?.series?.annual as Record<string, unknown> | undefined;
+    const peSeries = series(annual, "pe");
+    const yearOf = (d: string) => d.slice(0, 4);
+    const pffoSeries = type === "reit" ? peSeries.flatMap(p => {
+      const at = (f: string) => (vh[f] ?? []).find((r: FinancialValue) => yearOf(r.period.end) === yearOf(p.period))?.value;
+      const ni = at("net_income"), da = at("depreciation_amortization"), gains = at("real_estate_sale_gains") ?? 0;
+      return isNum(ni) && isNum(da) && ni + da - gains > 0 && ni > 0 ? [{ period: p.period, v: p.v * ni / (ni + da - gains) }] : [];
+    }) : [];
+    const own_history = { pe: peSeries, ev_ebitda: series(annual, "evEbitda"), ev_sales: series(annual, "evRevenue"), pb: series(annual, "pb"), p_ffo: pffoSeries };
     // Beta: Blume-adjusted raw regression beta by default; bottom-up peer beta when the raw beta is noisy or extreme.
     const rawSource = `Yahoo Finance ${BETA.lookback_years}y monthly adjusted closes vs S&P 500 (${BETA.market_index}), OLS regression`;
     const [rawBeta, peerBetas] = await Promise.all([betaFor(ticker), pool(peers.slice(0, 8), 4, async (p) => {
@@ -252,7 +304,7 @@ Deno.serve(async (req) => {
     let dcf = null, dcf_unavailable_reason: string | null = null;
     if (!beta) dcf_unavailable_reason = "Company beta unavailable (regression and Finnhub)";
     else if (!treasury) dcf_unavailable_reason = "Risk-free rate unavailable (Treasury cache and refresh both failed)";
-    else dcf = createDcfRunner(financials as DcfData, { beta, risk_free_rate: treasury.rate, price, mid_cycle_margin: midMargin, beta_detail });
+    else dcf = createDcfRunner(financials as DcfData, { beta, risk_free_rate: treasury.rate, price, mid_cycle_margin: midMargin, beta_detail, equity_risk_premium: erp });
     if (treasury?.cache?.stale) warnings.push(`Treasury refresh temporarily unavailable — using the last successful 10-year yield (as of ${treasury.date}).`);
     if (treasury?.observation_stale) warnings.push(`Risk-free rate is ${treasury.business_days_old} business days old (as of ${treasury.date}), older than ${TREASURY_STALE_BUSINESS_DAYS}.`);
     const risk_free_rate = treasury ? { rate: treasury.rate, as_of: treasury.date, tenor: "10-year par yield", source: treasury.source,
@@ -269,7 +321,10 @@ Deno.serve(async (req) => {
       ticker, company_name: financials.company_name ?? null, as_of, price, price_as_of: priceAsOf, price_source: "Finnhub quote (may be delayed)",
       sic, sic_description: financials.company_profile?.sic_description ?? null, years, diluted_shares: shares, net_claims,
       net_claims_detail: parts ? { ...parts, formula: "debt + preferred + NCI − cash − investments", tags: Object.fromEntries(Object.entries(bridge).filter(([k]) => k !== "notes").map(([k, v]) => [k, (v as FinancialValue | null)?.tag ?? null])), notes: bridge.notes ?? [] } : undefined,
-      target, target_inputs_source: { eps_ttm: "Finnhub epsTTM", forward_eps: "price ÷ Finnhub forwardPE", bvps: "Finnhub book value per share (latest quarter)",
+      target, own_history, own_history_source: "Finnhub annual series (fiscal-year-end price ÷ reported fundamentals)" + (type === "reit" ? "; P/FFO = P/E × net income ÷ SEC FFO" : ""),
+      equity_risk_premium: { rate: erp.rate, as_of: erp.as_of, source: erp.source, fallback: erp.fallback },
+      target_inputs_source: {
+        revenue_growth: "Finnhub revenue growth TTM YoY (same source as peers)", ebit_margin: "Finnhub operating margin TTM (same source as peers)", eps_ttm: "Finnhub epsTTM", forward_eps: "price ÷ Finnhub forwardPE", bvps: "Finnhub book value per share (latest quarter)",
         ebitda_ttm: "Finnhub enterprise value ÷ EV/EBITDA TTM", sales_ttm: "Finnhub enterprise value ÷ EV/Revenue TTM",
         ffo_per_share: "SEC: (net income + D&A − real-estate sale gains) ÷ diluted shares", mid_cycle_ebitda: "SEC: average EBIT margin × latest revenue + latest D&A",
         mid_cycle_eps: "SEC: average net margin (5 years) × latest revenue ÷ diluted shares",
@@ -287,13 +342,20 @@ Deno.serve(async (req) => {
         { name: "Yahoo Finance monthly chart (5y) vs S&P 500", used_for: "Raw and peer regression betas", as_of },
         { name: "Yahoo Finance daily chart (1y)", used_for: "One-year price volatility", as_of },
         { name: "U.S. Treasury daily par yield curve (10-year)", used_for: "Risk-free rate", as_of: treasury?.date ?? null },
+        { name: erp.fallback ? "Equity risk premium fallback" : "Damodaran implied ERP (S&P 500, monthly)", used_for: "Equity risk premium", as_of: erp.as_of },
+        { name: "Finnhub annual metric series", used_for: "Own-history multiples and peers' through-cycle multiples", as_of },
       ],
     });
     const full = { ...result, risk_free_rate };
     const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: full });
+    if (result.review.required) {
+      const { data: prior } = await db.from("valuation_reviews").select("status,approved_fair_value").eq("ticker", ticker).maybeSingle();
+      const stillApproved = prior?.status === "approved" && isNum(Number(prior.approved_fair_value)) && isNum(result.fair_value) && Math.abs(result.fair_value / Number(prior.approved_fair_value) - 1) <= REVIEW.approval_tolerance;
+      if (!stillApproved) await db.from("valuation_reviews").upsert({ ticker, status: "pending", fair_value: result.fair_value, price, reason: result.review.reason, engine_version: result.engine_version, flagged_at: as_of, approved_fair_value: null, approved_by: null, approved_at: null });
+    }
     await db.from("classification_state").upsert({ ticker, type: result.classification.type, period_end: years[0]?.period_end ?? null, updated_at: as_of });
     if (writeError) console.error("valuation cache write failed", writeError.message);
-    return reply(shape({ ...full, cache: { hit: false, as_of, inputs_hash } }));
+    return reply(await shape({ ...full, cache: { hit: false, as_of, inputs_hash } }));
   } catch (error) {
     const status = (error as { status?: number }).status;
     if (status && status >= 400 && status < 500) return reply({ error: (error as Error).message }, status);

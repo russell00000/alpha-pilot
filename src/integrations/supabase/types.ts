@@ -179,6 +179,31 @@ export type Database = {
         }
         Relationships: []
       }
+      erp_cache: {
+        Row: {
+          as_of: string
+          id: string
+          rate: number
+          refreshed_at: string
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          as_of: string
+          id: string
+          rate: number
+          refreshed_at?: string
+          source: string
+        }
+        Update: {
+          as_of?: string
+          id?: string
+          rate?: number
+          refreshed_at?: string
+          source?: string
+        }
+        Relationships: []
+      }
       fundamentals: {
         Row: {
           debt_to_equity: number | null
@@ -817,6 +842,46 @@ export type Database = {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
           user_id?: string
+        }
+        Relationships: []
+      }
+      valuation_reviews: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          approved_fair_value: number | null
+          engine_version: string | null
+          fair_value: number | null
+          flagged_at: string
+          price: number | null
+          reason: string | null
+          status: string
+          ticker: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_fair_value?: number | null
+          engine_version?: string | null
+          fair_value?: number | null
+          flagged_at?: string
+          price?: number | null
+          reason?: string | null
+          status?: string
+          ticker: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_fair_value?: number | null
+          engine_version?: string | null
+          fair_value?: number | null
+          flagged_at?: string
+          price?: number | null
+          reason?: string | null
+          status?: string
+          ticker?: string
         }
         Relationships: []
       }

@@ -8,6 +8,8 @@ export async function fetchValuation(ticker: string, authorization: string): Pro
       headers: { Authorization: authorization, apikey: anon, "x-vantage-internal": service, "Content-Type": "application/json" }, body: JSON.stringify({ ticker }) });
     if (!r.ok) { console.warn(`valuation ${ticker}: HTTP ${r.status}`); await r.body?.cancel(); return null; }
     const v = await r.json();
+    // Results held for admin review are never cited by AI text.
+    if (v?.review?.required && v.review.status !== "approved") return null;
     return v && typeof v === "object" && "verdict" in v ? v : null;
   } catch (e) { console.warn(`valuation ${ticker}: ${(e as Error).message}`); return null; }
 }

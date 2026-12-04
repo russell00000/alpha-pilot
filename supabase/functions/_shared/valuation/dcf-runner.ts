@@ -7,7 +7,8 @@ import { isNum, mean } from "./stats.ts";
  * Missing interest expense uses the existing visible estimate (risk-free + 1%),
  * flagged as estimated in the assumptions.
  */
-export function createDcfRunner(data: DcfData, base: { beta: number; risk_free_rate: number; price: number; mid_cycle_margin: number | null; beta_detail?: unknown }): DcfRunner {
+export function createDcfRunner(data: DcfData, base: { beta: number; risk_free_rate: number; price: number; mid_cycle_margin: number | null; beta_detail?: unknown;
+  equity_risk_premium?: { rate: number; as_of: string | null; source: string; fallback: boolean } }): DcfRunner {
   return (p) => {
     try { return run(p); } catch (e) {
       if (e instanceof DcfInputError && e.missing_fields.length) throw new Error(`${e.message} Missing: ${e.missing_fields.join(", ")}.`);
@@ -24,6 +25,7 @@ export function createDcfRunner(data: DcfData, base: { beta: number; risk_free_r
     const forecast_years = p.two_stage ? 10 as const : 5 as const;
     const dcfAt = (g: number) => calculateDcf(data, {
       beta: base.beta, risk_free_rate: base.risk_free_rate, current_price: base.price,
+      ...(base.equity_risk_premium ? { equity_risk_premium: base.equity_risk_premium.rate } : {}),
       revenue_growth_rate: Math.max(g, -0.5), ebit_margin: margin, wacc_adjustment: p.wacc_adjustment, forecast_years,
       ...(debt.required && isNum(debt.suggested_rate) ? { cost_of_debt: debt.suggested_rate } : {}),
       ...(p.exit_multiple !== null ? { exit_multiple: p.exit_multiple } : {}),
@@ -42,6 +44,7 @@ export function createDcfRunner(data: DcfData, base: { beta: number; risk_free_r
           ebit: x.operating_income, nopat: x.nopat, depreciation_amortization: x.depreciation_amortization, capex: x.capex, change_nwc: x.change_nwc,
           ufcf: x.ufcf, discounted_ufcf: x.discounted_ufcf })),
         wacc_build: { risk_free_rate: base.risk_free_rate, beta: base.beta, beta_detail: base.beta_detail ?? null, equity_risk_premium: r.assumptions.equity_risk_premium,
+          erp_as_of: base.equity_risk_premium?.as_of ?? null, erp_source: base.equity_risk_premium?.source ?? "Flat 5.0% default", erp_fallback: base.equity_risk_premium?.fallback ?? true,
           cost_of_equity: r.derived.cost_of_equity, cost_of_debt: r.derived.cost_of_debt, cost_of_debt_estimated: debt.required, cost_of_debt_source: r.assumptions.cost_of_debt_source,
           tax_rate: r.derived.tax_rate, after_tax_cost_of_debt: r.derived.after_tax_cost_of_debt, equity_weight: r.derived.equity_weight, debt_weight: r.derived.debt_weight,
           market_cap: r.derived.market_cap, wacc: r.wacc },

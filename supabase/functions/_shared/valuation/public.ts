@@ -4,7 +4,20 @@
 // deno-lint-ignore-file no-explicit-any
 const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 
+export const UNDER_REVIEW = "Valuation under review";
+
 export function toPublicValuation(full: Record<string, any>): Record<string, any> {
+  // Large-cap results far from both price and consensus are withheld until an admin approves them.
+  if (full.review?.required && full.review?.status !== "approved") {
+    return { ticker: full.ticker, company_name: full.company_name ?? null, as_of: full.as_of, price: full.price,
+      classification: { type: full.classification?.type, rule: "", flags: [], sic_description: full.classification?.sic_description ?? null, metrics: {} },
+      weights: { defaults: {}, normalized: {}, available_share: null, renormalization_notes: [] }, methods: [], fair_value: null, upside: null,
+      scenarios: {}, probability_weighted_value: null, probability_weights: {},
+      verdict: { label: UNDER_REVIEW, upside: null, confidence: null, text: UNDER_REVIEW },
+      confidence: { level: null, reasons: [], metrics: {} }, risk: { label: full.risk?.label ?? null, beta: null, volatility_1y: null, reasons: [] },
+      analyst: full.analyst, dcf_model: null, reverse_dcf: null, peers: { tickers: [], notes: [] }, risk_free_rate: null, warnings: [],
+      review: { status: "pending" }, cache: full.cache ? { hit: full.cache.hit, as_of: full.cache.as_of } : undefined, model_private: true };
+  }
   const m = full.classification?.metrics ?? {};
   const scenarios = Object.fromEntries(Object.entries(full.scenarios ?? {}).map(([name, s]: [string, any]) => {
     const d = s?.assumptions?.dcf_assumptions;
@@ -32,11 +45,13 @@ export function toPublicValuation(full: Record<string, any>): Record<string, any
     risk: { label: full.risk?.label ?? null, beta: null, volatility_1y: null, reasons: [] },
     analyst: full.analyst,
     dcf_model: null,
-    reverse_dcf: full.reverse_dcf?.implied_cagr_5y != null ? { implied_cagr_5y: full.reverse_dcf.implied_cagr_5y, base_cagr_5y: full.reverse_dcf.base_cagr_5y, flagged: !!full.reverse_dcf.flagged } : null,
+    reverse_dcf: full.reverse_dcf?.implied_cagr_5y != null ? { implied_cagr_5y: full.reverse_dcf.implied_cagr_5y, base_cagr_5y: full.reverse_dcf.base_cagr_5y, flagged: !!full.reverse_dcf.flagged, expectation: full.reverse_dcf.expectation ?? null } : null,
     peers: { tickers: full.peers?.tickers ?? [], notes: [] },
     risk_free_rate: null,
     warnings: [],
     cache: full.cache ? { hit: full.cache.hit, as_of: full.cache.as_of } : undefined,
+    review: full.review?.required ? { status: "approved" } : null,
+    equity_risk_premium: full.equity_risk_premium ? { rate: num(full.equity_risk_premium.rate), as_of: full.equity_risk_premium.as_of ?? null } : null,
     model_private: true,
   };
 }

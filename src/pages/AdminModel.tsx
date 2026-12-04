@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import Header from "@/components/Header";
 import DcfPanel from "@/components/markets/DcfPanel";
 import ManualDcfPanel from "@/components/markets/ManualDcfPanel";
+import ValuationReviews from "@/components/admin/ValuationReviews";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,12 +32,14 @@ export default function AdminModel() {
             <TabsList aria-label="DCF model type">
               <TabsTrigger value="company">Company DCF</TabsTrigger>
               <TabsTrigger value="manual">Manual model</TabsTrigger>
+              <TabsTrigger value="reviews">Valuation reviews</TabsTrigger>
             </TabsList>
             <TabsContent value="company">
               <Input aria-label="Ticker" placeholder="Ticker, e.g. AAPL" value={ticker} onChange={(e) => setTicker(e.target.value)} className="mt-3 max-w-xs" />
               <DcfPanel ticker={valid ? ticker.trim().toUpperCase() : ""} />
             </TabsContent>
             <TabsContent value="manual"><ManualDcfPanel /></TabsContent>
+            <TabsContent value="reviews"><ValuationReviews /></TabsContent>
           </Tabs>
         )}
       </main>

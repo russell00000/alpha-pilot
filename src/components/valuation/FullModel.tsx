@@ -45,7 +45,8 @@ export default function FullModel({ m, exitSource }: { m: DcfModel; exitSource: 
           <Row label="Risk-free rate (10-yr Treasury)" value={fmtPct(w.risk_free_rate, 2)} />
           <Row label={`Beta (${w.beta_detail?.used === "bottom_up" ? "bottom-up" : w.beta_detail ? "Blume-adjusted" : "provider"})`} value={w.beta.toFixed(2)} />
           {w.beta_detail && <BetaBuild b={w.beta_detail} className="mb-2 rounded-md border border-border bg-secondary/30 p-2" />}
-          <Row label="Equity risk premium" value={fmtPct(w.equity_risk_premium, 1)} />
+          <Row label={`Equity risk premium (${w.erp_fallback === false && w.erp_as_of ? `implied, as of ${w.erp_as_of}` : "fallback"})`} value={fmtPct(w.equity_risk_premium, 2)}
+            tip={w.erp_fallback === false ? `${w.erp_source ?? "Damodaran implied ERP"}.` : "Market-implied ERP unavailable, so the 5.0% fallback is used."} />
           <Row label="Cost of equity" value={fmtPct(w.cost_of_equity, 2)} tip="Risk-free rate + beta × equity risk premium." />
           <Row label={`Cost of debt${w.cost_of_debt_estimated ? " (estimated)" : ""}`} value={fmtPct(w.cost_of_debt, 2)}
             tip={w.cost_of_debt_estimated ? "Interest expense isn't separately disclosed, so this is an estimate: risk-free rate + 1%." : "Risk-free rate + a synthetic credit spread from interest coverage (Damodaran table)."} />
