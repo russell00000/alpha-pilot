@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Build steps: first `python3 scripts/clean-upscale.py <720p> <1080p> media-src/intro/clip-N-clean.mp4` for each clip
+"""Current intro (one continuous take, no joins):
+  FILM_NATIVE=1 FILM_GRADE=0 FILM_CRF=24 python3 scripts/build-intro-film.py media-src/intro/oneshot/oneshot-h3.mp4
+Older three-clip build steps: first `python3 scripts/clean-upscale.py <720p> <1080p> media-src/intro/clip-N-clean.mp4` for each clip
 (the 1080p upscales contain made-up half-step frames), then run this on the three clean clips.
 
 Renders the homepage intro film as one smooth video (src/components/intro/FilmIntro.tsx).
@@ -27,7 +29,8 @@ DURATION = 15.0           # seconds of film after "Step inside"
 DOOR_END_S = 4.6          # source seconds (clip 1) by which the camera is through the door
 DOOR_SLOW = 1.15          # the approach to the door takes this much longer per unit of motion
 EASE = 0.09               # share of the film spent easing in, and again easing out
-STRENGTH = 0.85           # grade smoothing strength
+STRENGTH = float(os.environ.get("FILM_GRADE", "0.85"))  # grade smoothing strength (0 for the single take)
+NATIVE = os.environ.get("FILM_NATIVE") == "1"  # play the source at its own timing (the single continuous take)
 STAB_MOVE_S = 0.4         # camera path smoothing (translation/zoom), seconds: removes steps and jolts
 STAB_ROLL_S = 4.0         # roll smoothing, seconds: removes the side-to-side tilting
 STABILISE = False         # warping onto a smoothed path made parallax-heavy shots wobble; keep off
@@ -223,13 +226,17 @@ def main(specs):
         if u > 1 - e:  v = 1 - u; return 1 - (v * v / (2 * e)) / (1 - e)
         return (u - e / 2) / (1 - e)
 
-    n_out = int(DURATION * OUT_FPS)
-    src_pos = []
-    for k in range(n_out):
-        c = ramp(k / (n_out - 1))
-        j = int(np.clip(np.searchsorted(cost, c) - 1, 0, n - 2))
-        span = cost[j + 1] - cost[j]
-        src_pos.append(j + (c - cost[j]) / span if span > 0 else j)
+    if NATIVE:  # one continuous take with its own eased camera move: keep its timing, only add in-between frames
+        n_out = int((n - 1) / src_fps * OUT_FPS)
+        src_pos = [min(k * src_fps / OUT_FPS, n - 1.001) for k in range(n_out)]
+    else:
+        n_out = int(DURATION * OUT_FPS)
+        src_pos = []
+        for k in range(n_out):
+            c = ramp(k / (n_out - 1))
+            j = int(np.clip(np.searchsorted(cost, c) - 1, 0, n - 2))
+            span = cost[j + 1] - cost[j]
+            src_pos.append(j + (c - cost[j]) / span if span > 0 else j)
 
     # 5. synthesise frames with flow-based interpolation and encode
     gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
