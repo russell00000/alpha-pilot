@@ -189,3 +189,29 @@ describe("financial and curated peers", () => {
     expect(s.notes[0]).toContain("Mega-cap platform tech");
   });
 });
+
+describe("own-history comparability and two-stage start growth", () => {
+  const hist = { ev_ebitda: [2025, 2024, 2023, 2022, 2021].map((y, i) => ({ period: `${y}-12-31`, v: [30, 45, 55, 50, 40][i] })),
+    pe: [2025, 2024, 2023, 2022, 2021].map((y, i) => ({ period: `${y}-12-31`, v: [35, 60, 70, 65, 50][i] })) };
+  // Revenue 3x in 4 years (~32% CAGR), positive margins → high growth.
+  const fastYears = years([3000, 2000, 1500, 1200, 1000], [0.5, 0.45, 0.3, 0.25, 0.2], [900, 600, 300, 200, 150]);
+  test("fast growers don't use own-history multiples set on much smaller earnings", () => {
+    const r = buildValuation(baseInput({ years: fastYears, own_history: hist }));
+    expect(r.classification.type).toBe("high_growth");
+    const own = r.methods.find(m => m.id === "own_history")!;
+    expect(own.status).not.toBe("used");
+    expect(String(own.reason)).toMatch(/aren't comparable/);
+    expect(JSON.stringify(r)).not.toMatch(/NaN|Infinity/);
+  });
+  test("steady companies keep own-history multiples", () => {
+    const r = buildValuation(baseInput({ own_history: hist }));
+    expect(r.methods.find(m => m.id === "own_history")!.status).toBe("used");
+  });
+  test("two-stage DCF never starts from a boom-era CAGR above the cap", () => {
+    const seen: (number | null | undefined)[] = [];
+    const spy: DcfRunner = (p) => { seen.push(p.base_growth_override); return fakeDcf(p); };
+    buildValuation(baseInput({ years: years([3000, 1800, 1100, 700, 400], [0.55, 0.5, 0.35, 0.3, 0.25], [1200, 700, 300, 150, 60]), dcf: spy }));
+    expect(seen.length).toBeGreaterThan(0);
+    for (const g of seen) expect(g ?? 0).toBeLessThanOrEqual(0.3 + 1e-12);
+  });
+});

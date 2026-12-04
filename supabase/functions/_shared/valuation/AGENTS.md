@@ -7,3 +7,6 @@
 - Relative valuation anchors every non-financial type (config.ts DEFAULT_WEIGHTS): peer multiples (pure relative.ts growth/margin regression, plain median when < RELATIVE.min_regression_peers or R² < min_r2, clamped to the peer range) plus own-history multiples (Finnhub annual series); DCF is the cross-check. Forward vs trailing is never mixed per sub-multiple; cyclicals use mid-cycle earnings × through-cycle (7-year median) multiples only.
 - ERP is Damodaran's implied S&P 500 ERP (pure erp.ts parser, service-only erp_cache, ERP.fallback with a warning); results show its date.
 - Needs-review gate (reviewFor + review-gate.ts, REVIEW config) is applied at reply time from valuation_reviews so approvals need no recompute; public, screener and AI callers never see held numbers.
+- Own-history multiples get weight 0 when 5-year revenue CAGR > RELATIVE.history_max_revenue_cagr (multiples compress as earnings grow, so past multiples aren't comparable); cyclicals, financials, REITs and EV/Sales-only unprofitable growers are exempt.
+- Two-stage (10-year) DCFs start from the 5-year revenue CAGR capped at SANITY.two_stage_max_start_growth, so boom-era growth is never compounded for a decade.
+- RELATIVE.cyclical_blend_current (default off) blends through-cycle and current peer multiples for cyclicals; enable only after a live panel run.

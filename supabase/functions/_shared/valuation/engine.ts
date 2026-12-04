@@ -168,6 +168,7 @@ export function buildValuation(input: ValuationInput) {
   // DCF scenario runs (full reruns).
   const midCycle = type === "cyclical";
   const twoStage = SANITY.two_stage_types.includes(type);
+  const cappedStart = (g: number | null | undefined) => isNum(g) ? Math.min(g, SANITY.two_stage_max_start_growth) : g ?? null;
   // Cyclicals: the exit multiple is the peers' through-cycle EV/EBITDA, never a peak multiple on mid-cycle EBITDA.
   const exitBase = midCycle ? stats.ev_ebitda_mid.median : stats.ev_ebitda.median;
   const dcfRuns: Partial<Record<ScenarioName, DcfRun>> = {};
@@ -182,7 +183,7 @@ export function buildValuation(input: ValuationInput) {
           wacc_adjustment: spec.wacc_adjustment, exit_multiple: exitBase === null ? null : exitBase * spec.exit_multiple_factor,
           // Cyclicality-risk high-growth names keep their methods, but the bear case assumes mid-cycle margins.
           mid_cycle: midCycle || (name === "bear" && classification.metrics.cyclicality_risk),
-          two_stage: twoStage, base_growth_override: midCycle || twoStage ? classification.metrics.revenue_cagr : null, reverse: name === "base" });
+          two_stage: twoStage, base_growth_override: midCycle ? classification.metrics.revenue_cagr : twoStage ? cappedStart(classification.metrics.revenue_cagr) : null, reverse: name === "base" });
         if (name === "base") baseGrowth = run.base_revenue_growth;
         dcfRuns[name] = run;
       } catch (e) { dcfErrors[name] = e instanceof Error ? e.message : "DCF unavailable"; if (name === "base") break; }
@@ -222,7 +223,7 @@ export function buildValuation(input: ValuationInput) {
   const fwdRatio = isNum(t.forward_eps) && isNum(t.eps_ttm) && t.eps_ttm > 0 ? t.forward_eps / t.eps_ttm : null;
   const fwdBlocked = fwdRatio !== null && fwdRatio > SANITY.forward_vs_trailing_eps_max;
   const useForwardPe = !midCycle && !fwdBlocked && isNum(t.forward_eps) && t.forward_eps > 0 && stats.forward_pe.median !== null;
-  const peBasis = midCycle ? "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)" : useForwardPe ? "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)"
+  const peBasis = midCycle ? (RELATIVE.cyclical_blend_current ? "cyclical blend: half mid-cycle (company mid-cycle EPS × peers' 7-year median P/E), half current (TTM EPS × peers' TTM P/E)" : "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)") : useForwardPe ? "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)"
     : `trailing on both sides (company TTM EPS × peers' TTM P/E)${fwdBlocked ? `; forward EPS is ${fwdRatio!.toFixed(1)}× trailing (limit ${SANITY.forward_vs_trailing_eps_max}×), so forward P/E is not used` : "; forward estimates unavailable for the company or peers"}`;
   const peMult = midCycle ? peerMult("pe_mid", false, peBasis) : peerMult(useForwardPe ? "forward_pe" : "pe_ttm", true, peBasis);
   const evMult = midCycle ? peerMult("ev_ebitda_mid", false, "mid-cycle (company mid-cycle EBITDA × peers' 7-year median EV/EBITDA)") : peerMult("ev_ebitda", true, "trailing on both sides (forward EBITDA estimates not available on current data plan)");
@@ -230,6 +231,10 @@ export function buildValuation(input: ValuationInput) {
   const relParts: Record<string, (n: ScenarioName) => number> = midCycle ? {
     "P/E (mid-cycle)": apply(peMult, fewPeers("7-year median P/E"), fin(t.mid_cycle_eps), "mid-cycle EPS", false),
     "EV/EBITDA (mid-cycle)": apply(evMult, fewPeers("7-year median EV/EBITDA"), fin(t.mid_cycle_ebitda), "mid-cycle EBITDA", true),
+    ...(RELATIVE.cyclical_blend_current ? {
+      "P/E (current, trailing)": apply(peerMult("pe_ttm", false, "current: company TTM EPS × peers' TTM P/E (median)"), fewPeers("P/E"), fin(t.eps_ttm), "trailing EPS", false),
+      "EV/EBITDA (current, trailing)": apply(peerMult("ev_ebitda", false, "current: company TTM EBITDA × peers' TTM EV/EBITDA (median)"), fewPeers("EV/EBITDA"), fin(t.ebitda_ttm), "EBITDA", true),
+    } : {}),
   } : {
     [useForwardPe ? "P/E (forward)" : "P/E (trailing)"]: apply(peMult, fewPeers(useForwardPe ? "forward P/E" : "P/E"), useForwardPe ? fin(t.forward_eps) : fin(t.eps_ttm), useForwardPe ? "forward EPS" : "trailing EPS", false),
     "EV/EBITDA (trailing)": apply(evMult, fewPeers("EV/EBITDA"), fin(t.ebitda_ttm), "EBITDA", true),
@@ -257,7 +262,9 @@ export function buildValuation(input: ValuationInput) {
     : [H("ev_ebitda", "EV/EBITDA", fin(t.ebitda_ttm), "trailing EBITDA", true), H("pe", "P/E", fin(t.eps_ttm), "trailing EPS", false)];
   const own = blendOf(Object.fromEntries(histSpec));
   const histKeys: HistoryKey[] = type === "financial" ? ["pb", "pe"] : type === "reit" ? ["p_ffo", "pb"] : type === "unprofitable_growth" ? ["ev_sales"] : ["ev_ebitda", "pe"];
-  builders.own_history = { run: own.run, inputs: { years: histYears, basis: midCycle ? "through-cycle median multiple × mid-cycle earnings" : "median fiscal-year multiple × current trailing metric (trailing on both sides)",
+  const histCagr = classification.metrics.revenue_cagr;
+  const histNotComparable = !midCycle && type !== "financial" && type !== "reit" && type !== "unprofitable_growth" && isNum(histCagr) && histCagr > RELATIVE.history_max_revenue_cagr;
+  builders.own_history = { precheck: histNotComparable ? `Revenue grew ${((histCagr as number) * 100).toFixed(0)}% a year over the last 5 years, so past multiples were set on much smaller earnings and aren't comparable to today's; own-history multiples not used` : null, run: own.run, inputs: { years: histYears, basis: midCycle ? "through-cycle median multiple × mid-cycle earnings" : "median fiscal-year multiple × current trailing metric (trailing on both sides)",
     source: input.own_history_source ?? null, sub_methods: Object.fromEntries(histKeys.map(k => [k, histMult(k)?.info ?? null])),
     net_claims: netClaims, diluted_shares: shares, sub_method_notes: own.reasons } };
   builders.ev_sales = { run: apply(evSalesMult, fewPeers("ev_sales") + "; comps method dropped", fin(t.sales_ttm), "revenue", true), inputs: { target_sales_ttm: t.sales_ttm, basis: "trailing on both sides (forward revenue estimates not available on current data plan)",

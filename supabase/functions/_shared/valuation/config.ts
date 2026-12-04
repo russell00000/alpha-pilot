@@ -65,6 +65,15 @@ export const RELATIVE = {
   /** Own-history multiples: fiscal years used (cyclicals use the longer through-cycle window). */
   history_years: 5, cyclical_history_years: 7,
   min_history_years: 3,
+  /** Above this 5-year revenue CAGR, past multiples were set on much smaller earnings (multiples compress as
+   *  earnings grow), so own-history multiples are not comparable and get weight 0. Cyclicals (through-cycle),
+   *  financials, REITs and EV/Sales-only unprofitable growers are exempt. */
+  history_max_revenue_cagr: 0.25,
+  /** Cyclicals: blend through-cycle (mid-cycle earnings × 7-year median multiples) with current (trailing
+   *  earnings × peers' current trailing multiples) in equal parts, so a peak or trough isn't judged on
+   *  through-cycle numbers alone. Off by default: turn on only after a live panel run confirms peers' current
+   *  multiples are compressed at the peak (otherwise peak earnings × rich multiples can return). */
+  cyclical_blend_current: false,
 } as const;
 
 /** Equity risk premium: Damodaran's monthly implied S&P 500 ERP, cached; flat fallback with a warning. */
@@ -166,4 +175,7 @@ export const SANITY = {
   reverse_dcf_gap: 0.15,
   /** Two-stage 10-year DCF (years 6–10 fade to terminal growth) for these types. */
   two_stage_types: ["stable_compounder", "mature", "high_growth"] as CompanyType[],
+  /** Two-stage (10-year) DCFs start from the 5-year revenue CAGR capped here, so a boom-era CAGR (e.g. 68%)
+   *  is never compounded for a decade. */
+  two_stage_max_start_growth: 0.3,
 } as const;
