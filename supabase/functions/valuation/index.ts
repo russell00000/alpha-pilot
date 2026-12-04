@@ -323,6 +323,7 @@ Deno.serve(async (req) => {
       net_claims_detail: parts ? { ...parts, formula: "debt + preferred + NCI − cash − investments", tags: Object.fromEntries(Object.entries(bridge).filter(([k]) => k !== "notes").map(([k, v]) => [k, (v as FinancialValue | null)?.tag ?? null])), notes: bridge.notes ?? [] } : undefined,
       target, own_history, own_history_source: "Finnhub annual series (fiscal-year-end price ÷ reported fundamentals)" + (type === "reit" ? "; P/FFO = P/E × net income ÷ SEC FFO" : ""),
       equity_risk_premium: { rate: erp.rate, as_of: erp.as_of, source: erp.source, fallback: erp.fallback },
+      risk_free_rate: treasury?.rate ?? null,
       target_inputs_source: {
         revenue_growth: "Finnhub revenue growth TTM YoY (same source as peers)", ebit_margin: "Finnhub operating margin TTM (same source as peers)", eps_ttm: "Finnhub epsTTM", forward_eps: "price ÷ Finnhub forwardPE", bvps: "Finnhub book value per share (latest quarter)",
         ebitda_ttm: "Finnhub enterprise value ÷ EV/EBITDA TTM", sales_ttm: "Finnhub enterprise value ÷ EV/Revenue TTM",

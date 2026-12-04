@@ -90,8 +90,11 @@ describe("engine", () => {
     const comps = r.methods.find(m => m.id === "relative_peers")!;
     expect(comps.weight).toBe(1); // own history has no series in this fixture
     expect(r.methods.find(m => m.id === "dcf_gordon")!.reason).toBe("Missing audited capex");
-    expect(r.weights.renormalization_notes.length).toBe(3);
-    expect(r.confidence.level).toBe("Low");
+    // Gordon DCF and own history are zero-weight cross-checks (no re-allocation note); the exit-multiple DCF and the
+    // forward exit (no peer forward P/E in this fixture) are the two weighted methods that dropped.
+    expect(r.weights.renormalization_notes.length).toBe(2);
+    // Peers alone still carry 55% of default weight (completeness 0.55), so confidence is lowered one step, to Medium.
+    expect(r.confidence.level).toBe("Medium");
   });
   test("bank uses P/B and P/E plus own-history P/B and P/E, equity-direct", () => {
     const r = buildValuation(baseInput({ sic: 6021, dcf: null }));
@@ -203,9 +206,10 @@ describe("own-history comparability and two-stage start growth", () => {
     expect(String(own.reason)).toMatch(/aren't comparable/);
     expect(JSON.stringify(r)).not.toMatch(/NaN|Infinity/);
   });
-  test("steady companies keep own-history multiples", () => {
+  test("steady companies still compute own-history multiples, as a zero-weight cross-check", () => {
     const r = buildValuation(baseInput({ own_history: hist }));
-    expect(r.methods.find(m => m.id === "own_history")!.status).toBe("used");
+    const own = r.methods.find(m => m.id === "own_history")!;
+    expect(own.status).toBe("cross_check"); expect(own.weight).toBe(0); expect(own.value_per_share).not.toBeNull();
   });
   test("two-stage DCF never starts from a boom-era CAGR above the cap", () => {
     const seen: (number | null | undefined)[] = [];
@@ -230,5 +234,44 @@ describe("cash-conversion peer multiple", () => {
     const r = buildValuation(baseInput({ peers }));
     const info = (r.methods.find(m => m.id === "relative_peers")!.inputs.sub_methods as Record<string, { median?: number } | null>).p_fcf;
     expect(info?.median).toBe(32.5);
+  });
+});
+
+describe("v4: peer comparables + forward exit multiple", () => {
+  const fwdPeers = [{ ticker: "A", market_cap: 1, pe_ttm: 18, forward_pe: 16, ev_ebitda: 12, pb: 3 }, { ticker: "B", market_cap: 1, pe_ttm: 22, forward_pe: 20, ev_ebitda: 14, pb: 4 },
+    { ticker: "C", market_cap: 1, pe_ttm: 20, forward_pe: 18, ev_ebitda: 13, pb: 5 }, { ticker: "D", market_cap: 1, pe_ttm: 20, forward_pe: 18, ev_ebitda: 13, pb: 4 }];
+  const fwd = (over: Partial<ValuationInput> = {}) => baseInput({ peers: fwdPeers, risk_free_rate: 0.04, equity_risk_premium: { rate: 0.05, as_of: null, source: "test", fallback: false }, ...over });
+  test("forward exit = NTM EPS × (1 + faded implied growth) × peers' forward P/E ÷ (1 + cost of equity)", () => {
+    const r = buildValuation(fwd());
+    const m = r.methods.find(x => x.id === "forward_exit")!;
+    expect(m.status).toBe("used");
+    // implied growth 6/5 − 1 = 20%, faded × 0.6 = 12%; peers' forward P/E median 18; ke = 4% + 1.1 × 5% = 9.5%.
+    expect(m.value_per_share!).toBeCloseTo(6 * 1.12 * 18 / 1.095, 6);
+    expect(m.inputs.year2_growth).toBeCloseTo(0.12, 12);
+    expect(m.scenarios.bear!).toBeLessThan(m.scenarios.base!); expect(m.scenarios.base!).toBeLessThan(m.scenarios.bull!);
+  });
+  test("weights: peers 55%, forward exit 30%, exit-multiple DCF 15%; Gordon and own history are cross-checks", () => {
+    const r = buildValuation(fwd());
+    const w = Object.fromEntries(r.methods.map(m => [m.id, m.weight]));
+    expect(w.relative_peers).toBeCloseTo(0.55, 9); expect(w.forward_exit).toBeCloseTo(0.3, 9); expect(w.dcf_exit).toBeCloseTo(0.15, 9);
+    expect(w.dcf_gordon).toBe(0); expect(r.methods.find(m => m.id === "dcf_gordon")!.status).toBe("cross_check");
+  });
+  test("forward P/E carries half the peer blend", () => {
+    const r = buildValuation(fwd());
+    const peers = r.methods.find(m => m.id === "relative_peers")!;
+    // forward P/E part: 6 × 18 = 108 (growth regression falls back to the median with < 6 peers).
+    // trailing parts: EV/EBITDA (13 × 80 − 50) / 10 = 99; EV/Sales and P/FCF have no peer data → dropped.
+    expect(peers.value_per_share!).toBeCloseTo(0.5 * 108 + 0.5 * 99, 6);
+  });
+  test("growth beyond the clamp and missing cost of equity are handled", () => {
+    const hot = buildValuation(fwd({ target: { ...baseInput().target, eps_ttm: 4, forward_eps: 9 } }));   // implied +125% → capped 60%, faded 36% → capped 30%
+    expect(hot.methods.find(m => m.id === "forward_exit")!.inputs.year2_growth).toBeCloseTo(0.3, 12);
+    const noRf = buildValuation(fwd({ risk_free_rate: null }));
+    expect(noRf.methods.find(m => m.id === "forward_exit")!.reason).toMatch(/Cost of equity unavailable/);
+    expect(JSON.stringify(hot)).not.toMatch(/NaN|Infinity/);
+  });
+  test("forward EPS far above trailing blocks the exit multiple", () => {
+    const r = buildValuation(fwd({ target: { ...baseInput().target, eps_ttm: 1, forward_eps: 6 } }));
+    expect(r.methods.find(m => m.id === "forward_exit")!.reason).toMatch(/limit/);
   });
 });

@@ -55,14 +55,15 @@ describe("own-history multiples", () => {
 });
 
 describe("relative-first engine", () => {
-  test("stable compounder weights: peers 35%, own history 25%, DCF 40%", () => {
+  test("stable compounder weights (v4): peers + exit multiples carry fair value; own history and Gordon are cross-checks", () => {
     const own = { ev_ebitda: [20, 21, 22, 23, 24].map((v, i) => ({ period: `${2025 - i}-12-31`, v })), pe: [20, 20, 20, 20, 20].map((v, i) => ({ period: `${2025 - i}-12-31`, v })) };
     const r = buildValuation(input({ own_history: own }));
     expect(r.classification.type).toBe("stable_compounder");
     const w = Object.fromEntries(r.methods.map(m => [m.id, m.weight]));
-    expect(w.relative_peers).toBeCloseTo(0.35, 9); expect(w.own_history).toBeCloseTo(0.25, 9); expect(w.dcf_gordon + w.dcf_exit).toBeCloseTo(0.4, 9);
-    // Own history: (22 × 50)/10 = 110 and 20 × 5 = 100 → 105.
-    expect(r.methods.find(m => m.id === "own_history")!.value_per_share).toBeCloseTo(105, 9);
+    expect(w.own_history).toBe(0); expect(w.dcf_gordon).toBe(0);
+    const used = r.methods.filter(m => m.weight > 0).map(m => m.id).sort();
+    expect(used.every(id => ["relative_peers", "forward_exit", "dcf_exit"].includes(id))).toBe(true);
+    expect(r.methods.reduce((s, m) => s + m.weight, 0)).toBeCloseTo(1, 9);
   });
   test("forward P/E is used only with forward on both sides; trailing EV multiples are labelled", () => {
     const r = buildValuation(input());

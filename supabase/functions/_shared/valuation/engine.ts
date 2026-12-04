@@ -1,4 +1,4 @@
-import { ANALYST_TARGETS_UNAVAILABLE, CONFIDENCE, DEFAULT_WEIGHTS, PEERS, RELATIVE, RELATIVE_METHODS, REVIEW, RISK, SCENARIOS, SCENARIO_PROBABILITIES, VERDICT,
+import { ANALYST_TARGETS_UNAVAILABLE, CONFIDENCE, DEFAULT_WEIGHTS, ERP, FORWARD_EXIT, PEERS, RELATIVE, RELATIVE_METHODS, REVIEW, RISK, SCENARIOS, SCENARIO_PROBABILITIES, VERDICT,
   type CompanyType, type MethodId, type ScenarioName, type ScenarioSpec } from "./config.ts";
 import { classifyWithHysteresis, type Classification, type YearRow } from "./classify.ts";
 import { SANITY } from "./config.ts";
@@ -51,6 +51,8 @@ export interface ValuationInput {
   own_history?: Partial<Record<HistoryKey, SeriesPoint[]>>; own_history_source?: string;
   /** Equity risk premium used in the DCF (reported in the result). */
   equity_risk_premium?: { rate: number; as_of: string | null; source: string; fallback: boolean } | null;
+  /** 10-year Treasury yield (decimal) for the forward exit-multiple discount rate. */
+  risk_free_rate?: number | null;
   target_inputs_source?: Record<string, string>;
   peers: PeerMetrics[]; peer_notes?: string[]; peer_selection?: Record<string, unknown>;
   dcf: DcfRunner | null; dcf_unavailable_reason?: string | null;
@@ -64,7 +66,7 @@ const LABELS: Record<MethodId, string> = {
   dcf_gordon: "DCF (Gordon growth)", dcf_exit: "DCF (exit multiple)", peer_comps: "Peer comps (P/E, EV/EBITDA)",
   forward_multiples: "Forward multiples (forward P/E, EV/EBITDA)", ev_ebitda: "EV/EBITDA comps", ev_sales: "EV/Sales comps",
   pb: "Price / book comps", pe: "Price / earnings comps", p_ffo: "Price / FFO comps",
-  relative_peers: "Peer multiples (P/E, EV/EBITDA, EV/Sales)", own_history: "Own historical multiples",
+  relative_peers: "Peer multiples (P/E, EV/EBITDA, EV/Sales)", own_history: "Own historical multiples", forward_exit: "Exit multiple (2-year forward EPS × peers' forward P/E)",
 };
 const SCENARIO_NAMES: ScenarioName[] = ["bear", "base", "bull"];
 const fin = (v: unknown): number | null => isNum(v) ? v : null;
@@ -246,10 +248,52 @@ export function buildValuation(input: ValuationInput) {
     // price / free cash flow compares what each business actually converts to cash.
     "P/FCF (trailing)": apply(pfcfMult, fewPeers("P/FCF"), fcfPerShare, "free cash flow per share", false),
   };
-  const rel = blendOf(relParts);
+  // Forward P/E carries RELATIVE.forward_pe_blend_weight of the peer blend (the only forward-looking peer multiple);
+  // the trailing sub-multiples split the rest. Unavailable parts drop out and the remaining weights re-normalize.
+  const fwdLabel = useForwardPe && !midCycle ? "P/E (forward)" : null;
+  const rel = (() => {
+    const reasons: string[] = [];
+    return { reasons, run: (name: ScenarioName) => {
+      let fwdV: number | null = null; const trailing: number[] = [];
+      for (const [label, fn] of Object.entries(relParts)) {
+        try { const v = fn(name); if (isNum(v)) { if (label === fwdLabel) fwdV = v; else trailing.push(v); } } catch (e) { if (name === "base") reasons.push(`${label}: ${(e as Error).message}`); }
+      }
+      const tAvg = trailing.length ? trailing.reduce((a, b) => a + b, 0) / trailing.length : null;
+      if (fwdV !== null && tAvg !== null) return RELATIVE.forward_pe_blend_weight * fwdV + (1 - RELATIVE.forward_pe_blend_weight) * tAvg;
+      const only = fwdV ?? tAvg;
+      if (only === null) throw new Error(reasons.join("; ") || "No sub-multiple available");
+      return only;
+    } };
+  })();
   builders.relative_peers = { run: rel.run, inputs: { pe_basis: peBasis, mid_cycle: midCycle, target_eps_ttm: t.eps_ttm, target_forward_eps: t.forward_eps, target_ebitda_ttm: t.ebitda_ttm, target_sales_ttm: t.sales_ttm,
     target_mid_cycle_eps: t.mid_cycle_eps ?? null, target_mid_cycle_ebitda: t.mid_cycle_ebitda, target_revenue_growth: t.revenue_growth ?? null, target_ebit_margin: t.ebit_margin ?? null,
     net_claims: netClaims, diluted_shares: shares, sub_methods: { pe: peMult?.info ?? null, ev_ebitda: evMult?.info ?? null, ev_sales: midCycle ? null : evSalesMult?.info ?? null, p_fcf: midCycle ? null : pfcfMult?.info ?? null }, sub_method_notes: rel.reasons } };
+  // ---- Forward exit multiple: where the stock should trade in a year if it earns what analysts expect and is priced
+  // like its peers. Year-2 EPS = next-twelve-months EPS × (1 + faded implied growth); value in a year = year-2 EPS ×
+  // peers' forward P/E (growth-adjusted, the exit multiple); discounted one year at the cost of equity.
+  const fwdPeMult = !fwdBlocked && isNum(t.forward_eps) && t.forward_eps > 0 && stats.forward_pe.median !== null
+    ? peerMult("forward_pe", !midCycle, midCycle ? "peers' forward P/E (median; current-cycle view)" : "peers' forward P/E, growth-adjusted") : null;
+  const impliedG = fwdRatio !== null ? Math.min(FORWARD_EXIT.implied_growth_max, Math.max(FORWARD_EXIT.implied_growth_min, fwdRatio - 1)) : null;
+  const g2Source = impliedG !== null ? "faded analyst-implied EPS growth (forward ÷ trailing EPS)" : isNum(t.revenue_growth) ? "faded trailing revenue growth (trailing EPS unavailable)" : null;
+  const g2Base = impliedG !== null ? impliedG * FORWARD_EXIT.fade : isNum(t.revenue_growth) ? t.revenue_growth * FORWARD_EXIT.fade : null;
+  const g2 = g2Base === null ? null : Math.min(FORWARD_EXIT.year2_growth_max, Math.max(FORWARD_EXIT.year2_growth_min, g2Base));
+  const rf = fin(input.risk_free_rate), erpRate = input.equity_risk_premium?.rate ?? ERP.fallback, keBeta = fin(input.beta);
+  const ke = rf !== null && keBeta !== null ? Math.min(FORWARD_EXIT.ke_max, Math.max(FORWARD_EXIT.ke_min, rf + keBeta * erpRate)) : null;
+  builders.forward_exit = {
+    precheck: fwdBlocked ? `Forward EPS is ${fwdRatio!.toFixed(1)}× trailing (limit ${SANITY.forward_vs_trailing_eps_max}×); exit multiple not used`
+      : !(isNum(t.forward_eps) && t.forward_eps > 0) ? "Next-twelve-months EPS estimate unavailable or nonpositive"
+      : !fwdPeMult ? fewPeers("forward P/E") : g2 === null ? "No growth basis for year-2 EPS" : ke === null ? "Cost of equity unavailable (risk-free rate or beta missing)" : null,
+    run: (name: ScenarioName) => {
+      const spec = SCENARIOS[name];
+      const g = (g2 as number) + (name === "base" ? 0 : scenarioGrowthShift(spec, g2 as number));
+      const eps2 = (t.forward_eps as number) * (1 + g);
+      const mult = fwdPeMult!.base * spec.exit_multiple_factor;
+      return (eps2 * mult) / (1 + (ke as number) + spec.wacc_adjustment);
+    },
+    inputs: { forward_eps: t.forward_eps, trailing_eps: t.eps_ttm, implied_growth: impliedG, year2_growth: g2, year2_growth_source: g2Source, year2_eps: isNum(t.forward_eps) && g2 !== null ? t.forward_eps * (1 + g2) : null,
+      exit_multiple: fwdPeMult?.base ?? null, exit_multiple_info: fwdPeMult?.info ?? null, cost_of_equity: ke, risk_free_rate: rf, beta: keBeta, equity_risk_premium: erpRate,
+      formula: "value = next-twelve-months EPS × (1 + year-2 growth) × peers' forward P/E ÷ (1 + cost of equity)" },
+  };
 
   // Own-history multiples: the company's median fiscal-year multiple (25th–75th percentile for bear/bull) applied to current metrics.
   const histYears = midCycle ? RELATIVE.cyclical_history_years : RELATIVE.history_years;

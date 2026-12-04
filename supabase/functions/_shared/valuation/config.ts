@@ -2,7 +2,7 @@
 // shift lives here so the engine stays deterministic and auditable.
 // All ratios are decimals (0.15 = 15%).
 export type CompanyType = "financial" | "reit" | "stable_compounder" | "high_growth" | "unprofitable_growth" | "cyclical" | "mature";
-export type MethodId = "dcf_gordon" | "dcf_exit" | "peer_comps" | "forward_multiples" | "ev_ebitda" | "ev_sales" | "pb" | "pe" | "p_ffo" | "relative_peers" | "own_history";
+export type MethodId = "dcf_gordon" | "dcf_exit" | "peer_comps" | "forward_multiples" | "ev_ebitda" | "ev_sales" | "pb" | "pe" | "p_ffo" | "relative_peers" | "own_history" | "forward_exit";
 
 export const CLASSIFICATION = {
   /** Annual fiscal years used for classification metrics. */
@@ -41,21 +41,37 @@ export const CLASSIFICATION = {
 } as const;
 
 /**
- * Default method weights by company type. Relative valuation (peer multiples + own-history multiples) anchors
- * every non-financial type; the DCF is a cross-check. A type's DCF share splits 60/40 Gordon growth / exit multiple.
- * Cyclicals: mid-cycle earnings × mid-cycle multiples (peers' and own through-cycle medians) and mid-cycle DCF margins.
+ * Default method weights by company type (v4: peer comparables + exit multiples).
+ * Fair value comes from what the market pays for comparable companies:
+ *  - relative_peers: peer multiples (forward P/E carries half the blend, then EV/EBITDA, EV/Sales, P/FCF);
+ *  - forward_exit: analysts' next-year EPS rolled one more year at a faded implied growth rate, priced at the
+ *    peers' forward P/E (the exit multiple) and discounted one year at the cost of equity;
+ *  - dcf_exit: DCF whose terminal value is the peers' EV/EBITDA (an exit multiple, never the company's own).
+ * The Gordon-growth DCF and own-history multiples are cross-checks (weight 0): shown, never moving fair value.
+ * Cyclicals: peers are mid-cycle × through-cycle; forward_exit adds the current-cycle view on the same footing.
  */
 export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, number>>> = {
-  stable_compounder: { relative_peers: 0.35, own_history: 0.25, dcf_gordon: 0.24, dcf_exit: 0.16 },
-  mature: { relative_peers: 0.35, own_history: 0.25, dcf_gordon: 0.24, dcf_exit: 0.16 },
-  high_growth: { relative_peers: 0.45, own_history: 0.3, dcf_gordon: 0.15, dcf_exit: 0.1 },
-  cyclical: { relative_peers: 0.4, own_history: 0.3, dcf_gordon: 0.18, dcf_exit: 0.12 },
+  stable_compounder: { relative_peers: 0.55, forward_exit: 0.3, dcf_exit: 0.15, dcf_gordon: 0, own_history: 0 },
+  mature: { relative_peers: 0.55, forward_exit: 0.3, dcf_exit: 0.15, dcf_gordon: 0, own_history: 0 },
+  high_growth: { relative_peers: 0.5, forward_exit: 0.4, dcf_exit: 0.1, dcf_gordon: 0, own_history: 0 },
+  cyclical: { relative_peers: 0.45, forward_exit: 0.3, dcf_exit: 0.25, dcf_gordon: 0, own_history: 0 },
   unprofitable_growth: { ev_sales: 0.6, own_history: 0.4 },
-  // Financials and REITs keep their peer methods; own-history P/B (and P/E, or P/FFO for REITs) is added.
-  financial: { pb: 0.4, pe: 0.4, own_history: 0.2 },
+  // Financials and REITs keep their peer methods; own history is a small anchor.
+  financial: { pb: 0.45, pe: 0.45, own_history: 0.1 },
   reit: { p_ffo: 0.55, pb: 0.25, own_history: 0.2 },
 };
-export const RELATIVE_METHODS: MethodId[] = ["relative_peers", "own_history", "ev_sales", "pb", "pe", "p_ffo"];
+/** Forward exit-multiple method. */
+export const FORWARD_EXIT = {
+  /** Analyst-implied next-year EPS growth (forward EPS ÷ trailing EPS − 1) is clamped to this range… */
+  implied_growth_min: -0.3, implied_growth_max: 0.6,
+  /** …then faded for the second year (year-2 growth = fade × implied growth)… */
+  fade: 0.6,
+  /** …and clamped again. Without trailing EPS, the same fade applies to revenue growth. */
+  year2_growth_min: -0.1, year2_growth_max: 0.3,
+  /** Cost of equity (risk-free + beta × ERP) is kept inside this range. */
+  ke_min: 0.06, ke_max: 0.14,
+} as const;
+export const RELATIVE_METHODS: MethodId[] = ["relative_peers", "forward_exit", "own_history", "ev_sales", "pb", "pe", "p_ffo"];
 
 export const RELATIVE = {
   /** Growth/quality regression needs at least this many peers with growth and EBIT margin… */
@@ -74,6 +90,9 @@ export const RELATIVE = {
    *  through-cycle numbers alone. Off by default: turn on only after a live panel run confirms peers' current
    *  multiples are compressed at the peak (otherwise peak earnings × rich multiples can return). */
   cyclical_blend_current: false,
+  /** Share of the peer blend carried by forward P/E when it is used (the only forward-looking peer multiple on the
+   *  current data plan); the trailing sub-multiples split the rest equally. */
+  forward_pe_blend_weight: 0.5,
 } as const;
 
 /** Equity risk premium: Damodaran's monthly implied S&P 500 ERP, cached; flat fallback with a warning. */
