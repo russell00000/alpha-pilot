@@ -1,4 +1,5 @@
 import type { CompanyType } from "../_shared/valuation/config.ts";
+import { curatedPeersFor } from "../_shared/valuation/curated-peers.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { toPublicValuation } from "../_shared/valuation/public.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -185,7 +186,9 @@ Deno.serve(async (req) => {
     const override = parsed.data.peers?.map(s => s.toUpperCase().replace(/\./g, "-"));
     const clean = (list: unknown) => [...new Set((Array.isArray(list) ? list : []).filter((s): s is string => typeof s === "string" && s !== ticker))];
     // Curated peer sets apply right after a user override and before automated screens.
-    const { data: curated } = override ? { data: null } : await db.from("peer_sets").select("peers,rationale,updated_at").eq("ticker", ticker).maybeSingle();
+    // Table row first (ops can override without a deploy), then the reviewed list in code.
+    const { data: tableRow } = override ? { data: null } : await db.from("peer_sets").select("peers,rationale,updated_at").eq("ticker", ticker).maybeSingle();
+    const curated = override ? null : tableRow?.peers?.length ? tableRow : curatedPeersFor(ticker);
     const curatedList = curated?.peers?.length ? clean(curated.peers.map((s: string) => s.toUpperCase().replace(/\./g, "-"))) : null;
     const fixedList = override ?? curatedList;
     const financialTarget = isFinancialSic(sic);
