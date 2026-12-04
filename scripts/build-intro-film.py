@@ -33,12 +33,50 @@ STAB_ROLL_S = 4.0         # roll smoothing, seconds: removes the side-to-side ti
 STABILISE = False         # warping onto a smoothed path made parallax-heavy shots wobble; keep off
 MAX_CROP = 1.12           # most we zoom in to hide the stabilised edges
 # pace per stretch of source (start..end seconds of the joined source, multiplier < 1 = quicker)
-PACE = [(3.3, 6.3, 0.45),   # light flare in the doorway
-        (6.3, 7.6, 0.6),    # street beat before the rise
-        (7.6, 14.8, 0.42)]  # climb up the buildings
+PACE = [(3.3, 6.0, 0.5),    # light flare in the doorway (flow under-reads the glow, so this stays modest)
+        (6.0, 7.4, 0.62),   # street
+        (7.4, 12.0, 0.6),   # climb
+        (12.0, 99, 1.35)]   # over the skyline: stay as gentle as the hand-over, then settle
+PACE_BLEND_S = 1.0          # neighbouring stretches blend over about this long, so speed never steps
+JOIN_EASE = [0.9, 1.4]            # at each clip join the camera eases to 1/(1+JOIN_EASE) of cruise speed ...
+JOIN_EASE_S = 0.65          # ... over about this long either side, turning during the dissolve
 
 
-XF = [12, 24]  # cross-dissolve frames at each join (street->climb, rooftops->dusk)
+# Joins where the shots are framed differently: an A->B similarity [[s,0,tx],[0,s,ty]] at 1600x900, from landmarks
+# (One World Trade Center spire tip and roof: climb end (1060,55)/(1060,140) -> dusk (1053,35)/(1052,95)).
+JOIN_ALIGN = {1: (0.705, 305.7, -3.8)}
+RELAX = 50  # frames after a dissolve over which the incoming shot eases from the matched framing to its own
+XF = [20, 30]  # cross-dissolve frames at each join (street->climb, rooftops->dusk)
+
+
+def skyline_align(a, b):
+    """Similarity (scale, angle, shift about the centre) that lines frame a up with frame b on the upper half of
+    the picture (the skyline), or None if the two do not match well enough."""
+    sift = cv2.SIFT_create(3000)
+    mask = np.zeros(a.shape[:2], np.uint8); mask[: int(a.shape[0] * 0.58)] = 255
+    ka, da = sift.detectAndCompute(cv2.cvtColor(a, cv2.COLOR_BGR2GRAY), mask)
+    kb, db = sift.detectAndCompute(cv2.cvtColor(b, cv2.COLOR_BGR2GRAY), mask)
+    if da is None or db is None:
+        return None
+    good = [x for x, y in cv2.BFMatcher().knnMatch(da, db, k=2) if x.distance < 0.75 * y.distance]
+    if len(good) < 40:
+        return None
+    pa = np.float32([ka[g.queryIdx].pt for g in good]); pb = np.float32([kb[g.trainIdx].pt for g in good])
+    M, inl = cv2.estimateAffinePartial2D(pa, pb, ransacReprojThreshold=4, maxIters=5000)
+    if M is None or inl.sum() < 30:
+        return None
+    c = np.array([a.shape[1] / 2, a.shape[0] / 2])
+    sc = np.hypot(M[0, 0], M[1, 0]); th = np.arctan2(M[1, 0], M[0, 0]); sh = M[:, :2] @ c + M[:, 2] - c
+    print(f"join aligned on skyline: scale {sc:.3f}, angle {np.degrees(th):.2f} deg, shift {sh.round(1)}")
+    return sc, th, sh, c
+
+
+def partial(al, w):
+    """Matrix for fraction w (0..1, may be negative) of an alignment, about the centre."""
+    sc, th, sh, c = al
+    k = sc ** w; a = th * w
+    R = np.array([[k * np.cos(a), -k * np.sin(a)], [k * np.sin(a), k * np.cos(a)]])
+    return np.hstack([R, (c - R @ c + sh * w)[:, None]]).astype(np.float32)
 
 
 def frames_of(specs):
@@ -56,9 +94,22 @@ def frames_of(specs):
             if not ok or (limit is not None and i >= limit):
                 break
             f = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
+            if k > 0 and i == 0:
+                if k - 1 in JOIN_ALIGN:
+                    sc_, tx_, ty_ = JOIN_ALIGN[k - 1]; c_ = np.array([W / 2, H / 2])
+                    al = (sc_, 0.0, sc_ * c_ + np.array([tx_, ty_]) - c_, c_)
+                else:
+                    al = skyline_align(pending[-1], f) if pending else None
+            if k > 0 and al is not None and i < len(pending) + RELAX:
+                # keep both shots registered: the incoming shot starts at the outgoing framing and eases to its own
+                u = (i + 1) / (len(pending) + RELAX + 1); u = u * u * (3 - 2 * u)
+                f = cv2.warpAffine(f, partial(al, u - 1), (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
             if k > 0 and i < len(pending):
                 w = (i + 1) / (len(pending) + 1); w = w * w * (3 - 2 * w)
-                f = cv2.addWeighted(pending[i], 1 - w, f, w, 0); flag = True
+                a_ = pending[i]
+                if al is not None:
+                    a_ = cv2.warpAffine(a_, partial(al, u), (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+                f = cv2.addWeighted(a_, 1 - w, f, w, 0); flag = True
             else:
                 flag = False
             held.append((f, fps, flag))
@@ -157,7 +208,11 @@ def main(specs):
     t_src = np.arange(n) / src_fps
     pace = np.ones(n)
     for a, b, f in PACE: pace[(t_src >= a) & (t_src < b)] = f
-    pace = gaussian_filter1d(pace, src_fps * 0.5, mode="nearest")
+    pace = gaussian_filter1d(pace, src_fps * PACE_BLEND_S, mode="nearest")
+    runs = np.flatnonzero(np.diff(np.r_[0, blend.astype(int), 0]))
+    for jn, (a0, b0) in enumerate(zip(runs[::2], runs[1::2])):
+        tj = (a0 + b0 - 1) / 2 / src_fps
+        pace *= 1 + JOIN_EASE[jn] * np.exp(-0.5 * ((t_src - tj) / JOIN_EASE_S) ** 2)
     slow = np.where(np.arange(n) < DOOR_END_S * src_fps, DOOR_SLOW, 1.0)
     slow = gaussian_filter1d(slow, src_fps * 0.6, mode="nearest")        # no sudden change of pace
     cost = np.cumsum(m * slow * pace); cost = (cost - cost[0]) / (cost[-1] - cost[0])   # 0..1 "time budget" per source frame
