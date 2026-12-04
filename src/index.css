@@ -408,3 +408,11 @@ textarea[class*="placeholder:text-muted-foreground/"]::placeholder { color: hsl(
   .r-reveal { opacity: 1; filter: none; transform: none; }
   .r-type { width: auto; }
 }
+
+/* Homepage hero sits on a moving skyline: no backdrop blur over it (a moving layer under blur re-blurs every frame). */
+.r-hero .r-input, .r-hero .r-pill-glass, .r-hero .r-widget-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.r-hero .r-input { background: rgba(8, 9, 10, 0.78); }
+.r-hero .r-widget-glass { background: rgba(10, 11, 12, 0.82); }
+.r-drift { animation: r-drift 40s ease-in-out infinite alternate; will-change: transform; }
+@keyframes r-drift { from { transform: scale(1.04) translate3d(-0.6%, 0, 0); } to { transform: scale(1.1) translate3d(0.8%, -0.6%, 0); } }
+@media (prefers-reduced-motion: reduce) { .r-drift { animation: none; } }
