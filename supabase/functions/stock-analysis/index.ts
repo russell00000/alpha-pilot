@@ -15,6 +15,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const Body = z.object({ symbol: z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/) }).passthrough();
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
+// Headlines that are themselves buy/sell calls are excluded so the AI never echoes a rating.
+const RATING_HEADLINE = /\b(strong\s+)?(buy|sell|hold)\b|\bprice\s+target\b|\bupgrade|\bdowngrade/i;
+
 async function headlines(ticker: string) {
   const key = Deno.env.get("FINNHUB_API_KEY");
   if (!key) return [];
@@ -23,7 +26,7 @@ async function headlines(ticker: string) {
     const r = await boundedFetch(`https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(ticker)}&from=${d(from)}&to=${d(to)}&token=${key}`);
     if (!r.ok) { await r.body?.cancel(); return []; }
     const items = await r.json();
-    return (Array.isArray(items) ? items : []).filter((n) => n?.headline && n?.datetime).slice(0, 8)
+    return (Array.isArray(items) ? items : []).filter((n) => n?.headline && n?.datetime && !RATING_HEADLINE.test(String(n.headline))).slice(0, 8)
       .map((n) => ({ headline: String(n.headline).slice(0, 220), source: String(n.source ?? "Unknown"), date: new Date(n.datetime * 1000).toISOString().slice(0, 10), url: typeof n.url === "string" ? n.url : null }));
   } catch { return []; }
 }

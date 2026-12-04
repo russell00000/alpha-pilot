@@ -1,11 +1,11 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Filter, Search, TrendingUp, TrendingDown, Loader2, RefreshCw, ArrowUpDown, ArrowUp, ArrowDown, SlidersHorizontal, X, ChevronLeft, ChevronRight, Info } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Filter, Search, TrendingUp, TrendingDown, Loader2, RefreshCw, ArrowUpDown, ArrowUp, ArrowDown, SlidersHorizontal, X, ChevronLeft, ChevronRight } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { fmtSignedPct } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import financeBg from "@/assets/finance-bg.jpg";
@@ -41,7 +41,8 @@ type ScreenerRow = {
   fifty_two_week_low: number | null;
   technical_score: number | null;
   combined_score: number | null;
-  rating: "strong_buy" | "buy" | "hold" | "sell" | "strong_sell" | null;
+  /** Engine ValuationResult summary (cached); null when the engine has not valued this ticker yet. */
+  valuation: { verdict: string | null; upside: number | null; confidence: string | null; fair_value: number | null; as_of: string } | null;
 };
 
 const SECTORS = [
@@ -50,24 +51,14 @@ const SECTORS = [
 ];
 
 type MarketCapTier = "any" | "mega" | "large" | "mid" | "small";
-type Rating = "any" | "strong_buy" | "buy" | "hold" | "sell" | "strong_sell";
+type Rating = "any" | "undervalued" | "fairly_valued" | "overvalued";
 type AssetType = "any" | "stock" | "etf";
 
 type SortKey =
   | "symbol" | "name" | "sector" | "price" | "change_pct"
   | "market_cap" | "pe_ratio" | "dividend_yield" | "volume"
-  | "combined_score" | "technical_score" | "fundamental_score";
+  | "upside";
 
-const ratingLabel = (r: ScreenerRow["rating"]): { label: string; tone: "buy" | "hold" | "sell" | "neutral" } => {
-  switch (r) {
-    case "strong_buy": return { label: "Strong Buy", tone: "buy" };
-    case "buy": return { label: "Buy", tone: "buy" };
-    case "hold": return { label: "Hold", tone: "hold" };
-    case "sell": return { label: "Sell", tone: "sell" };
-    case "strong_sell": return { label: "Strong Sell", tone: "sell" };
-    default: return { label: "—", tone: "neutral" };
-  }
-};
 
 const capTierToMin = (t: MarketCapTier): number | null => {
   if (t === "mega") return 200e9;
@@ -117,7 +108,7 @@ const Screener = () => {
   const [maxChange, setMaxChange] = useState<string>(savedFilters.maxChange ?? "");
   const [maxPE, setMaxPE] = useState<string>(savedFilters.maxPE ?? "");
   const [minDivYield, setMinDivYield] = useState<string>(savedFilters.minDivYield ?? "");
-  const [rating, setRating] = useState<Rating>(savedFilters.rating ?? "any");
+  const [rating, setRating] = useState<Rating>(["undervalued", "fairly_valued", "overvalued"].includes(savedFilters.rating) ? savedFilters.rating : "any");
   const [showFilters, setShowFilters] = useState(true);
 
   useEffect(() => {
@@ -157,7 +148,7 @@ const Screener = () => {
         maxChange: isNaN(maxC) ? undefined : maxC,
         maxPE: isNaN(maxPeN) ? undefined : maxPeN,
         minDivYield: isNaN(minDivN) ? undefined : minDivN,
-        rating: rating !== "any" ? rating : undefined,
+        verdict: rating !== "any" ? rating : undefined,
         sort: sortKey,
         dir: sortDir,
         page,
@@ -224,49 +215,6 @@ const Screener = () => {
     );
   };
 
-  // Convert a component score (±6 range) to an expected % move.
-  // Rough heuristic: each point of score ≈ 5% expected upside/downside
-  // over the coming 12 months, capped implicitly by the score range.
-  const expectedPctCell = (v: number | null) => {
-    if (v == null) return <span className="text-xs text-muted-foreground">—</span>;
-    const pct = v * 5;
-    const tone = pct > 0 ? "text-success" : pct < 0 ? "text-destructive" : "text-muted-foreground";
-    const sign = pct > 0 ? "+" : "";
-    return <span className={cn("font-mono text-xs font-semibold", tone)}>{sign}{pct.toFixed(1)}%</span>;
-  };
-
-  // Headline reasons behind a rating — the top factors from the score inputs.
-  const ratingReasons = (r: ScreenerRow): string[] => {
-    const reasons: string[] = [];
-    const f = r.fundamental_score;
-    const t = r.technical_score;
-    if (f != null) {
-      reasons.push(
-        f >= 3 ? `Strong fundamentals (score ${f.toFixed(1)}/6)` :
-        f <= -3 ? `Weak fundamentals (score ${f.toFixed(1)}/6)` :
-        `Mixed fundamentals (score ${f.toFixed(1)}/6)`,
-      );
-    }
-    if (t != null) {
-      reasons.push(
-        t >= 3 ? `Bullish technicals — RSI/MACD/MA aligned (score ${t.toFixed(1)}/6)` :
-        t <= -3 ? `Bearish technicals — momentum breaking down (score ${t.toFixed(1)}/6)` :
-        `Neutral technicals (score ${t.toFixed(1)}/6)`,
-      );
-    }
-    if (r.rsi_14 != null) {
-      if (r.rsi_14 >= 70) reasons.push(`RSI ${r.rsi_14.toFixed(0)} — overbought territory`);
-      else if (r.rsi_14 <= 30) reasons.push(`RSI ${r.rsi_14.toFixed(0)} — oversold territory`);
-    }
-    if (r.pe_ratio != null && r.pe_ratio > 0) {
-      if (r.pe_ratio > 40) reasons.push(`Elevated valuation (P/E ${r.pe_ratio.toFixed(0)})`);
-      else if (r.pe_ratio < 15) reasons.push(`Attractive valuation (P/E ${r.pe_ratio.toFixed(0)})`);
-    }
-    if (r.revenue_growth != null && Math.abs(r.revenue_growth) >= 15) {
-      reasons.push(`Revenue ${r.revenue_growth > 0 ? "growing" : "shrinking"} ${Math.abs(r.revenue_growth).toFixed(0)}% YoY`);
-    }
-    return reasons.slice(0, 3);
-  };
 
   return (
     <div className="min-h-screen bg-background relative">
@@ -283,7 +231,7 @@ const Screener = () => {
             <h1 className="text-2xl md:text-3xl font-bold text-foreground">Stock Screener</h1>
           </div>
           <p className="text-sm md:text-base text-muted-foreground">
-            The full US-listed universe — filter by sector, size, valuation and momentum. Scores refresh nightly.
+            The full US-listed universe — filter by sector, size and price. Verdicts and upside come from our valuation engine and appear once a ticker has been valued.
           </p>
         </div>
 
@@ -363,16 +311,14 @@ const Screener = () => {
               </div>
 
               <div>
-                <label className="text-[10px] uppercase tracking-wider text-muted-foreground">Vantage Rating</label>
+                <label className="text-[10px] uppercase tracking-wider text-muted-foreground">Our valuation</label>
                 <Select value={rating} onValueChange={(v) => setRating(v as Rating)}>
                   <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="any">Any rating</SelectItem>
-                    <SelectItem value="strong_buy">Strong Buy</SelectItem>
-                    <SelectItem value="buy">Buy</SelectItem>
-                    <SelectItem value="hold">Hold</SelectItem>
-                    <SelectItem value="sell">Sell</SelectItem>
-                    <SelectItem value="strong_sell">Strong Sell</SelectItem>
+                    <SelectItem value="any">Any verdict</SelectItem>
+                    <SelectItem value="undervalued">Undervalued</SelectItem>
+                    <SelectItem value="fairly_valued">Fairly valued</SelectItem>
+                    <SelectItem value="overvalued">Overvalued</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -435,8 +381,8 @@ const Screener = () => {
                   <th className="text-right p-3"><SortHeader label="Market Cap" k="market_cap" className="ml-auto" /></th>
                   <th className="text-right p-3"><SortHeader label="P/E" k="pe_ratio" className="ml-auto" /></th>
                   <th className="text-right p-3"><SortHeader label="Div %" k="dividend_yield" className="ml-auto" /></th>
-                  <th className="text-center p-3"><SortHeader label="Expected Move" k="combined_score" className="mx-auto" /></th>
-                  <th className="text-center p-3"><SortHeader label="Rating" k="combined_score" className="mx-auto" /></th>
+                  <th className="text-right p-3"><SortHeader label="Upside to fair value" k="upside" className="ml-auto" /></th>
+                  <th className="text-left p-3">Our valuation</th>
                   <th className="text-right p-3 pr-4"><SortHeader label="Volume" k="volume" className="ml-auto" /></th>
                 </tr>
               </thead>
@@ -464,7 +410,7 @@ const Screener = () => {
                 ) : (
                   rows.map((r) => {
                     const positive = (r.change_pct ?? 0) >= 0;
-                    const { label, tone } = ratingLabel(r.rating);
+                    const v = r.valuation;
                     return (
                       <tr
                         key={r.symbol}
@@ -487,46 +433,13 @@ const Screener = () => {
                         <td className="p-3 text-right font-mono text-foreground">{formatCap(r.market_cap)}</td>
                         <td className="p-3 text-right font-mono text-muted-foreground">{r.pe_ratio != null ? r.pe_ratio.toFixed(1) : "—"}</td>
                         <td className="p-3 text-right font-mono text-muted-foreground">{r.dividend_yield != null ? `${r.dividend_yield.toFixed(2)}%` : "—"}</td>
-                        <td className="p-3 text-center">{expectedPctCell(r.combined_score)}</td>
-                        <td className="p-3 text-center">
-                          {label === "—" ? (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          ) : (
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <button
-                                  onClick={(e) => e.stopPropagation()}
-                                  className={cn(
-                                    "inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-1 rounded-md border transition-colors",
-                                    tone === "buy" && "bg-success/10 text-success border-success/30 hover:border-success/60",
-                                    tone === "hold" && "bg-muted/40 text-muted-foreground border-border/50 hover:border-border",
-                                    tone === "sell" && "bg-destructive/10 text-destructive border-destructive/30 hover:border-destructive/60",
-                                  )}
-                                >
-                                  {label}
-                                  <Info className="w-2.5 h-2.5 opacity-60" />
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent
-                                align="center"
-                                className="w-64 bg-popover border-border/60"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <p className="text-xs font-semibold text-foreground mb-2">Why {label}?</p>
-                                <ul className="space-y-1.5">
-                                  {ratingReasons(r).map((reason, i) => (
-                                    <li key={i} className="flex items-start gap-2 text-xs text-muted-foreground">
-                                      <span className="mt-1 h-1 w-1 flex-shrink-0 rounded-full bg-primary" />
-                                      {reason}
-                                    </li>
-                                  ))}
-                                </ul>
-                                <p className="mt-3 text-[10px] text-muted-foreground/70 border-t border-border/40 pt-2">
-                                  Vantage rating: 60% fundamentals, 40% technicals.
-                                </p>
-                              </PopoverContent>
-                            </Popover>
-                          )}
+                        <td className="p-3 text-right font-mono text-xs">
+                          {v?.upside != null ? <span className={v.upside > 0 ? "text-success" : v.upside < 0 ? "text-destructive" : "text-muted-foreground"}>{fmtSignedPct(v.upside)}</span> : <span className="text-muted-foreground">—</span>}
+                        </td>
+                        <td className="p-3 text-left text-xs">
+                          {v?.verdict ? (
+                            <span className="whitespace-nowrap"><span className="text-foreground">{v.verdict}</span><span className="text-muted-foreground"> · {v.confidence} confidence</span></span>
+                          ) : <span className="text-muted-foreground">Not yet valued</span>}
                         </td>
                         <td className="p-3 pr-4 text-right font-mono text-muted-foreground">{formatVolume(r.volume)}</td>
                       </tr>

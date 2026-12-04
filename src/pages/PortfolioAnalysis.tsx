@@ -76,7 +76,7 @@ const PortfolioAnalysis = () => {
                 {hasLive ? 'Your linked book' : 'Analysis of your linked portfolio'}
               </h1>
               <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-                Risk metrics, rebalancing plans, and AI-driven Add/Trim/Sell recommendations — driven by holdings from your brokerage.
+                Risk metrics, rebalancing plans, and position-sizing checks — driven by holdings from your brokerage.
               </p>
             </div>
             {(demoMode || hasLive) && (

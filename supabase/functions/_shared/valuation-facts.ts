@@ -32,7 +32,7 @@ export function valuationFacts(v: V) {
     classification: { type: v.classification?.type, rule: v.classification?.rule },
     verdict: v.verdict?.label, confidence: v.confidence?.level, confidence_reasons: v.confidence?.reasons ?? [],
     fair_value: perShare(v.fair_value), upside_vs_price: signedPct(v.upside),
-    risk: { level: v.risk?.label ?? null, beta: ok(v.risk?.beta) ? v.risk.beta.toFixed(2) : null, reasons: v.risk?.reasons ?? [] },
+    risk: { level: v.risk?.label ?? null, beta: ok(v.risk?.beta) ? v.risk.beta.toFixed(2) : null },
     methods: (v.methods ?? []).map((m: V) => ({ name: m.label, status: m.status, weight: m.status === "used" ? pct(m.weight, 0) : null,
       value_per_share: perShare(m.value_per_share), dropped_reason: m.status === "dropped" ? m.reason : null })),
     dcf: dcf ? { wacc: pct(dcf.wacc_build?.wacc, 2), risk_free_rate: pct(v.risk_free_rate?.rate ?? dcf.wacc_build?.risk_free_rate, 2),

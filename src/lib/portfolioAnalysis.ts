@@ -183,7 +183,8 @@ export type PositionRec = {
   symbol: string;
   name?: string | null;
   weight: number;
-  action: 'Add' | 'Trim' | 'Sell' | 'Hold' | 'Replace';
+  /** Position-size observation only; stock value judgements come from the valuation engine on each stock page. */
+  action: 'Concentrated' | 'Very small' | 'Core size' | 'In range';
   reason: string;
 };
 
@@ -191,17 +192,17 @@ export function positionRecs(holdings: Holding[]): PositionRec[] {
   const total = holdings.reduce((s, h) => s + (h.market_value || 0), 0) || 1;
   return holdings.map((h) => {
     const weight = (h.market_value || 0) / total;
-    let action: PositionRec['action'] = 'Hold';
-    let reason = 'Position size and asset class look reasonable for a diversified portfolio.';
+    let action: PositionRec['action'] = 'In range';
+    let reason = 'Position size looks reasonable for a diversified portfolio.';
     if (weight > 0.25) {
-      action = 'Trim';
-      reason = `${(weight * 100).toFixed(1)}% of the book — trim to below 15% to reduce single-name concentration risk.`;
+      action = 'Concentrated';
+      reason = `${(weight * 100).toFixed(1)}% of the portfolio in one name — a large single-company exposure; diversification guidelines often keep it below 15%.`;
     } else if (weight < 0.02 && (h.market_value || 0) > 0) {
-      action = 'Sell';
-      reason = 'Position is too small to move the portfolio — consolidate into higher-conviction names.';
+      action = 'Very small';
+      reason = 'Position is too small to move the portfolio much either way.';
     } else if (weight > 0.06 && weight <= 0.15) {
-      action = 'Add';
-      reason = 'Well-sized core position — add on weakness to lift conviction weight.';
+      action = 'Core size';
+      reason = 'A core-sized position for a diversified portfolio. See its stock page for our valuation.';
     }
     return { symbol: h.symbol, name: h.name, weight, action, reason };
   }).sort((a, b) => b.weight - a.weight);

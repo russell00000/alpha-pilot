@@ -1,23 +1,21 @@
 import { positionRecs, type Holding } from '@/lib/portfolioAnalysis';
-import { Sparkles, TrendingUp, TrendingDown, XCircle, Minus, RefreshCcw } from 'lucide-react';
+import { Sparkles, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Link } from 'react-router-dom';
 
 const fmtPct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
 
 const ICONS = {
-  Add: TrendingUp,
-  Trim: TrendingDown,
-  Sell: XCircle,
-  Hold: Minus,
-  Replace: RefreshCcw,
+  Concentrated: TrendingUp,
+  'Very small': TrendingDown,
+  'Core size': Minus,
+  'In range': Minus,
 };
 const TONES: Record<string, string> = {
-  Add: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-  Trim: 'text-orange-400 bg-orange-500/10 border-orange-500/20',
-  Sell: 'text-red-400 bg-red-500/10 border-red-500/20',
-  Hold: 'text-muted-foreground bg-secondary/40 border-border/40',
-  Replace: 'text-violet-400 bg-violet-500/10 border-violet-500/20',
+  Concentrated: 'text-warning bg-warning/10 border-warning/20',
+  'Very small': 'text-muted-foreground bg-secondary/40 border-border/40',
+  'Core size': 'text-primary bg-primary/10 border-primary/20',
+  'In range': 'text-muted-foreground bg-secondary/40 border-border/40',
 };
 
 const AIRecommendations = ({ holdings }: { holdings: Holding[] }) => {
@@ -26,9 +24,9 @@ const AIRecommendations = ({ holdings }: { holdings: Holding[] }) => {
     <div className="luxe-glass rounded-3xl p-6">
       <div className="flex items-center gap-2 mb-1">
         <Sparkles className="w-4 h-4 text-primary" />
-        <h3 className="text-base font-semibold">AI Recommendations</h3>
+        <h3 className="text-base font-semibold">Position sizing</h3>
       </div>
-      <p className="text-xs text-muted-foreground mb-5">Position-level guidance based on your Vantage Rating and concentration risk.</p>
+      <p className="text-xs text-muted-foreground mb-5">How large each position is relative to your portfolio. For whether a stock looks undervalued or overvalued, open its stock page.</p>
 
       <div className="space-y-2">
         {recs.map((r) => {

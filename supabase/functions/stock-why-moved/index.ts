@@ -3,7 +3,12 @@
 // Finnhub and the live change % from Yahoo. Cached in-memory per symbol
 // for 15 minutes so repeat page loads are instant.
 
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
+import { generateText } from "../_shared/ai-text.ts";
+import { AI_GUARDRAILS } from "../_shared/ai-guardrails.ts";
+import { allowedNumbers, sentenceProblems, splitSentences } from "../_shared/ai-validator.ts";
+
+// Headlines that are themselves buy/sell calls are excluded so the summary never echoes a rating.
+const RATING_HEADLINE = /\b(strong\s+)?(buy|sell|hold)\b|\bprice\s+target\b|\bupgrade|\bdowngrade/i;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -44,6 +49,7 @@ async function fetchCompanyNews(symbol: string, apiKey: string) {
     if (!Array.isArray(arr)) return [];
     // Newest first, cap to 8 headlines for the prompt.
     return arr
+      .filter((n: any) => !RATING_HEADLINE.test(String(n.headline ?? "")))
       .sort((a: any, b: any) => (b.datetime ?? 0) - (a.datetime ?? 0))
       .slice(0, 8)
       .map((n: any) => ({
@@ -98,29 +104,16 @@ Deno.serve(async (req) => {
 Recent company headlines (newest first):
 ${headlines.length ? headlines.map((h, i) => `${i + 1}. ${h.title}${h.summary ? " — " + h.summary : ""} (${h.source})`).join("\n") : "No fresh company-specific headlines were available."}
 
-Write 2-3 tight sentences explaining WHY ${sym} likely moved that way today. Ground your explanation in the headlines when they match the direction. If the headlines don't obviously drive the move, say the move looks tied to broad market / sector flow and name one plausible macro factor. Never say "I don't know" — give a decisive read. No hedging language. No preamble.`;
+Write 2-3 tight sentences explaining WHY ${sym} likely moved that way today. Ground your explanation in the headlines when they match the direction. If the headlines don't obviously drive the move, say plainly that no company-specific news explains it and it may reflect broader market or sector moves. Only cite numbers given above. Do not judge whether the stock is cheap, expensive, undervalued or overvalued, and give no rating or price target. No preamble.`;
 
       try {
-        const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${LOVABLE}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: "google/gemini-2.5-flash",
-            messages: [
-              { role: "system", content: "You are a decisive equity strategist who explains daily stock moves in plain English." },
-              { role: "user", content: prompt },
-            ],
-            max_tokens: 220,
-          }),
-        });
-        if (r.ok) {
-          const j = await r.json();
-          summary = String(j?.choices?.[0]?.message?.content ?? "").trim();
-        } else if (r.status === 429) {
-          summary = "Analysis temporarily rate-limited — try again in a minute.";
-        } else if (r.status === 402) {
-          summary = "AI credits exhausted for this workspace.";
-        }
+        const text = (await generateText([
+          { role: "system", content: `You explain daily stock moves in plain English for everyday investors.\n${AI_GUARDRAILS}` },
+          { role: "user", content: prompt },
+        ], { maxTokens: 220 })).trim();
+        // Keep only sentences whose numbers come from the inputs and that carry no rating or value verdict.
+        const allowed = allowedNumbers({ magnitude, headlines });
+        summary = splitSentences(text).filter((x) => sentenceProblems(x, allowed, "__none__", false).length === 0 && !/not investment advice/i.test(x)).join(" ");
       } catch (e) {
         console.error("AI gateway error", e);
       }
