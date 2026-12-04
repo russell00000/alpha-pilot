@@ -215,3 +215,20 @@ describe("own-history comparability and two-stage start growth", () => {
     for (const g of seen) expect(g ?? 0).toBeLessThanOrEqual(0.3 + 1e-12);
   });
 });
+
+describe("cash-conversion peer multiple", () => {
+  test("P/FCF joins the peer blend on a trailing basis and uses the company's latest FCF per share", () => {
+    const peers = [20, 25, 30, 35].map((p_fcf, i) => ({ ticker: `F${i}`, market_cap: 1, pe_ttm: 20, ev_ebitda: 13, ev_sales: 3, p_fcf }));
+    const r = buildValuation(baseInput({ peers }));
+    const rel = r.methods.find(m => m.id === "relative_peers")!;
+    const sub = (rel.inputs.sub_methods as Record<string, { applied_multiple?: number } | null>).p_fcf;
+    expect(sub).not.toBeNull();
+    expect(JSON.stringify(r)).not.toMatch(/NaN|Infinity/);
+  });
+  test("peers with negative or extreme P/FCF are excluded before the median", () => {
+    const peers = [-40, 25, 30, 35, 40, 500].map((p_fcf, i) => ({ ticker: `G${i}`, market_cap: 1, pe_ttm: 20, ev_ebitda: 13, p_fcf }));
+    const r = buildValuation(baseInput({ peers }));
+    const info = (r.methods.find(m => m.id === "relative_peers")!.inputs.sub_methods as Record<string, { median?: number } | null>).p_fcf;
+    expect(info?.median).toBe(32.5);
+  });
+});

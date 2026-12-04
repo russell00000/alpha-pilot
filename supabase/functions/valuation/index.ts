@@ -200,7 +200,7 @@ Deno.serve(async (req) => {
         const pm = r.data?.metric ?? {};
         return { ticker: symbol, source, market_cap: isNum(pm.marketCapitalization) ? pm.marketCapitalization * 1e6 : null,
           gross_margin: isNum(pm.grossMarginTTM) ? pm.grossMarginTTM / 100 : isNum(pm.grossMarginAnnual) ? pm.grossMarginAnnual / 100 : null,
-          pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null, enterprise_value: isNum(pm.enterpriseValue) ? pm.enterpriseValue * 1e6 : null,
+          pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null, p_fcf: num(pm.pfcfShareTTM), enterprise_value: isNum(pm.enterpriseValue) ? pm.enterpriseValue * 1e6 : null,
           revenue_growth: pct(pm.revenueGrowthTTMYoy), ebit_margin: pct(pm.operatingMarginTTM),
           ev_ebitda_mid: seriesMedian(series(r.data?.series?.annual, "evEbitda"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.ev_ebitda),
           pe_mid: seriesMedian(series(r.data?.series?.annual, "pe"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.pe_ttm),

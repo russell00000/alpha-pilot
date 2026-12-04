@@ -10,3 +10,4 @@
 - Own-history multiples get weight 0 when 5-year revenue CAGR > RELATIVE.history_max_revenue_cagr (multiples compress as earnings grow, so past multiples aren't comparable); cyclicals, financials, REITs and EV/Sales-only unprofitable growers are exempt.
 - Two-stage (10-year) DCFs start from the 5-year revenue CAGR capped at SANITY.two_stage_max_start_growth, so boom-era growth is never compounded for a decade.
 - RELATIVE.cyclical_blend_current (default off) blends through-cycle and current peer multiples for cyclicals; enable only after a live panel run.
+- Relative peers include P/FCF (company latest fiscal-year FCF per diluted share × peers' Finnhub pfcfShareTTM, plausible range in SANITY) so capital intensity is priced: EBITDA multiples alone punish asset-light companies versus capex-heavy peers.

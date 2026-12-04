@@ -7,7 +7,7 @@ import { adjustMultiple, historyStats, type AdjustedMultiple, type SeriesPoint }
 
 export interface PeerMetrics {
   ticker: string; market_cap: number | null;
-  pe_ttm?: number | null; forward_pe?: number | null; pb?: number | null; ev_ebitda?: number | null; ev_sales?: number | null; p_ffo?: number | null;
+  pe_ttm?: number | null; forward_pe?: number | null; pb?: number | null; ev_ebitda?: number | null; ev_sales?: number | null; p_ffo?: number | null; p_fcf?: number | null;
   finnhub_beta?: number | null; debt_to_equity_market?: number | null; enterprise_value?: number | null;
   /** Trailing revenue growth and EBIT margin (decimals) for the growth/quality regression. */
   revenue_growth?: number | null; ebit_margin?: number | null;
@@ -16,7 +16,7 @@ export interface PeerMetrics {
 }
 export type HistoryKey = "pe" | "ev_ebitda" | "ev_sales" | "pb" | "p_ffo";
 export interface ReverseDcf { implied_start_growth: number | null; implied_cagr_5y: number | null; base_cagr_5y: number; price: number; wacc: number; ebit_margin: number; forecast_years: number; note: string }
-export type PeerMultipleKey = "pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo" | "ev_ebitda_mid" | "pe_mid";
+export type PeerMultipleKey = "pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo" | "ev_ebitda_mid" | "pe_mid" | "p_fcf";
 export interface DcfScenarioParams { revenue_growth_shift: number; margin_factor: number; wacc_adjustment: number; exit_multiple: number | null; mid_cycle: boolean;
   /** Two-stage 10-year horizon (stable compounders, mature). */ two_stage?: boolean;
   /** Starting growth replacing the latest-year growth (cyclicals: through-cycle lookback CAGR, never a boom year). */ base_growth_override?: number | null;
@@ -134,7 +134,7 @@ export function buildValuation(input: ValuationInput) {
   const defaults = DEFAULT_WEIGHTS[type];
   const shares = fin(input.diluted_shares), netClaims = fin(input.net_claims), price = input.price;
   const t = input.target;
-  const stats = Object.fromEntries((["pe_ttm", "forward_pe", "pb", "ev_ebitda", "ev_sales", "p_ffo", "ev_ebitda_mid", "pe_mid"] as PeerMultipleKey[]).map(k => [k, peerStats(input.peers, k)])) as Record<PeerMultipleKey, PeerStats>;
+  const stats = Object.fromEntries((["pe_ttm", "forward_pe", "pb", "ev_ebitda", "ev_sales", "p_ffo", "ev_ebitda_mid", "pe_mid", "p_fcf"] as PeerMultipleKey[]).map(k => [k, peerStats(input.peers, k)])) as Record<PeerMultipleKey, PeerStats>;
   const pick = (s: PeerStats, name: ScenarioName) => name === "bear" ? s.p25 : name === "bull" ? s.p75 : s.median;
   const peerInputs = (s: PeerStats) => ({ multiple_key: s.key, median: s.median, p25: s.p25, p75: s.p75, peers: s.values });
 
@@ -228,6 +228,9 @@ export function buildValuation(input: ValuationInput) {
   const peMult = midCycle ? peerMult("pe_mid", false, peBasis) : peerMult(useForwardPe ? "forward_pe" : "pe_ttm", true, peBasis);
   const evMult = midCycle ? peerMult("ev_ebitda_mid", false, "mid-cycle (company mid-cycle EBITDA × peers' 7-year median EV/EBITDA)") : peerMult("ev_ebitda", true, "trailing on both sides (forward EBITDA estimates not available on current data plan)");
   const evSalesMult = peerMult("ev_sales", true, "trailing on both sides (forward revenue estimates not available on current data plan)");
+  const pfcfMult = peerMult("p_fcf", true, "trailing on both sides (company latest fiscal-year FCF per diluted share × peers' TTM price/FCF)");
+  const latestFcf = input.years[0]?.fcf;
+  const fcfPerShare = isNum(latestFcf) && latestFcf > 0 && shares !== null && shares > 0 ? latestFcf / shares : null;
   const relParts: Record<string, (n: ScenarioName) => number> = midCycle ? {
     "P/E (mid-cycle)": apply(peMult, fewPeers("7-year median P/E"), fin(t.mid_cycle_eps), "mid-cycle EPS", false),
     "EV/EBITDA (mid-cycle)": apply(evMult, fewPeers("7-year median EV/EBITDA"), fin(t.mid_cycle_ebitda), "mid-cycle EBITDA", true),
@@ -239,11 +242,14 @@ export function buildValuation(input: ValuationInput) {
     [useForwardPe ? "P/E (forward)" : "P/E (trailing)"]: apply(peMult, fewPeers(useForwardPe ? "forward P/E" : "P/E"), useForwardPe ? fin(t.forward_eps) : fin(t.eps_ttm), useForwardPe ? "forward EPS" : "trailing EPS", false),
     "EV/EBITDA (trailing)": apply(evMult, fewPeers("EV/EBITDA"), fin(t.ebitda_ttm), "EBITDA", true),
     "EV/Sales (trailing)": apply(evSalesMult, fewPeers("EV/Sales"), fin(t.sales_ttm), "revenue", true),
+    // Cash conversion: EBITDA multiples miss capital intensity (e.g. peers spending 40% of revenue on capex);
+    // price / free cash flow compares what each business actually converts to cash.
+    "P/FCF (trailing)": apply(pfcfMult, fewPeers("P/FCF"), fcfPerShare, "free cash flow per share", false),
   };
   const rel = blendOf(relParts);
   builders.relative_peers = { run: rel.run, inputs: { pe_basis: peBasis, mid_cycle: midCycle, target_eps_ttm: t.eps_ttm, target_forward_eps: t.forward_eps, target_ebitda_ttm: t.ebitda_ttm, target_sales_ttm: t.sales_ttm,
     target_mid_cycle_eps: t.mid_cycle_eps ?? null, target_mid_cycle_ebitda: t.mid_cycle_ebitda, target_revenue_growth: t.revenue_growth ?? null, target_ebit_margin: t.ebit_margin ?? null,
-    net_claims: netClaims, diluted_shares: shares, sub_methods: { pe: peMult?.info ?? null, ev_ebitda: evMult?.info ?? null, ev_sales: midCycle ? null : evSalesMult?.info ?? null }, sub_method_notes: rel.reasons } };
+    net_claims: netClaims, diluted_shares: shares, sub_methods: { pe: peMult?.info ?? null, ev_ebitda: evMult?.info ?? null, ev_sales: midCycle ? null : evSalesMult?.info ?? null, p_fcf: midCycle ? null : pfcfMult?.info ?? null }, sub_method_notes: rel.reasons } };
 
   // Own-history multiples: the company's median fiscal-year multiple (25th–75th percentile for bear/bull) applied to current metrics.
   const histYears = midCycle ? RELATIVE.cyclical_history_years : RELATIVE.history_years;

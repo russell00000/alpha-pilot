@@ -164,7 +164,7 @@ export const SANITY = {
   /** Per-share value must sit within [min, max] × current price. */
   per_share_vs_price: [0.2, 5] as const,
   /** Plausible peer multiple ranges, applied before outlier removal. */
-  multiple_ranges: { ev_ebitda: [2, 60], pe_ttm: [3, 80], forward_pe: [3, 80], ev_sales: [0.2, 30], ev_ebitda_mid: [2, 60], pe_mid: [3, 80], pb: [0.1, 80], p_ffo: [3, 80] } as Partial<Record<"pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo" | "ev_ebitda_mid" | "pe_mid", readonly [number, number]>>,
+  multiple_ranges: { ev_ebitda: [2, 60], pe_ttm: [3, 80], forward_pe: [3, 80], ev_sales: [0.2, 30], ev_ebitda_mid: [2, 60], pe_mid: [3, 80], pb: [0.1, 80], p_ffo: [3, 80], p_fcf: [4, 90] } as Partial<Record<"pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo" | "ev_ebitda_mid" | "pe_mid" | "p_fcf", readonly [number, number]>>,
   /** price × audited diluted shares vs provider market cap; larger gaps indicate unit errors. */
   market_cap_mismatch: 0.10,
   /** Forward EPS above this multiple of trailing EPS blocks forward P/E. */
