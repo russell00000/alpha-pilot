@@ -115,7 +115,7 @@ export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
       <div className="sticky top-0 h-[100svh] overflow-hidden">
         <img src={INTRO.idle.poster} alt="" aria-hidden className={cn("absolute inset-0 h-full w-full object-cover transition-opacity duration-700", loaded ? "opacity-0" : "opacity-100")} />
         <canvas ref={canvas} aria-hidden className="absolute inset-0 h-full w-full" />
-        <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.5) 0%, transparent 28%, transparent 62%, rgba(0,0,0,0.72) 100%)" }} />
+        <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.5) 0%, transparent 28%, transparent 45%, rgba(0,0,0,0.85) 100%)" }} />
 
         <div data-in="" className={cn("r-page absolute inset-x-0 bottom-0 pb-[11vh] transition-all duration-700", stage === "welcome" ? "opacity-100" : "pointer-events-none translate-y-4 opacity-0")}>
           <TypeMono text="Welcome to Vantage" className="!text-white/80" ms={300} />
