@@ -58,7 +58,7 @@ function MethodResult({ m, v }: { m: ValuationMethod; v: ValuationResult }) {
       </div>
       {(m.id === "dcf_gordon" || m.id === "dcf_exit") && dcf && (
         <ul className="mt-2 space-y-1 text-xs">
-          <li>5-year unlevered FCF: <span className="tabular-nums text-foreground">{dcf.projections.map((p) => fmtCompactMoney(p.ufcf, 1)).join(" → ")}</span></li>
+          <li>{dcf.projections.length}-year unlevered FCF{dcf.projections.length === 10 ? " (two-stage: years 6–10 fade to terminal growth)" : ""}: <span className="tabular-nums text-foreground">{dcf.projections.map((p) => fmtCompactMoney(p.ufcf, 1)).join(" → ")}</span></li>
           <li>WACC <span className="tabular-nums text-foreground">{fmtPct(dcf.wacc_build.wacc, 2)}</span> (risk-free {fmtPct(v.risk_free_rate?.rate ?? dcf.wacc_build.risk_free_rate, 2)} as of {v.risk_free_rate?.as_of ?? "—"}, beta {dcf.wacc_build.beta.toFixed(2)}, ERP {fmtPct(dcf.wacc_build.equity_risk_premium, 1)})</li>
           {dcf.wacc_build.beta_detail && <li><BetaBuild b={dcf.wacc_build.beta_detail} /></li>}
           {m.id === "dcf_gordon"
@@ -103,6 +103,7 @@ export default function HowWeValued({ v }: { v: ValuationResult }) {
   const type = v.classification.type;
   const used = v.methods.filter((m) => m.status === "used" && m.weight > 0);
   const dropped = v.methods.filter((m) => m.status === "dropped");
+  const flagged = v.methods.filter((m) => m.status === "flagged");
   const checks = v.methods.filter((m) => m.status === "cross_check");
   const noDcf = type === "financial" || type === "reit";
   return (
@@ -117,6 +118,7 @@ export default function HowWeValued({ v }: { v: ValuationResult }) {
           <ul className="space-y-1">{used.map((m) => <li key={m.id}><span className="text-foreground">{m.label}</span> — weight <span className="tabular-nums text-foreground">{fmtPct(m.weight, 0)}</span>{Math.abs(m.weight - m.default_weight) > 1e-9 && <> (default {fmtPct(m.default_weight, 0)})</>}</li>)}</ul>
           {checks.length > 0 && <p>Cross-checks shown with no weight: {checks.map((m) => m.label).join(", ")}.</p>}
           {dropped.length > 0 && <ul className="space-y-1">{dropped.map((m) => <li key={m.id}><span className="text-foreground">{m.label}</span> dropped: {m.reason}</li>)}</ul>}
+          {flagged.length > 0 && <ul className="space-y-1" data-testid="flagged-methods">{flagged.map((m) => <li key={m.id}><span className="text-foreground">{m.label}</span> <span className="text-warning">flagged by a sanity check</span> ({fmtPerShare(m.value_per_share)}, weight 0): {m.reason}</li>)}</ul>}
           {v.weights.renormalization_notes.map((n) => <p key={n} className="text-xs">{n}</p>)}
           {noDcf && <p>No discounted cash flow model: {type === "financial" ? "a bank's debt and deposits are its operating business, so free cash flow to the firm isn't meaningful." : "REIT cash flow is better measured by funds from operations than by free cash flow after property spending."}</p>}
         </Step>
@@ -132,6 +134,7 @@ export default function HowWeValued({ v }: { v: ValuationResult }) {
         </Step>
         <Step n={5} title="Compared with the market">
           <p>Current price <span className="tabular-nums text-foreground">{fmtPerShare(v.price.value)}</span>{v.price.as_of && <> ({new Date(v.price.as_of).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} · {v.price.source.replace(/[()]/g, "")})</>} · our fair value is <span className={cn("tabular-nums", tone(v.upside))}>{fmtSignedPct(v.upside)}</span> from it.</p>
+          {v.reverse_dcf && <p data-testid="reverse-dcf">Reverse DCF: <span className={cn("text-foreground", v.reverse_dcf.flagged && "text-warning")}>{v.reverse_dcf.text}</span> <span className="text-xs">At our WACC {fmtPct(v.reverse_dcf.wacc, 2)} and EBIT margin {fmtPct(v.reverse_dcf.ebit_margin, 1)}{v.reverse_dcf.flagged ? `; gap is over ${fmtPct(v.reverse_dcf.gap_limit, 0)}, so confidence was lowered` : ""}.</span></p>}
           <AnalystBar v={v} />
           {v.analyst.targets
             ? <p>Analyst price targets: mean {fmtPerShare(v.analyst.targets.mean)}, low {fmtPerShare(v.analyst.targets.low)}, high {fmtPerShare(v.analyst.targets.high)}.</p>

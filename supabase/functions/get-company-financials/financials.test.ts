@@ -284,3 +284,13 @@ test("current accrued liabilities fall back to the current OtherAccruedLiabiliti
   expect(result.operating_working_capital.current.accrued_liabilities).toMatchObject({ value: 7, tag: "OtherAccruedLiabilitiesCurrent" });
   expect(result.operating_working_capital.prior.accrued_liabilities?.value).toBe(6);
 });
+test("combined payables-and-accrued (Micron) is used for payables and accrued is never added again", () => {
+  const prior = annual(90, { fy: 2024, start: "2023-10-01", end: "2024-09-30" });
+  const instant = (val: number, overrides: Partial<Observation> = {}) => annual(val, { start: undefined, ...overrides });
+  const result = extractFinancials(facts({ Revenues: [annual(100), prior],
+    AccountsPayableAndAccruedLiabilitiesCurrent: [instant(22), instant(9, { fy: 2024, end: "2024-09-30" })],
+    AccountsPayableTradeCurrent: [instant(3), instant(3, { fy: 2024, end: "2024-09-30" })],
+    OtherAccruedLiabilitiesCurrent: [instant(5), instant(4, { fy: 2024, end: "2024-09-30" })] }));
+  expect(result.operating_working_capital.current.payables).toMatchObject({ value: 22, tag: "AccountsPayableAndAccruedLiabilitiesCurrent" });
+  expect(result.operating_working_capital.current.accrued_liabilities).toBeNull();
+});

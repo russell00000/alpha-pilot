@@ -271,6 +271,8 @@ export function calculateDcf(data: DcfData, assumptions: {
   exit_multiple?: number; peer_exit_multiple?: number | null;
   /** Scenario shift added to the computed WACC (e.g. +0.01 for a bear case). Defaults to 0. */
   wacc_adjustment?: number;
+  /** 5 (default): growth fades linearly to terminal by year 5. 10: two-stage — years 1–5 hold the starting growth, years 6–10 fade linearly to terminal. */
+  forecast_years?: 5 | 10;
 }) {
   assertStandardDcfSupported(data.company_profile?.sic);
   const { beta, risk_free_rate, current_price } = assumptions;
@@ -363,13 +365,18 @@ export function calculateDcf(data: DcfData, assumptions: {
   if (terminal_growth_rate >= wacc) throw new DcfInputError("Terminal growth rate must be strictly below WACC.");
   let prior = latest.value, priorPpe = opening_ppe, priorCash = opening_cash, priorDebt = debt, priorRetained = opening_retained_earnings;
   let priorNwc = currentNwc.nwc, priorShares = shares;
-  const projections = Array.from({ length: 5 }, (_, index) => {
+  const horizon = assumptions.forecast_years ?? 5;
+  if (horizon !== 5 && horizon !== 10) throw new DcfInputError("Forecast horizon must be 5 or 10 years.");
+  const projections = Array.from({ length: horizon }, (_, index) => {
     const year = index + 1;
-    const growth_rate = revenue_growth_rate + (terminal_growth_rate - revenue_growth_rate) * index / 4;
+    const growth_rate = horizon === 10
+      ? (index < 5 ? revenue_growth_rate : revenue_growth_rate + (terminal_growth_rate - revenue_growth_rate) * (index - 4) / 5)
+      : revenue_growth_rate + (terminal_growth_rate - revenue_growth_rate) * index / 4;
     const revenue = prior * (1 + growth_rate); prior = revenue;
     const operating_income = revenue * ebit_margin;
     const projected_nopat = nopat({ ebit: operating_income, taxRate: tax_rate });
-    const da = dollars(revenue * da_ratio), capex = dollars(revenue * capex_ratio);
+    // 10-year horizon: D&A = base depreciation rate (base D&A ÷ opening PP&E) × beginning PP&E, so a long forecast never depreciates PP&E below zero.
+    const da = horizon === 10 && opening_ppe > 0 ? dollars(priorPpe * value("depreciation_amortization") / opening_ppe) : dollars(revenue * da_ratio), capex = dollars(revenue * capex_ratio);
     const nwc = dollars(revenue * nwc_ratio), delta_nwc = dollars(nwc - priorNwc);
     const operating_assets = dollars(currentNwc.assets / latest.value * revenue);
     const operating_liabilities = dollars(operating_assets - nwc);
@@ -397,8 +404,8 @@ export function calculateDcf(data: DcfData, assumptions: {
       balance_sheet: { cash, operating_assets, ppe, other_assets, assets, operating_liabilities, total_debt, other_liabilities, liabilities, retained_earnings, other_equity, equity, nwc },
       balance_check, ufcf, discounted_ufcf: ufcf / (1 + wacc) ** year };
   });
-  const finalYear = projections[4];
-  if (!finalYear) throw new DcfInputError("Year five projection is missing.");
+  const finalYear = projections[horizon - 1];
+  if (!finalYear) throw new DcfInputError("Final projection year is missing.");
   const ebitda_year_5 = finalYear.operating_income + finalYear.depreciation_amortization;
   const base_ebitda = base_ebit + value("depreciation_amortization");
   const market_enterprise_value = market_cap + debt + bridge.preferred + bridge.nci + bridge.otherClaims - bridge.excessCash - bridge.investments;
@@ -443,7 +450,7 @@ export function calculateDcf(data: DcfData, assumptions: {
       nwc_prior: priorNwcValues.nwc, change_nwc, nwc_ratio, da_ratio, capex_ratio, change_nwc_ratio: change_nwc / latest.value,
       operating_assets_current: currentNwc.assets, operating_liabilities_current: currentNwc.liabilities, market_cap, cost_of_equity,
       cost_of_debt, after_tax_cost_of_debt, equity_weight, debt_weight },
-    model_notes: ["Dividends are not modeled; future addition.", "Near-term revenue growth fades linearly to the terminal growth rate by year five.",
+    model_notes: ["Dividends are not modeled; future addition.", horizon === 10 ? "Two-stage 10-year forecast: years 1–5 hold the starting revenue growth; years 6–10 fade linearly to the terminal growth rate; D&A is the base-year depreciation rate applied to beginning PP&E." : "Near-term revenue growth fades linearly to the terminal growth rate by year five.",
       "Operating NWC includes receivables, inventory and other operating current assets less payables, accrued liabilities and deferred revenue. Cash, securities and all current financing are excluded. Projected NWC is held at the base-year percentage of revenue.",
       "Cost of debt uses the risk-free rate plus a Damodaran large-non-financial synthetic-rating spread based on EBIT / interest expense, unless the user overrides it. It is not interest expense divided by debt.",
       "Market-value weights use diluted shares × current price and audited interest-bearing debt. Zero-debt companies use WACC = cost of equity.",

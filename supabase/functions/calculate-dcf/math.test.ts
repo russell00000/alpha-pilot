@@ -417,3 +417,12 @@ test("required NWC lines (receivables, inventory, payables) still block when mis
   (d.operating_working_capital!.current as Record<string, unknown>).receivables = null;
   expect(() => calculateDcf(d, { beta: 1, risk_free_rate: 0.04, current_price: 50 })).toThrow(DcfInputError);
 });
+test("two-stage 10-year DCF holds starting growth for 5 years, fades to terminal by year 10, and never depreciates PP&E below zero", () => {
+  const r = calculateDcf(fixture(), { ...args, revenue_growth_rate: 0.06, forecast_years: 10 });
+  expect(r.projections).toHaveLength(10);
+  expect(r.projections.slice(0, 5).every(p => Math.abs(p.revenue_growth_rate - 0.06) < 1e-12)).toBe(true);
+  expect(r.projections[9].revenue_growth_rate).toBeCloseTo(0.025, 12);
+  expect(r.projections[7].revenue_growth_rate).toBeCloseTo(0.06 + (0.025 - 0.06) * 3 / 5, 12);
+  expect(r.projections.every(p => p.balance_sheet.ppe >= 0)).toBe(true);
+  expect(calculateDcf(fixture(), { ...args, revenue_growth_rate: 0.06 }).projections).toHaveLength(5);
+});

@@ -48,6 +48,11 @@ export function selectPeers(target: { ticker: string; market_cap: number | null;
       if (ratio === null) reason = "Market cap unavailable";
       else if (ratio < band[0] || ratio > band[1]) reason = `Market cap ${ratio.toFixed(2)}× target, outside ${band[0]}×–${band[1]}×`;
       else if (gate && !gate.allowed.has(c.ticker)) reason = gate.reason(c);
+      // Sector-wide candidates (mega caps) must share the target's 2-digit SIC major group, so software never values a chipmaker.
+      else if (!gate && c.source === "sector" && isNum(target.sic)) {
+        if (!isNum(c.sic)) reason = "SEC SIC code unavailable (required for sector-wide peers)";
+        else if (Math.floor(c.sic / 100) !== Math.floor(target.sic / 100)) reason = `SIC ${c.sic} outside target major group ${Math.floor(target.sic / 100)}xx (sector-wide peer)`;
+      }
       else if (mega && isNum(target.gross_margin)) {
         if (!isNum(c.gross_margin)) reason = "Gross margin unavailable (required for mega-cap peers)";
         else if (Math.abs(c.gross_margin - target.gross_margin) > PEERS.mega_cap_gross_margin_pp)

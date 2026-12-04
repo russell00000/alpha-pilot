@@ -6,7 +6,7 @@ export type ScenarioName = "bear" | "base" | "bull";
 export interface PeerMultiple { ticker: string; multiple: number; included: boolean; reason: string | null }
 export interface PeerInputs { multiple_key: string; median: number | null; p25: number | null; p75: number | null; peers: PeerMultiple[] }
 export interface ValuationMethod {
-  id: string; label: string; status: "used" | "dropped" | "cross_check"; default_weight: number; weight: number;
+  id: string; label: string; status: "used" | "dropped" | "cross_check" | "flagged"; default_weight: number; weight: number; flags?: string[];
   value_per_share: number | null; reason: string | null; inputs: Record<string, any>;
   scenarios: Record<ScenarioName, number | null>; tv_pct: number | null;
 }
@@ -40,6 +40,8 @@ export interface ValuationResult {
   analyst: { recommendation: { period: string; strong_buy: number; buy: number; hold: number; sell: number; strong_sell: number; total: number } | null;
     targets: { mean: number; high: number | null; low: number | null; count: number | null } | null; targets_reason: string | null; source: string };
   dcf_model: DcfModel | null;
+  reverse_dcf?: { implied_cagr_5y: number | null; base_cagr_5y: number; wacc: number; ebit_margin: number; forecast_years: number; gap_vs_base: number | null; gap_limit: number; flagged: boolean; text: string; note: string } | null;
+  flags?: string[];
   peers: { tickers: string[]; notes: string[]; source?: string; curated?: { rationale: string } | null };
   risk_free_rate: { rate: number; as_of: string; tenor: string; fallback_used: boolean; stale: boolean; business_days_old: number } | null;
   warnings: string[];

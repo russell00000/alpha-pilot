@@ -56,9 +56,9 @@ export default function FullModel({ m, exitSource }: { m: DcfModel; exitSource: 
         </div>
         <div>
           <h4 className="mb-2 text-sm font-semibold text-foreground">Terminal value, both ways</h4>
-          <Row label="Sum of PV of 5-year FCF" value={fmtCompactMoney(sumPv)} />
+          <Row label={`Sum of PV of ${m.projections.length}-year FCF`} value={fmtCompactMoney(sumPv)} />
           <Row label="Gordon: terminal growth" value={fmtPct(t.growth_rate, 1)} />
-          <Row label="Gordon: terminal value" value={fmtCompactMoney(t.gordon.terminal_value)} tip="FCF₅ × (1 + g) ÷ (WACC − g)." />
+          <Row label="Gordon: terminal value" value={fmtCompactMoney(t.gordon.terminal_value)} tip="Final-year FCF × (1 + g) ÷ (WACC − g)." />
           <Row label="Gordon: PV of terminal value" value={fmtCompactMoney(t.gordon.discounted_terminal_value)} />
           <Row label="Gordon: TV % of EV" value={fmtPct(t.gordon.terminal_pct_of_ev)} />
           <Row label="Gordon: implied exit multiple" value={fmtMultiple(t.gordon.implied_multiple)} />

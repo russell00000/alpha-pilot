@@ -22,8 +22,14 @@ export const CLASSIFICATION = {
   margin_std_threshold: 0.05,
   /** stable_compounder: positive FCF in at least this many of the lookback years. */
   stable_min_positive_fcf_years: 4,
-  /** cyclical: revenue declined year-over-year in at least this many years. */
+  /** cyclical: revenue declined year-over-year in at least this many of the last cyclical_decline_window growth years. */
   cyclical_min_revenue_declines: 2,
+  /** Growth years (pairs of annual revenue) scanned for cyclical revenue declines; 5 growth years = 6 annual revenues. */
+  cyclical_decline_window: 5,
+  /** cyclical margin rule needs this many annual EBIT margins (5+ years). */
+  cyclical_min_margin_years: 5,
+  /** cyclical margin rule also needs at least one year-over-year EBIT margin drop of this size (a down-cycle), so steadily improving growth companies are not cyclical. */
+  cyclical_margin_drop: 0.05,
 } as const;
 
 /** Default method weights by company type (overridable later by the caller). */
@@ -32,7 +38,8 @@ export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, numbe
   mature: { dcf_gordon: 0.5, peer_comps: 0.3, dcf_exit: 0.2 },
   high_growth: { forward_multiples: 0.6, dcf_exit: 0.25, dcf_gordon: 0.15, ev_sales: 0 },
   // Cyclical DCF methods use mid-cycle (lookback-average) EBIT margins; EV/EBITDA uses mid-cycle EBITDA.
-  cyclical: { dcf_gordon: 0.4, ev_ebitda: 0.4, dcf_exit: 0.2 },
+  // Cyclicals are evaluated before growth rules; P/E uses mid-cycle EPS (lookback-average net margin × latest revenue ÷ diluted shares).
+  cyclical: { dcf_gordon: 0.35, ev_ebitda: 0.3, pe: 0.15, dcf_exit: 0.2 },
   unprofitable_growth: { ev_sales: 1 },
   financial: { pb: 0.5, pe: 0.5 },
   reit: { p_ffo: 0.7, pb: 0.3 },
@@ -110,4 +117,22 @@ export const BETA = {
   min_peers: 3,
   /** Marginal tax rate used to unlever/relever (Hamada). */
   marginal_tax_rate: 0.21,
+} as const;
+
+/** Sanity checks: a failing method is flagged (weight 0, re-normalized) with the reason shown. */
+export const SANITY = {
+  /** Per-share value must sit within [min, max] × current price. */
+  per_share_vs_price: [0.2, 5] as const,
+  /** Plausible peer multiple ranges, applied before outlier removal. */
+  multiple_ranges: { ev_ebitda: [2, 60], pe_ttm: [3, 80], forward_pe: [3, 80], ev_sales: [0.2, 30] } as Partial<Record<"pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo", readonly [number, number]>>,
+  /** price × audited diluted shares vs provider market cap; larger gaps indicate unit errors. */
+  market_cap_mismatch: 0.10,
+  /** Forward EPS above this multiple of trailing EPS blocks forward P/E. */
+  forward_vs_trailing_eps_max: 3,
+  /** DCF terminal value above this share of EV flags the DCF method. */
+  dcf_tv_max: 0.85,
+  /** Reverse DCF: flag when base-case 5-year revenue CAGR differs from the market-implied one by more than this. */
+  reverse_dcf_gap: 0.15,
+  /** Two-stage 10-year DCF (years 6–10 fade to terminal growth) for these types. */
+  two_stage_types: ["stable_compounder", "mature"] as CompanyType[],
 } as const;

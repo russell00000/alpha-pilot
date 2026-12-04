@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.4", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.5", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
       if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
@@ -151,7 +151,7 @@ Deno.serve(async (req) => {
         const pm = r.data?.metric ?? {};
         return { ticker: symbol, source, market_cap: isNum(pm.marketCapitalization) ? pm.marketCapitalization * 1e6 : null,
           gross_margin: isNum(pm.grossMarginTTM) ? pm.grossMarginTTM / 100 : isNum(pm.grossMarginAnnual) ? pm.grossMarginAnnual / 100 : null,
-          pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null,
+          pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null, enterprise_value: isNum(pm.enterpriseValue) ? pm.enterpriseValue * 1e6 : null,
           finnhub_beta: num(pm.beta), debt_to_equity_market: isNum(pm["totalDebt/totalEquityAnnual"]) && pos(pm.pb) ? pm["totalDebt/totalEquityAnnual"] / pm.pb : null };
       } catch (e) { if (e instanceof DataTimeoutError) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
     };
@@ -162,9 +162,10 @@ Deno.serve(async (req) => {
       ...(await pool(sectorList.slice(0, 10), 6, loadPeer("sector"))),
     ].filter((p): p is PeerCandidate => p !== null);
     // Financial targets need each peer's SEC SIC code; look it up only for candidates inside the size band, two at a time.
-    if (financialTarget && !fixedList && isNum(targetCap)) {
+    // Sector-wide candidates of non-financial mega caps need SIC too (major-group screen).
+    if ((financialTarget || sectorList.length) && !fixedList && isNum(targetCap)) {
       const band = targetCap > PEERS.mega_cap_threshold ? PEERS.mega_cap_size_band : PEERS.size_band;
-      const inBand = candidates.filter(c => isNum(c.market_cap) && c.market_cap >= targetCap * band[0] && c.market_cap <= targetCap * band[1]);
+      const inBand = candidates.filter(c => (financialTarget || c.source === "sector") && isNum(c.market_cap) && c.market_cap >= targetCap * band[0] && c.market_cap <= targetCap * band[1]);
       await pool(inBand, 2, async (c) => {
         try { const f = await loadFinancials(c.ticker); c.sic = f?.company_profile?.sic ?? null; }
         catch (e) { c.sic = null; peerLoadFailures.push(`${c.ticker} SIC (${(e as Error).message})`); }
@@ -179,7 +180,8 @@ Deno.serve(async (req) => {
       curated: curatedList ? { peers: curatedList, rationale: curated!.rationale, updated_at: curated!.updated_at } : null, mega_cap: selection.mega_cap, size_band: selection.size_band,
       target_market_cap: targetCap, target_gross_margin: targetGrossMargin, min_peers_after_outliers: PEERS.min_multiples,
       list: selection.peers.map(p => ({ ticker: p.ticker, source: p.source, market_cap: p.market_cap, gross_margin: p.gross_margin,
-        pe_ttm: p.pe_ttm ?? null, forward_pe: p.forward_pe ?? null, ev_ebitda: p.ev_ebitda ?? null, ev_sales: p.ev_sales ?? null, pb: p.pb ?? null })),
+        pe_ttm: p.pe_ttm ?? null, forward_pe: p.forward_pe ?? null, ev_ebitda: p.ev_ebitda ?? null,
+        enterprise_value: p.enterprise_value ?? null, ebitda_implied: isNum(p.enterprise_value) && pos(p.ev_ebitda) ? p.enterprise_value / (p.ev_ebitda as number) : null, ev_sales: p.ev_sales ?? null, pb: p.pb ?? null })),
       screened: selection.decisions };
 
     const latest = (field: string) => (vh[field] ?? [])[0] as FinancialValue | undefined;
@@ -213,6 +215,9 @@ Deno.serve(async (req) => {
       ? (parts.debt as number) + (parts.preferred as number) + (parts.nci as number) - (parts.excess_cash as number) - (parts.investments as number) : null;
     const margins = years.filter(y => isNum(y.ebit) && isNum(y.revenue) && (y.revenue as number) > 0).map(y => (y.ebit as number) / (y.revenue as number));
     const midMargin = midCycleMargin(margins);
+    const niMap = byEnd("net_income");
+    const netMargins = years.slice(0, 5).flatMap(y => { const ni = niMap.get(y.period_end)?.value; return isNum(ni) && isNum(y.revenue) && (y.revenue as number) > 0 ? [ni / (y.revenue as number)] : []; });
+    const midNetMargin = netMargins.length >= 3 ? midCycleMargin(netMargins) : null;
     const latestDa = aligned(latest("depreciation_amortization"));
     const ev = isNum(m.enterpriseValue) ? m.enterpriseValue * 1e6 : null;
     const reitFfo = type === "reit" ? ffo(financials) : null;
@@ -222,6 +227,7 @@ Deno.serve(async (req) => {
       ebitda_ttm: ev && pos(m.evEbitdaTTM) ? ev / m.evEbitdaTTM : null, sales_ttm: ev && pos(m.evRevenueTTM) ? ev / m.evRevenueTTM : null,
       ffo_per_share: reitFfo ? reitFfo.ffo / reitFfo.shares : null,
       mid_cycle_ebitda: isNum(midMargin) && latestRev && isNum(latestDa) ? midMargin * latestRev.value + latestDa : null,
+      mid_cycle_eps: isNum(midNetMargin) && latestRev && isNum(shares) && shares > 0 ? midNetMargin * latestRev.value / shares : null,
     };
     // Beta: Blume-adjusted raw regression beta by default; bottom-up peer beta when the raw beta is noisy or extreme.
     const rawSource = `Yahoo Finance ${BETA.lookback_years}y monthly adjusted closes vs S&P 500 (${BETA.market_index}), OLS regression`;
@@ -254,8 +260,9 @@ Deno.serve(async (req) => {
       target, target_inputs_source: { eps_ttm: "Finnhub epsTTM", forward_eps: "price ÷ Finnhub forwardPE", bvps: "Finnhub book value per share (latest quarter)",
         ebitda_ttm: "Finnhub enterprise value ÷ EV/EBITDA TTM", sales_ttm: "Finnhub enterprise value ÷ EV/Revenue TTM",
         ffo_per_share: "SEC: (net income + D&A − real-estate sale gains) ÷ diluted shares", mid_cycle_ebitda: "SEC: average EBIT margin × latest revenue + latest D&A",
+        mid_cycle_eps: "SEC: average net margin (5 years) × latest revenue ÷ diluted shares",
         diluted_shares: "SEC annual weighted-average diluted shares", net_claims: "SEC audited equity bridge" },
-      peers, peer_notes, peer_selection, dcf, dcf_unavailable_reason, beta: rawBeta?.beta ?? pos(m.beta), volatility_1y: volatility,
+      peers, peer_notes, peer_selection, dcf, dcf_unavailable_reason, beta: rawBeta?.beta ?? pos(m.beta), volatility_1y: volatility, reported_market_cap: targetCap,
       analyst: { recommendation: r0 ? { period: r0.period, strong_buy: r0.strongBuy ?? 0, buy: r0.buy ?? 0, hold: r0.hold ?? 0, sell: r0.sell ?? 0, strong_sell: r0.strongSell ?? 0 } : null,
         targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: "Finnhub recommendation trends" },
       warnings,

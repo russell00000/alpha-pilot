@@ -1,0 +1,36 @@
+/**
+ * Regression panel: bun scripts/valuation-panel.ts
+ * Needs VALUATION_FUNCTIONS_URL and DCF_ACCESS_TOKEN (or LOVABLE_BROWSER_SUPABASE_SESSION_JSON) in the environment; never put credentials here.
+ * Paces requests for the Finnhub per-minute limit and writes the snapshot read by _shared/valuation/panel.test.ts.
+ */
+import { writeFileSync } from "node:fs";
+const url = process.env.VALUATION_FUNCTIONS_URL;
+const session = process.env.LOVABLE_BROWSER_SUPABASE_SESSION_JSON;
+const token = process.env.DCF_ACCESS_TOKEN ?? (session ? JSON.parse(session).access_token : undefined);
+if (!url || !token) throw new Error("Set VALUATION_FUNCTIONS_URL and an authenticated token in the environment.");
+export const PANEL = ["AAPL", "MSFT", "GOOGL", "AMZN", "META", "NVDA", "AMD", "MU", "INTC", "TSLA", "KO", "PG", "JNJ", "PFE", "XOM", "CVX", "CAT", "DE", "JPM", "BAC", "O", "PLD", "NFLX", "CRWD", "SNOW"];
+const only = process.env.PANEL_TICKERS?.split(",");
+const out = process.env.PANEL_OUTPUT ?? "supabase/functions/_shared/valuation/panel.snapshot.json";
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+async function value(ticker: string) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetch(`${url}/valuation`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ ticker, refresh: true }), signal: AbortSignal.timeout(150000) }).catch(() => null);
+    const data = r ? await r.json().catch(() => ({ error: `HTTP ${r.status}` })) : { error: "transport failure" };
+    if (!String(data.error ?? "").includes("429")) return data;
+    await sleep(65000);
+  }
+  return { error: "Finnhub rate limit persisted" };
+}
+const rows: Record<string, unknown>[] = [];
+for (const ticker of only ?? PANEL) {
+  const v = await value(ticker);
+  const row = v.error ? { ticker, error: v.error } : {
+    ticker, type: v.classification.type, price: v.price.value, fair_value: v.fair_value, upside: v.upside, verdict: v.verdict.label, confidence: v.confidence.level,
+    methods: v.methods.filter((m: any) => m.status !== "dropped" || m.default_weight > 0).map((m: any) => ({ id: m.id, status: m.status, weight: m.weight, value: m.value_per_share, reason: m.reason })),
+    flags: v.flags ?? [], reverse_dcf: v.reverse_dcf?.text ?? null, wacc: v.dcf_model?.wacc_build?.wacc ?? null, warnings: v.warnings,
+  };
+  rows.push(row);
+  console.log(JSON.stringify(row));
+  await sleep(20000);
+}
+writeFileSync(out, JSON.stringify({ generated_at: new Date().toISOString(), rows }, null, 2));

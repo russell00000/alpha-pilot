@@ -15,7 +15,8 @@ export const NWC_TAGS = {
   receivables: ["AccountsReceivableNetCurrent", "ReceivablesNetCurrent", "AccountsAndNotesReceivableNetCurrent"],
   inventory: ["InventoryNet"],
   other_operating_current_assets: ["OtherAssetsCurrent"],
-  payables: ["AccountsPayableCurrent"],
+  // Combined payables+accrued (e.g. Micron) is preferred over trade-only payables; when used, accrued is not added again.
+  payables: ["AccountsPayableCurrent", "AccountsPayableAndAccruedLiabilitiesCurrent", "AccountsPayableTradeCurrent"],
   accrued_liabilities: ["AccruedLiabilitiesCurrent", "OtherAccruedLiabilitiesCurrent"],
   deferred_revenue: ["ContractWithCustomerLiabilityCurrent", "DeferredRevenueCurrent", "UnearnedRevenueCurrent"],
 } as const;
@@ -234,13 +235,18 @@ export function extractFinancials(raw: CompanyFacts) {
   const alignedAt = (tag: string, end: string | undefined) => (gaap[tag]?.units.USD ?? [])
     .filter(row => isAnnual(row, true) && Boolean(end) && row.end === end && Boolean(latestRevenue) && row.accn === latestRevenue?.accession_number)
     .sort((a, b) => (b.filed ?? "").localeCompare(a.filed ?? ""))[0];
-  const selectComponents = (end: string | undefined) => Object.fromEntries(Object.entries(NWC_TAGS).map(([name, tags]) => {
-    for (const tag of tags) {
-      const row = alignedAt(tag, end);
-      if (row) return [name, provenance(row, tag)];
-    }
-    return [name, null];
-  }));
+  const selectComponents = (end: string | undefined) => {
+    const picked = Object.fromEntries(Object.entries(NWC_TAGS).map(([name, tags]) => {
+      for (const tag of tags) {
+        const row = alignedAt(tag, end);
+        if (row) return [name, provenance(row, tag)];
+      }
+      return [name, null];
+    })) as Record<string, { tag?: string } | null>;
+    // A combined payables-and-accrued figure already contains accrued liabilities: never count them twice.
+    if (picked.payables?.tag === "AccountsPayableAndAccruedLiabilitiesCurrent") picked.accrued_liabilities = null;
+    return picked;
+  };
   const operating_working_capital = {
     current: selectComponents(latestRevenue?.period.end),
     prior: selectComponents(priorRevenue?.period.end),

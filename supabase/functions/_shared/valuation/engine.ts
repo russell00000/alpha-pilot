@@ -1,18 +1,24 @@
 import { ANALYST_TARGETS_UNAVAILABLE, CONFIDENCE, DEFAULT_WEIGHTS, PEERS, RISK, SCENARIOS, SCENARIO_PROBABILITIES, VERDICT,
   type CompanyType, type MethodId, type ScenarioName, type ScenarioSpec } from "./config.ts";
 import { classifyCompany, type Classification, type YearRow } from "./classify.ts";
+import { SANITY } from "./config.ts";
 import { isNum, quantile } from "./stats.ts";
 
 export interface PeerMetrics {
   ticker: string; market_cap: number | null;
   pe_ttm?: number | null; forward_pe?: number | null; pb?: number | null; ev_ebitda?: number | null; ev_sales?: number | null; p_ffo?: number | null;
-  finnhub_beta?: number | null; debt_to_equity_market?: number | null;
+  finnhub_beta?: number | null; debt_to_equity_market?: number | null; enterprise_value?: number | null;
 }
+export interface ReverseDcf { implied_start_growth: number | null; implied_cagr_5y: number | null; base_cagr_5y: number; price: number; wacc: number; ebit_margin: number; forecast_years: number; note: string }
 export type PeerMultipleKey = "pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo";
-export interface DcfScenarioParams { revenue_growth_shift: number; margin_factor: number; wacc_adjustment: number; exit_multiple: number | null; mid_cycle: boolean }
+export interface DcfScenarioParams { revenue_growth_shift: number; margin_factor: number; wacc_adjustment: number; exit_multiple: number | null; mid_cycle: boolean;
+  /** Two-stage 10-year horizon (stable compounders, mature). */ two_stage?: boolean;
+  /** Starting growth replacing the latest-year growth (cyclicals: through-cycle lookback CAGR, never a boom year). */ base_growth_override?: number | null;
+  /** Solve the market-implied growth (base case only). */ reverse?: boolean }
 export interface DcfRun {
   gordon_per_share: number; gordon_tv_pct: number; exit_per_share: number | null; exit_tv_pct: number | null; wacc: number;
   base_revenue_growth: number; assumptions: Record<string, unknown>; model?: Record<string, unknown>;
+  reverse_dcf?: ReverseDcf | null;
 }
 /** Runs a full DCF for one scenario. Throws an Error whose message explains why the DCF is unavailable. */
 export type DcfRunner = (params: DcfScenarioParams) => DcfRun;
@@ -30,11 +36,13 @@ export interface ValuationInput {
   /** Debt + preferred + NCI − cash − investments (dollars) for EV → equity; null when the audited bridge is unavailable. */
   net_claims: number | null; net_claims_detail?: Record<string, unknown>;
   target: { eps_ttm: number | null; forward_eps: number | null; bvps: number | null; ebitda_ttm: number | null; sales_ttm: number | null;
-    ffo_per_share: number | null; mid_cycle_ebitda: number | null };
+    ffo_per_share: number | null; mid_cycle_ebitda: number | null; mid_cycle_eps?: number | null };
   target_inputs_source?: Record<string, string>;
   peers: PeerMetrics[]; peer_notes?: string[]; peer_selection?: Record<string, unknown>;
   dcf: DcfRunner | null; dcf_unavailable_reason?: string | null;
   beta: number | null; volatility_1y: number | null;
+  /** Provider market cap (USD) to cross-check price × audited diluted shares for unit errors. */
+  reported_market_cap?: number | null;
   analyst: AnalystInput; data_sources: { name: string; used_for: string; as_of?: string | null }[]; warnings?: string[];
 }
 
@@ -50,14 +58,16 @@ export interface PeerStats { key: PeerMultipleKey; values: { ticker: string; mul
 /** Positive finite multiples, Tukey 1.5×IQR outlier removal, median not mean. */
 export function peerStats(peers: PeerMetrics[], key: PeerMultipleKey): PeerStats {
   const raw = peers.flatMap(p => { const m = p[key]; return isNum(m) ? [{ ticker: p.ticker, multiple: m }] : []; });
-  const positive = raw.filter(r => r.multiple > 0);
+  const range = SANITY.multiple_ranges[key];
+  const implausible = (m: number) => range !== undefined && m > 0 && (m < range[0] || m > range[1]);
+  const positive = raw.filter(r => r.multiple > 0 && !implausible(r.multiple));
   let lo = -Infinity, hi = Infinity;
   if (positive.length >= PEERS.iqr_min_count) {
     const q1 = quantile(positive.map(r => r.multiple), 0.25) as number, q3 = quantile(positive.map(r => r.multiple), 0.75) as number;
     lo = q1 - PEERS.iqr_k * (q3 - q1); hi = q3 + PEERS.iqr_k * (q3 - q1);
   }
   const values = raw.map(r => {
-    const reason = r.multiple <= 0 ? "Nonpositive multiple" : r.multiple < lo || r.multiple > hi ? `Outlier outside ${PEERS.iqr_k}× IQR fences` : null;
+    const reason = r.multiple <= 0 ? "Nonpositive multiple" : implausible(r.multiple) ? `Implausible ${key} ${r.multiple.toFixed(1)}× (plausible ${range![0]}–${range![1]}×), excluded before outlier removal` : r.multiple < lo || r.multiple > hi ? `Outlier outside ${PEERS.iqr_k}× IQR fences` : null;
     return { ...r, included: reason === null, reason };
   });
   const used = values.filter(v => v.included).map(v => v.multiple);
@@ -66,7 +76,7 @@ export function peerStats(peers: PeerMetrics[], key: PeerMultipleKey): PeerStats
 }
 
 export interface MethodResult {
-  id: MethodId; label: string; status: "used" | "dropped" | "cross_check"; default_weight: number; weight: number;
+  id: MethodId; label: string; status: "used" | "dropped" | "cross_check" | "flagged"; default_weight: number; weight: number; flags?: string[];
   value_per_share: number | null; reason: string | null; inputs: Record<string, unknown>;
   scenarios: Record<ScenarioName, number | null>; tv_pct?: number | null;
 }
@@ -142,6 +152,7 @@ export function buildValuation(input: ValuationInput) {
 
   // DCF scenario runs (full reruns).
   const midCycle = type === "cyclical";
+  const twoStage = SANITY.two_stage_types.includes(type);
   const exitBase = stats.ev_ebitda.median;
   const dcfRuns: Partial<Record<ScenarioName, DcfRun>> = {};
   const dcfErrors: Partial<Record<ScenarioName, string>> = {};
@@ -152,7 +163,8 @@ export function buildValuation(input: ValuationInput) {
       const spec = SCENARIOS[name];
       try {
         const run = input.dcf({ revenue_growth_shift: name === "base" ? 0 : scenarioGrowthShift(spec, baseGrowth), margin_factor: spec.margin_factor,
-          wacc_adjustment: spec.wacc_adjustment, exit_multiple: exitBase === null ? null : exitBase * spec.exit_multiple_factor, mid_cycle: midCycle });
+          wacc_adjustment: spec.wacc_adjustment, exit_multiple: exitBase === null ? null : exitBase * spec.exit_multiple_factor, mid_cycle: midCycle,
+          two_stage: twoStage, base_growth_override: midCycle || twoStage ? classification.metrics.revenue_cagr : null, reverse: name === "base" });
         if (name === "base") baseGrowth = run.base_revenue_growth;
         dcfRuns[name] = run;
       } catch (e) { dcfErrors[name] = e instanceof Error ? e.message : "DCF unavailable"; if (name === "base") break; }
@@ -169,7 +181,11 @@ export function buildValuation(input: ValuationInput) {
   const pe = blendOf({ "P/E": equityComp("pe_ttm", t.eps_ttm, "trailing EPS"), "EV/EBITDA": evComp("ev_ebitda", t.ebitda_ttm, "EBITDA") });
   builders.peer_comps = { run: pe.run, inputs: { target_eps_ttm: t.eps_ttm, target_ebitda_ttm: t.ebitda_ttm, net_claims: netClaims, diluted_shares: shares,
     sub_methods: { pe: peerInputs(stats.pe_ttm), ev_ebitda: peerInputs(stats.ev_ebitda) }, sub_method_notes: pe.reasons } };
-  const fwd = blendOf({ "Forward P/E": equityComp("forward_pe", t.forward_eps, "forward EPS"), "EV/EBITDA (trailing; forward EBITDA estimates not available on current data plan)": evComp("ev_ebitda", t.ebitda_ttm, "EBITDA") });
+  const fwdRatio = isNum(t.forward_eps) && isNum(t.eps_ttm) && t.eps_ttm > 0 ? t.forward_eps / t.eps_ttm : null;
+  const fwdPe = fwdRatio !== null && fwdRatio > SANITY.forward_vs_trailing_eps_max
+    ? () => { throw new Error(`Forward EPS is ${fwdRatio.toFixed(1)}× trailing EPS (limit ${SANITY.forward_vs_trailing_eps_max}×); forward P/E not used`); }
+    : equityComp("forward_pe", t.forward_eps, "forward EPS");
+  const fwd = blendOf({ "Forward P/E": fwdPe, "EV/EBITDA (trailing; forward EBITDA estimates not available on current data plan)": evComp("ev_ebitda", t.ebitda_ttm, "EBITDA") });
   builders.forward_multiples = { run: fwd.run, inputs: { target_forward_eps: t.forward_eps, target_ebitda_ttm: t.ebitda_ttm, net_claims: netClaims, diluted_shares: shares,
     sub_methods: { forward_pe: peerInputs(stats.forward_pe), ev_ebitda: peerInputs(stats.ev_ebitda) }, sub_method_notes: fwd.reasons } };
   const ebitdaForComps = midCycle ? fin(t.mid_cycle_ebitda) : fin(t.ebitda_ttm);
@@ -177,7 +193,9 @@ export function buildValuation(input: ValuationInput) {
     inputs: { target_ebitda: ebitdaForComps, ebitda_basis: midCycle ? "mid-cycle (lookback-average EBIT margin × latest revenue + latest D&A)" : "trailing twelve months", net_claims: netClaims, diluted_shares: shares, ...peerInputs(stats.ev_ebitda) } };
   builders.ev_sales = { run: evComp("ev_sales", fin(t.sales_ttm), "revenue"), inputs: { target_sales_ttm: t.sales_ttm, basis: "trailing (forward revenue estimates not available on current data plan)", net_claims: netClaims, diluted_shares: shares, ...peerInputs(stats.ev_sales) } };
   builders.pb = { run: equityComp("pb", fin(t.bvps), "book value per share"), inputs: { target_bvps: t.bvps, ...peerInputs(stats.pb) } };
-  builders.pe = { run: equityComp("pe_ttm", fin(t.eps_ttm), "trailing EPS"), inputs: { target_eps_ttm: t.eps_ttm, ...peerInputs(stats.pe_ttm) } };
+  const epsForPe = midCycle ? fin(t.mid_cycle_eps) : fin(t.eps_ttm);
+  builders.pe = { run: equityComp("pe_ttm", epsForPe, midCycle ? "mid-cycle EPS" : "trailing EPS"),
+    inputs: { target_eps: epsForPe, target_eps_ttm: t.eps_ttm, eps_basis: midCycle ? "mid-cycle (lookback-average net margin × latest revenue ÷ diluted shares)" : "trailing twelve months", ...peerInputs(stats.pe_ttm) } };
   builders.p_ffo = { run: equityComp("p_ffo", fin(t.ffo_per_share), "FFO per share"), inputs: { target_ffo_per_share: t.ffo_per_share, ffo_definition: "Net income + D&A − gains on real-estate sales (audited SEC annual)", ...peerInputs(stats.p_ffo) } };
 
   const methods: MethodResult[] = (Object.entries(defaults) as [MethodId, number][]).map(([id, w]) => {
@@ -195,11 +213,27 @@ export function buildValuation(input: ValuationInput) {
     return { id, label: LABELS[id], status: reason ? "dropped" : w === 0 ? "cross_check" : "used", default_weight: w, weight: 0,
       value_per_share: reason ? null : scenarios.base, reason, inputs: b.inputs, scenarios, tv_pct: reason || !b.tv ? null : fin(b.tv("base")) };
   });
+  // Sanity checks: a failing method is flagged (weight 0) with its reason; remaining weights re-normalize.
+  const reportedCap = fin(input.reported_market_cap);
+  const impliedCap = shares !== null ? price * shares : null;
+  const capGap = reportedCap && impliedCap ? impliedCap / reportedCap - 1 : null;
+  const capMismatch = capGap !== null && Math.abs(capGap) > SANITY.market_cap_mismatch;
+  const shareMethods = new Set<MethodId>(["dcf_gordon", "dcf_exit", "ev_ebitda", "ev_sales", "peer_comps", "forward_multiples"]);
+  const sanity = { per_share_vs_price: SANITY.per_share_vs_price, dcf_tv_max: SANITY.dcf_tv_max, market_cap: { implied: impliedCap, reported: reportedCap, gap: capGap, limit: SANITY.market_cap_mismatch },
+    forward_vs_trailing_eps: fwdRatio, forward_vs_trailing_eps_max: SANITY.forward_vs_trailing_eps_max, multiple_ranges: SANITY.multiple_ranges };
+  for (const m of methods) {
+    if (m.status === "dropped" || m.value_per_share === null) continue;
+    const ratio = m.value_per_share / price, flags: string[] = [];
+    if (ratio > SANITY.per_share_vs_price[1] || ratio < SANITY.per_share_vs_price[0]) flags.push(`Per-share value ${ratio.toFixed(2)}× the current price (allowed ${SANITY.per_share_vs_price[0]}×–${SANITY.per_share_vs_price[1]}×)`);
+    if ((m.id === "dcf_gordon" || m.id === "dcf_exit") && isNum(m.tv_pct) && m.tv_pct > SANITY.dcf_tv_max) flags.push(`Terminal value is ${(m.tv_pct * 100).toFixed(0)}% of EV (limit ${SANITY.dcf_tv_max * 100}%)`);
+    if (capMismatch && shareMethods.has(m.id)) flags.push(`Price × audited diluted shares is ${((capGap as number) * 100).toFixed(0)}% off the reported market cap (limit ±${SANITY.market_cap_mismatch * 100}%): possible share-unit error`);
+    if (flags.length) { m.status = "flagged"; m.flags = flags; m.reason = flags.join("; "); }
+  }
   const available = new Set(methods.filter(m => m.status === "used").map(m => m.id));
   const norm = normalizeWeights(defaults, available);
   for (const m of methods) m.weight = norm.weights[m.id] ?? 0;
-  const dropped = methods.filter(m => m.status === "dropped" && m.default_weight > 0);
-  const renormalization_notes = dropped.map(m => `${m.label} dropped (${m.reason}); its ${(m.default_weight * 100).toFixed(0)}% default weight was re-allocated pro rata.`);
+  const dropped = methods.filter(m => (m.status === "dropped" || m.status === "flagged") && m.default_weight > 0);
+  const renormalization_notes = dropped.map(m => `${m.label} ${m.status === "flagged" ? "flagged by a sanity check" : "dropped"} (${m.reason}); its ${(m.default_weight * 100).toFixed(0)}% default weight was re-allocated pro rata.`);
 
   const blend = (name: ScenarioName) => {
     let total = 0, weight = 0;
@@ -245,6 +279,15 @@ export function buildValuation(input: ValuationInput) {
   else if (spread !== null && spread > CONFIDENCE.spread_medium) lower(1, `Methods disagree: spread ${(spread * 100).toFixed(0)}% of fair value.`);
   if (tvPct !== null && tvPct > CONFIDENCE.tv_low) lower(0, `Terminal value is ${(tvPct * 100).toFixed(0)}% of DCF enterprise value.`);
   else if (tvPct !== null && tvPct > CONFIDENCE.tv_medium) lower(1, `Terminal value is ${(tvPct * 100).toFixed(0)}% of DCF enterprise value.`);
+  const flagged = methods.filter(m => m.status === "flagged");
+  const flaggedShare = flagged.reduce((s, m) => s + m.default_weight, 0);
+  if (flagged.length) lower(flaggedShare >= 0.5 ? 0 : 1, `${flagged.length} method${flagged.length > 1 ? "s" : ""} failed a sanity check and got zero weight: ${flagged.map(m => m.label).join(", ")}.`);
+  const rev = dcfRuns.base?.reverse_dcf ?? null;
+  const reverseGap = rev && isNum(rev.implied_cagr_5y) ? rev.base_cagr_5y - rev.implied_cagr_5y : null;
+  const reverse_dcf = rev ? { ...rev, gap_vs_base: reverseGap, gap_limit: SANITY.reverse_dcf_gap,
+    flagged: reverseGap !== null && Math.abs(reverseGap) > SANITY.reverse_dcf_gap,
+    text: isNum(rev.implied_cagr_5y) ? `The market price implies ${(rev.implied_cagr_5y * 100).toFixed(1)}% annual revenue growth for 5 years (our base case: ${(rev.base_cagr_5y * 100).toFixed(1)}%).` : rev.note } : null;
+  if (reverse_dcf?.flagged) { lower(1, `Our base case differs from the market-implied growth by ${((reverseGap as number) * 100).toFixed(0)}pp (5-year revenue CAGR).`); warnings.push(`Reverse DCF: ${reverse_dcf.text}`); }
   if (CONFIDENCE.capped_low.includes(type)) lower(0, `Confidence capped at Low for ${type.replace(/_/g, " ")} companies.`);
   if (dcfRuns.base?.assumptions?.cost_of_debt_estimated) reasons.push("DCF cost of debt is an estimate (risk-free + 1%): current-year interest expense is not separately disclosed.");
   if (!reasons.length) reasons.push("Complete data, methods agree and terminal value share is moderate.");
@@ -254,7 +297,7 @@ export function buildValuation(input: ValuationInput) {
   const rec = input.analyst.recommendation;
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
-    engine_version: "valuation-v2.0", ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
+    engine_version: "valuation-v2.5", ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
     price: { value: price, as_of: input.price_as_of, source: input.price_source },
     classification: { ...classification, sic_description: input.sic_description },
     weights: { defaults, normalized: norm.weights, available_share: norm.available_share, renormalization_notes },
@@ -269,7 +312,8 @@ export function buildValuation(input: ValuationInput) {
       targets_reason: input.analyst.targets ? null : input.analyst.targets_reason ?? ANALYST_TARGETS_UNAVAILABLE,
       source: input.analyst.source,
     },
-    dcf_model: dcfRuns.base?.model ?? null,
+    dcf_model: dcfRuns.base?.model ?? null, reverse_dcf, sanity,
+    flags: [...flagged.map(m => `${m.label}: ${m.reason}`), ...(reverse_dcf?.flagged ? [`Reverse DCF gap ${((reverseGap as number) * 100).toFixed(0)}pp`] : []), ...(capMismatch ? [`Market cap mismatch ${((capGap as number) * 100).toFixed(0)}%`] : [])],
     peers: { tickers: input.peers.map(p => p.ticker), notes: input.peer_notes ?? [], ...(input.peer_selection ?? {}) },
     target_inputs: { ...input.target, diluted_shares: shares, net_claims: netClaims, net_claims_detail: input.net_claims_detail ?? null, sources: input.target_inputs_source ?? {} },
     warnings, data_sources: input.data_sources,
