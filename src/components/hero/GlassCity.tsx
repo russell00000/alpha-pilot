@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, MeshReflectorMaterial } from "@react-three/drei";
+import { Environment, MeshReflectorMaterial } from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
 
@@ -80,7 +80,7 @@ function useTowerMaterial(mobile: boolean, progress: MutableRefObject<number>) {
             vec2 g = vec2(uCoord, vWPos.y) / cellSize;
             vec2 cell = floor(g); vec2 f = fract(g);
             vec2 aa = max(fwidth(g), vec2(1e-4)) * 1.2;
-            float px = smoothstep(0.09 - aa.x, 0.09 + aa.x, f.x) * (1.0 - smoothstep(0.91 - aa.x, 0.91 + aa.x, f.x));
+            float px = smoothstep(0.12 - aa.x, 0.12 + aa.x, f.x) * (1.0 - smoothstep(0.88 - aa.x, 0.88 + aa.x, f.x));
             float py = smoothstep(0.22 - aa.y, 0.22 + aa.y, f.y) * (1.0 - smoothstep(0.8 - aa.y, 0.8 + aa.y, f.y));
             float detail = 1.0 - smoothstep(0.35, 0.7, max(aa.x, aa.y));       // fade the grid where it would alias
             float pane = px * py * isWall * step(0.3, vWPos.y) * detail;
@@ -93,9 +93,10 @@ function useTowerMaterial(mobile: boolean, progress: MutableRefObject<number>) {
               float hw2 = h21(cell.yx * 1.7 + vec2(7.0, sd * 3.0));
               float litAt = 0.04 + vOrder * 0.7 + hw * 0.18;
               float dusk = step(0.955, hw);                                  // a sparse handful lit at dusk
-              float on = max(dusk, smoothstep(litAt, litAt + 0.05, uProgress)) * step(0.66, hw2);   // at most ~third of windows lit
+              float band = h21(vec2(floor(cell.y / 2.0), sd + 11.0));       // whole office floors on or off, like a real tower at night
+              float on = max(dusk, smoothstep(litAt, litAt + 0.05, uProgress)) * step(0.72, hw2) * step(0.35, band);   // ~18% lit, grouped by floor
               vec3 warm = vec3(1.0, 0.86, 0.62), cool = vec3(0.45, 0.92, 1.0);
-              vec3 lit = mix(cool, warm, step(0.9, hw2)) * (0.9 + hw * 0.9);
+              vec3 lit = mix(cool, warm, step(0.86, hw2)) * (0.5 + hw * 0.55);   // dimmer → bloom halos stay tight
               totalEmissiveRadiance += lit * on * pane;
               totalEmissiveRadiance += vec3(0.0, 0.012, 0.02) * pane;        // faint interior glow on unlit panes
             }`);
@@ -177,6 +178,83 @@ function Sky({ progress }: { progress: MutableRefObject<number> }) {
   return <mesh material={mat} renderOrder={-1}><sphereGeometry args={[340, 48, 24]} /></mesh>;
 }
 
+/* ---------- studio strips: graded softboxes baked into the environment ----------
+   A real strip box reads in a mirror as a long streak that is hot at one end and falls off,
+   so each panel carries a vertical brightness ramp. Reflected in the glass this paints the long,
+   graded vertical highlights that make the towers read as crisp glass instead of flat cards.
+   (Technique adapted from the GetLayers "Glass Spires" scene; geometry and palette are ours.) */
+function Strip({ color, intensity, position, rotation = [0, 0, 0], scale, ramp = 1 }: {
+  color: string; intensity: number; position: [number, number, number]; rotation?: [number, number, number]; scale: [number, number]; ramp?: number;
+}) {
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, toneMapped: false, fog: false,
+    uniforms: { uCol: { value: new THREE.Color(color).multiplyScalar(intensity) }, uRamp: { value: ramp } },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+    fragmentShader: `varying vec2 vUv; uniform vec3 uCol; uniform float uRamp;
+      void main(){
+        float edge = smoothstep(0.0,0.08,vUv.x)*(1.0-smoothstep(0.92,1.0,vUv.x))*smoothstep(0.0,0.05,vUv.y)*(1.0-smoothstep(0.95,1.0,vUv.y));
+        float ramp = mix(1.0, pow(max(vUv.y, 1e-4), 2.4) * 1.4 + 0.02, uRamp);
+        gl_FragColor = vec4(uCol * ramp * edge, 1.0);
+      }`,
+  }), [color, intensity, ramp]);
+  return <mesh position={position} rotation={rotation} scale={[scale[0], scale[1], 1]} material={mat}><planeGeometry args={[1, 1]} /></mesh>;
+}
+
+/* ---------- ground mist: low, backlit haze wrapping the tower feet ----------
+   One instanced mesh of upright, camera-facing cards (cylindrical billboards) with fbm noise.
+   Additive and very dim, so no sorting artefacts and almost no cost. */
+function GroundMist({ count, progress }: { count: number; progress: MutableRefObject<number> }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    uniforms: { uTime: { value: 0 }, uColA: { value: new THREE.Color("#0b2233") }, uColB: { value: new THREE.Color("#3fa9b8") }, uK: { value: 1 } },
+    vertexShader: `attribute float aSeed; varying vec2 vUv; varying float vSeed; varying float vDist;
+      void main(){
+        vUv = uv; vSeed = aSeed;
+        vec3 c = (modelMatrix * instanceMatrix * vec4(0.0,0.0,0.0,1.0)).xyz;
+        float w = length(instanceMatrix[0].xyz), h = length(instanceMatrix[1].xyz);
+        vec3 right = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]));
+        vec3 wp = c + right * position.x * w + vec3(0.0,1.0,0.0) * (position.y + 0.5) * h;
+        vec4 mv = viewMatrix * vec4(wp,1.0);
+        vDist = -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform float uTime; uniform vec3 uColA; uniform vec3 uColB; uniform float uK;
+      varying vec2 vUv; varying float vSeed; varying float vDist;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+        return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+      float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*n(p); p*=2.03; a*=0.5; } return s; }
+      void main(){
+        vec2 p = vUv * vec2(2.2, 1.1) + vec2(vSeed * 13.0 + uTime * 0.05, -uTime * 0.02);
+        float d = fbm(p + fbm(p * 0.7 + uTime * 0.03));
+        float side = smoothstep(0.0, 0.35, vUv.x) * (1.0 - smoothstep(0.65, 1.0, vUv.x));
+        float rise = pow(max(1.0 - vUv.y, 0.0), 1.6);
+        float near = smoothstep(2.0, 18.0, vDist);              // fade out right in front of the lens
+        float a = smoothstep(0.35, 0.85, d) * side * rise * near * 0.32 * uK;
+        vec3 col = mix(uColA, uColB, vUv.y * 0.6 + d * 0.5);
+        gl_FragColor = vec4(col * a, 1.0);
+      }`,
+  }), []);
+  useEffect(() => {
+    const m = ref.current; if (!m) return;
+    const r = rng(SEED + 7), o = new THREE.Object3D();
+    const seeds = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      o.position.set(-24 + r() * 48, 0, -14 + r() * 28);
+      o.scale.set(9 + r() * 7, 1.6 + r() * 1.6, 1);
+      o.updateMatrix(); m.setMatrixAt(i, o.matrix); seeds[i] = r();
+    }
+    m.geometry.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seeds, 1));
+    m.instanceMatrix.needsUpdate = true;
+  }, [count]);
+  useFrame((_, dt) => {
+    mat.uniforms.uTime.value += Math.min(dt, 0.05);
+    mat.uniforms.uK.value = 1 - progress.current * 0.4;
+  });
+  return <instancedMesh ref={ref} args={[undefined, undefined, count]} material={mat} frustumCulled={false} renderOrder={2}><planeGeometry args={[1, 1]} /></instancedMesh>;
+}
+
 function Stars({ count }: { count: number }) {
   const geo = useMemo(() => {
     const r = rng(SEED + 5), a = new Float32Array(count * 3);
@@ -244,11 +322,25 @@ export default function GlassCity({ progress, mobile, active }: { progress: Muta
         <directionalLight position={[-14, 12, -24]} intensity={1.2} color="#6fdcec" />
         {/* Studio-style environment: soft strips the glass can reflect (generated locally, no network). */}
         <Environment resolution={mobile ? 64 : 256} frames={1}>
-          <Lightformer form="rect" intensity={1.6} color="#3fb6c4" position={[0, 1.5, -60]} scale={[160, 6, 1]} />
-          <Lightformer form="rect" intensity={0.9} color="#7aa6d6" position={[0, 40, 0]} rotation-x={Math.PI / 2} scale={[80, 80, 1]} />
-          <Lightformer form="rect" intensity={2.2} color="#bff4ff" position={[-30, 8, 10]} rotation-y={Math.PI / 2} scale={[6, 30, 1]} />
-          <Lightformer form="rect" intensity={1.2} color="#ffd9a8" position={[30, 6, -10]} rotation-y={-Math.PI / 2} scale={[4, 20, 1]} />
+          <color attach="background" args={["#04070d"]} />
+          {/* horizon band: the dusk glow the glass picks up low on every face */}
+          <Strip color="#3fb6c4" intensity={1.5} position={[0, 1.5, -60]} scale={[160, 7]} ramp={0} />
+          {/* soft overhead sky fill */}
+          <Strip color="#7aa6d6" intensity={0.55} position={[0, 40, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[80, 80]} ramp={0} />
+          {/* tall graded strips → long vertical streaks down the glass */}
+          <Strip color="#e6fbff" intensity={3.2} position={[-30, 10, 8]} rotation={[0, Math.PI / 2, 0]} scale={[5, 34]} />
+          <Strip color="#cfefff" intensity={2.4} position={[-18, 10, -30]} rotation={[0, 0.5, 0]} scale={[3, 30]} />
+          <Strip color="#bfe6ff" intensity={2.0} position={[22, 10, -28]} rotation={[0, -0.6, 0]} scale={[2.4, 30]} />
+          {/* strips BEHIND the camera: the camera-facing glass mirrors these, so the streaks land on the faces we see */}
+          <Strip color="#e8fbff" intensity={2.6} position={[-12, 12, 36]} rotation={[0, Math.PI, 0]} scale={[3.2, 36]} />
+          <Strip color="#d6f2ff" intensity={2.0} position={[14, 12, 32]} rotation={[0, Math.PI, 0]} scale={[2.2, 34]} />
+          {/* one warm accent so the dusk isn't monochrome */}
+          <Strip color="#ffd2a0" intensity={1.4} position={[30, 7, -8]} rotation={[0, -Math.PI / 2, 0]} scale={[4, 22]} />
+          {/* teal side floods colour the glass between the streaks */}
+          <Strip color="#2f8fa8" intensity={1.1} position={[34, 4, 14]} rotation={[0, -Math.PI / 2.2, 0]} scale={[14, 26]} />
+          <Strip color="#235f86" intensity={0.9} position={[-34, 4, 20]} rotation={[0, Math.PI / 2.2, 0]} scale={[14, 26]} />
         </Environment>
+        <GroundMist count={mobile ? 14 : 34} progress={progress} />
         <City towers={towers} progress={progress} mobile={mobile} />
         <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
           <planeGeometry args={[900, 900]} />
