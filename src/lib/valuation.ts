@@ -14,7 +14,7 @@ export interface FinancialLine { value: number; tag: string; period?: { end: str
 export interface DcfModel {
   fiscal_year: number;
   projections: { year: number; fiscal_year: number; revenue: number; revenue_growth_rate: number; ebit: number; nopat: number; depreciation_amortization: number; capex: number; change_nwc: number; ufcf: number; discounted_ufcf: number }[];
-  wacc_build: { risk_free_rate: number; beta: number; equity_risk_premium: number; cost_of_equity: number; cost_of_debt: number; cost_of_debt_estimated: boolean; cost_of_debt_source: string; tax_rate: number; after_tax_cost_of_debt: number; equity_weight: number; debt_weight: number; market_cap: number; wacc: number };
+  wacc_build: { risk_free_rate: number; beta: number; beta_detail?: BetaDetail | null; equity_risk_premium: number; cost_of_equity: number; cost_of_debt: number; cost_of_debt_estimated: boolean; cost_of_debt_source: string; tax_rate: number; after_tax_cost_of_debt: number; equity_weight: number; debt_weight: number; market_cap: number; wacc: number };
   terminal: { growth_rate: number; gordon: { terminal_value: number; discounted_terminal_value: number; terminal_pct_of_ev: number; implied_multiple: number | null };
     exit: { terminal_value: number; discounted_terminal_value: number; enterprise_value: number; equity_value: number; implied_share_price: number; terminal_pct_of_ev: number; exit_multiple: number; ebitda_year_5: number } | null;
     cross_checks: { implied_growth_rate: number | null; implied_multiple: number | null } };
@@ -96,3 +96,12 @@ export const METHOD_FORMULAS: Record<string, string> = {
   p_ffo: "Peer median price/FFO × FFO per share (FFO = net income + D&A − gains on property sales).",
 };
 export const MULTIPLE_LABELS: Record<string, string> = { pe_ttm: "P/E", forward_pe: "Forward P/E", ev_ebitda: "EV/EBITDA", ev_sales: "EV/Sales", pb: "P/B", p_ffo: "P/FFO" };
+
+export interface BetaDetail {
+  used: "blume_adjusted" | "bottom_up"; value: number; reason: string;
+  raw: { beta: number; standard_error: number; r_squared: number; observations: number } | null; raw_source: string; adjusted: number | null;
+  bottom_up: { value: number; median_unlevered: number; company_debt_to_equity: number; tax_rate: number;
+    peers: { ticker: string; levered_beta: number; debt_to_equity: number; unlevered_beta: number; beta_source?: string }[] } | null;
+  bottom_up_unavailable_reason: string | null;
+  rules: { raw_range: [number, number]; max_standard_error: number; blume: string };
+}

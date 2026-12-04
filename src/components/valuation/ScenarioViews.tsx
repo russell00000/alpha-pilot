@@ -58,17 +58,24 @@ export function FootballField({ v, week52 }: { v: ValuationResult; week52: { low
   const min = Math.min(...all), max = Math.max(...all), pad = (max - min) * 0.06 || 1;
   const lo = Math.max(0, min - pad), hi = max + pad;
   const pos = (x: number) => `${((x - lo) / (hi - lo)) * 100}%`;
+  const step = niceStep((hi - lo) / 5), ticks: number[] = [];
+  for (let x = Math.ceil(lo / step) * step; x <= hi; x += step) ticks.push(x);
+  const fmtTick = (x: number) => `$${x.toLocaleString("en-US", { maximumFractionDigits: step < 1 ? 2 : 0 })}`;
   return (
     <Card title="Football field">
-      <div className="relative">
+      <div className="relative pt-5">
         <div className="space-y-3">
           {rows.map((r) => (
             <div key={r.label} className="grid grid-cols-[minmax(0,9rem)_1fr] items-center gap-3 sm:grid-cols-[minmax(0,14rem)_1fr]">
               <span className="truncate text-xs text-muted-foreground" title={r.label}>{r.label}</span>
-              <div className="relative h-6">
+              <div className="group/bar relative h-6" tabIndex={0} aria-label={`${r.label}: low ${fmtPerShare(r.lo)}, high ${fmtPerShare(r.hi)}`}>
                 <div className={cn("absolute top-1/2 h-3 -translate-y-1/2 rounded-sm", r.kind === "method" ? "bg-primary/35" : r.kind === "analyst" ? "bg-warning/35" : "bg-muted-foreground/30")}
                   style={{ left: pos(r.lo), width: `calc(${pos(r.hi)} - ${pos(r.lo)})`, minWidth: 2 }}
                   title={`${fmtPerShare(r.lo)} – ${fmtPerShare(r.hi)}`} />
+                <div role="tooltip" className="pointer-events-none absolute -top-7 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-xs tabular-nums text-popover-foreground shadow group-hover/bar:block group-focus/bar:block"
+                  style={{ left: `calc((${pos(r.lo)} + ${pos(r.hi)}) / 2)` }}>
+                  Low {fmtPerShare(r.lo)} · High {fmtPerShare(r.hi)}{r.mid != null ? ` · Base ${fmtPerShare(r.mid)}` : ""}
+                </div>
                 {r.mid != null && <div className="absolute top-1/2 h-4 w-0.5 -translate-y-1/2 bg-foreground/70" style={{ left: pos(r.mid) }} />}
               </div>
             </div>
@@ -76,7 +83,21 @@ export function FootballField({ v, week52 }: { v: ValuationResult; week52: { low
         </div>
         <div className="pointer-events-none absolute inset-y-0 right-0 left-[calc(9rem+0.75rem)] sm:left-[calc(14rem+0.75rem)]">
           <div className="absolute inset-y-0 w-px bg-foreground/60" style={{ left: pos(v.price.value) }} />
-          {v.fair_value != null && <div className="absolute -bottom-1 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-primary" style={{ left: pos(v.fair_value) }} />}
+          <span className="absolute -top-5 -translate-x-1/2 whitespace-nowrap text-[11px] tabular-nums text-foreground" style={{ left: pos(v.price.value) }} data-testid="ff-price-label">Price {fmtPerShare(v.price.value)}</span>
+          {v.fair_value != null && <>
+            <div className="absolute -bottom-1 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-primary" style={{ left: pos(v.fair_value) }} />
+            <span className="absolute -bottom-6 -translate-x-1/2 whitespace-nowrap text-[11px] font-medium tabular-nums text-primary" style={{ left: pos(v.fair_value) }} data-testid="ff-fair-label">Fair {fmtPerShare(v.fair_value)}</span>
+          </>}
+        </div>
+      </div>
+      <div className="mt-8 grid grid-cols-[minmax(0,9rem)_1fr] gap-3 sm:grid-cols-[minmax(0,14rem)_1fr]" aria-label="Price axis">
+        <span />
+        <div className="relative h-5 border-t border-border" data-testid="ff-axis">
+          {ticks.map((x) => Math.round(x * 100) / 100).map((x) => (
+            <span key={x} className="absolute top-0 -translate-x-1/2 text-[11px] tabular-nums text-muted-foreground" style={{ left: pos(x) }}>
+              <span className="mx-auto block h-1.5 w-px bg-border" />{fmtTick(x)}
+            </span>
+          ))}
         </div>
       </div>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -87,6 +108,11 @@ export function FootballField({ v, week52 }: { v: ValuationResult; week52: { low
       </div>
     </Card>
   );
+}
+
+function niceStep(raw: number) {
+  const p = 10 ** Math.floor(Math.log10(raw || 1)), n = raw / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
 }
 
 export function ScenarioCone({ v }: { v: ValuationResult }) {

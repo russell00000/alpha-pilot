@@ -7,7 +7,7 @@ import { isNum, mean } from "./stats.ts";
  * Missing interest expense uses the existing visible estimate (risk-free + 1%),
  * flagged as estimated in the assumptions.
  */
-export function createDcfRunner(data: DcfData, base: { beta: number; risk_free_rate: number; price: number; mid_cycle_margin: number | null }): DcfRunner {
+export function createDcfRunner(data: DcfData, base: { beta: number; risk_free_rate: number; price: number; mid_cycle_margin: number | null; beta_detail?: unknown }): DcfRunner {
   return (p) => {
     try { return run(p); } catch (e) {
       if (e instanceof DcfInputError && e.missing_fields.length) throw new Error(`${e.message} Missing: ${e.missing_fields.join(", ")}.`);
@@ -36,7 +36,7 @@ export function createDcfRunner(data: DcfData, base: { beta: number; risk_free_r
         projections: r.projections.map(x => ({ year: x.year, fiscal_year: x.fiscal_year, revenue: x.revenue, revenue_growth_rate: x.revenue_growth_rate,
           ebit: x.operating_income, nopat: x.nopat, depreciation_amortization: x.depreciation_amortization, capex: x.capex, change_nwc: x.change_nwc,
           ufcf: x.ufcf, discounted_ufcf: x.discounted_ufcf })),
-        wacc_build: { risk_free_rate: base.risk_free_rate, beta: base.beta, equity_risk_premium: r.assumptions.equity_risk_premium,
+        wacc_build: { risk_free_rate: base.risk_free_rate, beta: base.beta, beta_detail: base.beta_detail ?? null, equity_risk_premium: r.assumptions.equity_risk_premium,
           cost_of_equity: r.derived.cost_of_equity, cost_of_debt: r.derived.cost_of_debt, cost_of_debt_estimated: debt.required, cost_of_debt_source: r.assumptions.cost_of_debt_source,
           tax_rate: r.derived.tax_rate, after_tax_cost_of_debt: r.derived.after_tax_cost_of_debt, equity_weight: r.derived.equity_weight, debt_weight: r.derived.debt_weight,
           market_cap: r.derived.market_cap, wacc: r.wacc },

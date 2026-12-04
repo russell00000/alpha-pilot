@@ -1,3 +1,4 @@
+import { BetaBuild } from "./BetaBuild";
 import { fmtCompactMoney, fmtMultiple, fmtPct, fmtPerShare } from "@/lib/format";
 import type { DcfModel, FinancialLine } from "@/lib/valuation";
 import { cn } from "@/lib/utils";
@@ -42,7 +43,8 @@ export default function FullModel({ m, exitSource }: { m: DcfModel; exitSource: 
         <div>
           <h4 className="mb-2 text-sm font-semibold text-foreground">WACC build</h4>
           <Row label="Risk-free rate (10-yr Treasury)" value={fmtPct(w.risk_free_rate, 2)} />
-          <Row label="Beta" value={w.beta.toFixed(2)} />
+          <Row label={`Beta (${w.beta_detail?.used === "bottom_up" ? "bottom-up" : w.beta_detail ? "Blume-adjusted" : "provider"})`} value={w.beta.toFixed(2)} />
+          {w.beta_detail && <BetaBuild b={w.beta_detail} className="mb-2 rounded-md border border-border bg-secondary/30 p-2" />}
           <Row label="Equity risk premium" value={fmtPct(w.equity_risk_premium, 1)} />
           <Row label="Cost of equity" value={fmtPct(w.cost_of_equity, 2)} tip="Risk-free rate + beta × equity risk premium." />
           <Row label={`Cost of debt${w.cost_of_debt_estimated ? " (estimated)" : ""}`} value={fmtPct(w.cost_of_debt, 2)}

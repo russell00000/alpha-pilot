@@ -6,6 +6,7 @@ import { isNum, quantile } from "./stats.ts";
 export interface PeerMetrics {
   ticker: string; market_cap: number | null;
   pe_ttm?: number | null; forward_pe?: number | null; pb?: number | null; ev_ebitda?: number | null; ev_sales?: number | null; p_ffo?: number | null;
+  finnhub_beta?: number | null; debt_to_equity_market?: number | null;
 }
 export type PeerMultipleKey = "pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo";
 export interface DcfScenarioParams { revenue_growth_shift: number; margin_factor: number; wacc_adjustment: number; exit_multiple: number | null; mid_cycle: boolean }

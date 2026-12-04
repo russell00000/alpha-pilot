@@ -1,3 +1,4 @@
+import { BetaBuild } from "./BetaBuild";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { fmtCompactMoney, fmtMultiple, fmtPct, fmtPerShare, fmtSignedPct } from "@/lib/format";
@@ -59,6 +60,7 @@ function MethodResult({ m, v }: { m: ValuationMethod; v: ValuationResult }) {
         <ul className="mt-2 space-y-1 text-xs">
           <li>5-year unlevered FCF: <span className="tabular-nums text-foreground">{dcf.projections.map((p) => fmtCompactMoney(p.ufcf, 1)).join(" → ")}</span></li>
           <li>WACC <span className="tabular-nums text-foreground">{fmtPct(dcf.wacc_build.wacc, 2)}</span> (risk-free {fmtPct(v.risk_free_rate?.rate ?? dcf.wacc_build.risk_free_rate, 2)} as of {v.risk_free_rate?.as_of ?? "—"}, beta {dcf.wacc_build.beta.toFixed(2)}, ERP {fmtPct(dcf.wacc_build.equity_risk_premium, 1)})</li>
+          {dcf.wacc_build.beta_detail && <li><BetaBuild b={dcf.wacc_build.beta_detail} /></li>}
           {m.id === "dcf_gordon"
             ? <li>Terminal growth <span className="tabular-nums text-foreground">{fmtPct(dcf.terminal.growth_rate, 1)}</span> · terminal value is <span className="tabular-nums text-foreground">{fmtPct(m.tv_pct)}</span> of enterprise value</li>
             : <li>Exit multiple <span className="tabular-nums text-foreground">{fmtMultiple(m.inputs.exit_multiple_base)}</span> ({m.inputs.exit_multiple_source}) · terminal value is <span className="tabular-nums text-foreground">{fmtPct(m.tv_pct)}</span> of enterprise value</li>}

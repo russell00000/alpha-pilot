@@ -7,7 +7,8 @@ import type { DcfData, FinancialValue } from "../_shared/dcf/math.ts";
 import { buildValuation, type PeerMetrics } from "../_shared/valuation/engine.ts";
 import { classifyCompany, type YearRow } from "../_shared/valuation/classify.ts";
 import { createDcfRunner, midCycleMargin } from "../_shared/valuation/dcf-runner.ts";
-import { ANALYST_TARGETS_UNAVAILABLE, PEERS } from "../_shared/valuation/config.ts";
+import { alignCloses, regressBeta, selectBeta } from "../_shared/valuation/beta.ts";
+import { ANALYST_TARGETS_UNAVAILABLE, BETA, PEERS } from "../_shared/valuation/config.ts";
 import { isFinancialSic, selectPeers, type PeerCandidate } from "../_shared/valuation/peers.ts";
 import { annualizedVolatility, isNum } from "../_shared/valuation/stats.ts";
 
@@ -72,7 +73,7 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.3", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v2.4", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
       if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
@@ -98,6 +99,22 @@ Deno.serve(async (req) => {
       const j = await r.json();
       const closes = (j?.chart?.result?.[0]?.indicators?.quote?.[0]?.close ?? []).filter(isNum);
       return closes.length > 30 ? annualizedVolatility(closes) : null;
+    };
+    // Monthly closes for the raw beta regression (5y monthly vs S&P 500).
+    const monthly = async (symbol: string) => {
+      const r = await boundedFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${BETA.interval}&range=${BETA.lookback_years}y`, { headers: { "User-Agent": "Mozilla/5.0" } });
+      if (!r.ok) { await r.body?.cancel(); return null; }
+      const res = (await r.json())?.chart?.result?.[0];
+      const ts: number[] = res?.timestamp ?? [], c = res?.indicators?.adjclose?.[0]?.adjclose ?? res?.indicators?.quote?.[0]?.close ?? [];
+      return ts.map((t, i) => ({ t, c: c[i] })).filter(p => isNum(p.c));
+    };
+    const soft = <T,>(p: Promise<T>) => p.catch(e => { if (e instanceof DataTimeoutError) throw e; return null; });
+    const marketMonthlyP = soft(monthly(BETA.market_index));
+    const betaFor = async (symbol: string) => {
+      const [s, mk] = await Promise.all([soft(monthly(symbol)), marketMonthlyP]);
+      if (!s || !mk) return null;
+      const a = alignCloses(s.slice(0, -1), mk.slice(0, -1)); // drop the partial current month
+      return regressBeta(a.stock, a.market);
     };
     const treasuryLoader = createTreasuryLoader({
       async read() { const { data, error } = await db.from("treasury_yield_cache").select("rate,observation_date,source,refreshed_at").eq("id", "US10Y").maybeSingle(); if (error) throw new Error("Unable to read the Treasury yield cache."); return data; },
@@ -134,7 +151,8 @@ Deno.serve(async (req) => {
         const pm = r.data?.metric ?? {};
         return { ticker: symbol, source, market_cap: isNum(pm.marketCapitalization) ? pm.marketCapitalization * 1e6 : null,
           gross_margin: isNum(pm.grossMarginTTM) ? pm.grossMarginTTM / 100 : isNum(pm.grossMarginAnnual) ? pm.grossMarginAnnual / 100 : null,
-          pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null };
+          pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null,
+          finnhub_beta: num(pm.beta), debt_to_equity_market: isNum(pm["totalDebt/totalEquityAnnual"]) && pos(pm.pb) ? pm["totalDebt/totalEquityAnnual"] / pm.pb : null };
       } catch (e) { if (e instanceof DataTimeoutError) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
     };
     const peerLoadFailures: string[] = [];
@@ -205,11 +223,19 @@ Deno.serve(async (req) => {
       ffo_per_share: reitFfo ? reitFfo.ffo / reitFfo.shares : null,
       mid_cycle_ebitda: isNum(midMargin) && latestRev && isNum(latestDa) ? midMargin * latestRev.value + latestDa : null,
     };
-    const beta = pos(m.beta);
+    // Beta: Blume-adjusted raw regression beta by default; bottom-up peer beta when the raw beta is noisy or extreme.
+    const rawSource = `Yahoo Finance ${BETA.lookback_years}y monthly adjusted closes vs S&P 500 (${BETA.market_index}), OLS regression`;
+    const [rawBeta, peerBetas] = await Promise.all([betaFor(ticker), pool(peers.slice(0, 8), 4, async (p) => {
+      const r = await betaFor(p.ticker);
+      return { ticker: p.ticker, beta: r?.beta ?? p.finnhub_beta ?? null, beta_source: r ? `${BETA.lookback_years}y monthly regression` : "Finnhub basic financials (lookback not disclosed)", debt_to_equity: p.debt_to_equity_market ?? null };
+    })]);
+    const companyDe = parts && isNum(parts.debt) && isNum(targetCap) && targetCap > 0 ? parts.debt / targetCap : null;
+    const beta_detail = selectBeta({ raw: rawBeta, raw_source: rawBeta ? rawSource : "Finnhub basic financials beta (fallback; lookback not disclosed)", fallback_raw: pos(m.beta), peers: peerBetas, company_debt_to_equity: companyDe });
+    const beta = beta_detail?.value ?? null;
     let dcf = null, dcf_unavailable_reason: string | null = null;
-    if (!beta) dcf_unavailable_reason = "Company beta unavailable from Finnhub";
+    if (!beta) dcf_unavailable_reason = "Company beta unavailable (regression and Finnhub)";
     else if (!treasury) dcf_unavailable_reason = "Risk-free rate unavailable (Treasury cache and refresh both failed)";
-    else dcf = createDcfRunner(financials as DcfData, { beta, risk_free_rate: treasury.rate, price, mid_cycle_margin: midMargin });
+    else dcf = createDcfRunner(financials as DcfData, { beta, risk_free_rate: treasury.rate, price, mid_cycle_margin: midMargin, beta_detail });
     if (treasury?.cache?.stale) warnings.push(`Treasury refresh temporarily unavailable — using the last successful 10-year yield (as of ${treasury.date}).`);
     if (treasury?.observation_stale) warnings.push(`Risk-free rate is ${treasury.business_days_old} business days old (as of ${treasury.date}), older than ${TREASURY_STALE_BUSINESS_DAYS}.`);
     const risk_free_rate = treasury ? { rate: treasury.rate, as_of: treasury.date, tenor: "10-year par yield", source: treasury.source,
@@ -229,7 +255,7 @@ Deno.serve(async (req) => {
         ebitda_ttm: "Finnhub enterprise value ÷ EV/EBITDA TTM", sales_ttm: "Finnhub enterprise value ÷ EV/Revenue TTM",
         ffo_per_share: "SEC: (net income + D&A − real-estate sale gains) ÷ diluted shares", mid_cycle_ebitda: "SEC: average EBIT margin × latest revenue + latest D&A",
         diluted_shares: "SEC annual weighted-average diluted shares", net_claims: "SEC audited equity bridge" },
-      peers, peer_notes, peer_selection, dcf, dcf_unavailable_reason, beta, volatility_1y: volatility,
+      peers, peer_notes, peer_selection, dcf, dcf_unavailable_reason, beta: rawBeta?.beta ?? pos(m.beta), volatility_1y: volatility,
       analyst: { recommendation: r0 ? { period: r0.period, strong_buy: r0.strongBuy ?? 0, buy: r0.buy ?? 0, hold: r0.hold ?? 0, sell: r0.sell ?? 0, strong_sell: r0.strongSell ?? 0 } : null,
         targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: "Finnhub recommendation trends" },
       warnings,
@@ -239,6 +265,7 @@ Deno.serve(async (req) => {
         { name: "Finnhub basic financials", used_for: "Beta, trailing/forward multiples, peer multiples", as_of },
         { name: "Finnhub peers", used_for: "Peer group", as_of },
         { name: "Finnhub recommendation trends", used_for: "Analyst recommendation counts", as_of: r0?.period ?? null },
+        { name: "Yahoo Finance monthly chart (5y) vs S&P 500", used_for: "Raw and peer regression betas", as_of },
         { name: "Yahoo Finance daily chart (1y)", used_for: "One-year price volatility", as_of },
         { name: "U.S. Treasury daily par yield curve (10-year)", used_for: "Risk-free rate", as_of: treasury?.date ?? null },
       ],

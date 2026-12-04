@@ -98,3 +98,16 @@ export const RISK = {
 } as const;
 
 export const ANALYST_TARGETS_UNAVAILABLE = "not available on current data plan";
+
+export const BETA = {
+  /** Raw beta regression: monthly total-period returns vs the S&P 500 over this many years. */
+  lookback_years: 5, interval: "1mo" as const, market_index: "^GSPC", min_observations: 36,
+  /** Blume adjustment: adjusted = raw_weight × raw + (1 − raw_weight) × 1.0. */
+  blume_raw_weight: 0.67,
+  /** Raw betas outside this range, or with standard error above max_standard_error, switch to bottom-up. */
+  raw_range: [0.4, 2.0] as const, max_standard_error: 0.25,
+  /** Bottom-up beta needs at least this many peers with beta and market D/E. */
+  min_peers: 3,
+  /** Marginal tax rate used to unlever/relever (Hamada). */
+  marginal_tax_rate: 0.21,
+} as const;
