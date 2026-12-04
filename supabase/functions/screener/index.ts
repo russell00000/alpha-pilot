@@ -60,6 +60,13 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Verdict-only mode for the Markets tables: cached engine verdict + upside per ticker, nothing else.
+    if (body?.verdicts_only === true) {
+      const { data: vals, error: valError } = await service.from("valuations").select("ticker,verdict:result->verdict->>label,upside:result->upside");
+      if (valError) throw valError;
+      const map = Object.fromEntries((vals ?? []).filter((v: any) => v.verdict && v.verdict !== "Insufficient data").map((v: any) => [v.ticker, { verdict: v.verdict, upside: typeof v.upside === "number" ? v.upside : null }]));
+      return new Response(JSON.stringify({ success: true, valuations: map }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const q = (body.q ?? "").toString().trim();
     const sector = (body.sector ?? "").toString().trim();
     const assetType = (body.assetType ?? "").toString().trim(); // stock | etf

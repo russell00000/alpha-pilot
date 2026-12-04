@@ -16,10 +16,9 @@ import SectorHeatMap from "@/components/markets/SectorHeatMap";
 import { useFinnhubQuotes } from "@/hooks/useFinnhubQuotes";
 import { useMarketClock } from "@/hooks/useMarketClock";
 import { useWatchlist } from "@/hooks/useWatchlist";
-import DcfPanel from "@/components/markets/DcfPanel";
-import ManualDcfPanel from "@/components/markets/ManualDcfPanel";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Reveal from "@/components/motion/Reveal";
+import { useMarketVerdicts } from "@/hooks/useMarketVerdicts";
+import { fmtSignedPct } from "@/lib/format";
 
 const prefetchStockPage = () => { void import("@/pages/Stock"); };
 
@@ -372,7 +371,7 @@ const Markets = () => {
         setActiveSuggestion(-1);
         return;
       }
-      handleSearch();
+      submitSearch();
     }
     if (e.key === "Escape") {
       setShowSuggestions(false);
@@ -399,9 +398,9 @@ const Markets = () => {
     setShowSuggestions(false);
   };
 
+  // Picking a security always opens its stock page (price + our valuation).
   const handleQuickSearch = (symbol: string) => {
-    setSearchQuery(symbol);
-    handleSearch(symbol);
+    navigate(`/stock/${encodeURIComponent(symbol.toUpperCase())}`);
   };
 
   // Homepage searches that are not exact local symbols hand off to the existing Markets search.
@@ -766,6 +765,15 @@ const Markets = () => {
   const { results: remoteSuggestions } = useSymbolSearch(debouncedQuery, 1, 250);
 
   // Merge: local matches first, then any remote symbols we don't already show.
+  const verdicts = useMarketVerdicts();
+  function submitSearch() {
+    const t = searchQuery.trim();
+    if (!t) return;
+    const pick = mergedSuggestions.find((x) => x.symbol.toUpperCase() === t.toUpperCase()) ?? mergedSuggestions[0];
+    if (pick) handleQuickSearch(pick.symbol);
+    else if (/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(t)) handleQuickSearch(t);
+    else void handleSearch();
+  }
   const mergedSuggestions = (() => {
     const seen = new Set(filteredSuggestions.map((s: any) => s.symbol.toUpperCase()));
     const remote = remoteSuggestions
@@ -824,7 +832,7 @@ const Markets = () => {
               </button>
             )}
             <button
-              onClick={() => handleSearch()}
+              onClick={() => submitSearch()}
               disabled={isSearching || !searchQuery.trim()}
               className="absolute right-1 top-1/2 z-10 flex h-9 -translate-y-1/2 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
@@ -841,16 +849,6 @@ const Markets = () => {
             />
           </div>
 
-          <Tabs defaultValue="company" className="mt-6">
-            <TabsList aria-label="DCF model type">
-              <TabsTrigger value="company">Company DCF</TabsTrigger>
-              <TabsTrigger value="manual">Manual model</TabsTrigger>
-            </TabsList>
-            <TabsContent value="company">
-              <DcfPanel ticker={/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(searchQuery.trim()) ? searchQuery.trim().toUpperCase() : ""} />
-            </TabsContent>
-            <TabsContent value="manual"><ManualDcfPanel /></TabsContent>
-          </Tabs>
 
           {/* Popular Searches */}
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -1180,6 +1178,15 @@ const Markets = () => {
                                 >
                                   <Star className={cn("watch-star w-3.5 h-3.5", isWatched(item.symbol) && "active")} />
                                 </button>
+                                {verdicts[item.symbol.toUpperCase().replace(/\./g, "-")] && (() => {
+                                  const vd = verdicts[item.symbol.toUpperCase().replace(/\./g, "-")];
+                                  return (
+                                    <span data-testid="verdict-chip" className={cn("rounded px-1.5 py-px font-sans text-[10px] font-medium",
+                                      vd.verdict === "Undervalued" ? "bg-success/15 text-success" : vd.verdict === "Overvalued" ? "bg-destructive/15 text-destructive" : "bg-secondary text-muted-foreground")}>
+                                      {vd.verdict}{vd.upside != null && ` ${fmtSignedPct(vd.upside, 0)}`}
+                                    </span>
+                                  );
+                                })()}
                               </p>
                               <p className="max-w-[10rem] truncate text-xs text-muted-foreground sm:max-w-xs">{item.name}</p>
                             </div>

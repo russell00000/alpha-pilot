@@ -45,6 +45,8 @@ export interface ValuationResult {
   peers: { tickers: string[]; notes: string[]; source?: string; curated?: { rationale: string } | null };
   risk_free_rate: { rate: number; as_of: string; tenor: string; fallback_used: boolean; stale: boolean; business_days_old: number } | null;
   warnings: string[];
+  /** True for the public summary served to non-admins: model internals are stripped server-side. */
+  model_private?: boolean;
 }
 
 export class ValuationError extends Error {

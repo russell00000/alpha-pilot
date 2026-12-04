@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { toPublicValuation } from "../_shared/valuation/public.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { boundedFetch, DataTimeoutError, TEMPORARY_DATA_MESSAGE } from "../_shared/bounded-fetch.ts";
@@ -53,12 +54,18 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body." }, 400); }
   const parsed = Body.safeParse(body);
   if (!parsed.success) return reply({ error: "Send a valid ticker, for example AAPL.", fields: parsed.error.flatten().fieldErrors }, 400);
+  // Full model internals only for admins (server-side has_role) or our own server-side AI callers; everyone else gets the public summary.
+  const internal = req.headers.get("x-vantage-internal") === service;
+  const { data: adminRole } = internal ? { data: true } : await client.rpc("has_role", { _user_id: claims.claims.sub, _role: "admin" });
+  const isAdmin = adminRole === true;
+  if (!isAdmin && (parsed.data.refresh || parsed.data.peers)) return reply({ error: "Only admins can refresh valuations or override peers." }, 403);
+  const shape = (r: Record<string, unknown>) => (isAdmin ? r : toPublicValuation(r));
   const ticker = parsed.data.ticker.toUpperCase().replace(/\./g, "-");
   const db = createClient(url, service, { auth: { persistSession: false }, global: { fetch: boundedFetch } });
 
   try {
     const loadFinancials = async (symbol: string) => {
-      const { data, error } = await client.functions.invoke("get-company-financials", { body: { ticker: symbol } });
+      const { data, error } = await client.functions.invoke("get-company-financials", { body: { ticker: symbol }, headers: { "x-vantage-internal": service } });
       if (error) {
         const context = (error as { context?: Response }).context;
         const detail = context ? await context.json().catch(() => null) : null;
@@ -77,7 +84,7 @@ Deno.serve(async (req) => {
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
       if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
-        return reply({ ...cached.result, cache: { hit: true, as_of: cached.as_of, inputs_hash } });
+        return reply(shape({ ...cached.result, cache: { hit: true, as_of: cached.as_of, inputs_hash } }));
       }
     }
 
@@ -280,7 +287,7 @@ Deno.serve(async (req) => {
     const full = { ...result, risk_free_rate };
     const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: full });
     if (writeError) console.error("valuation cache write failed", writeError.message);
-    return reply({ ...full, cache: { hit: false, as_of, inputs_hash } });
+    return reply(shape({ ...full, cache: { hit: false, as_of, inputs_hash } }));
   } catch (error) {
     const status = (error as { status?: number }).status;
     if (status && status >= 400 && status < 500) return reply({ error: (error as Error).message }, status);

@@ -1,0 +1,203 @@
+{
+  "generated_at": "2026-12-04T00:40:44.920Z",
+  "rows": [
+    {
+      "ticker": "AAPL",
+      "type": "stable_compounder",
+      "price": 346.85,
+      "fair_value": 158.8198482901889,
+      "upside": -0.5421079766752519,
+      "verdict": "Overvalued",
+      "confidence": "Medium",
+      "methods": [
+        {
+          "id": "dcf_gordon",
+          "status": "used",
+          "weight": 0.5,
+          "value": 134.59381342141697,
+          "reason": null
+        },
+        {
+          "id": "peer_comps",
+          "status": "used",
+          "weight": 0.3,
+          "value": 191.3012242981918,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "used",
+          "weight": 0.2,
+          "value": 170.6628714501144,
+          "reason": null
+        }
+      ],
+      "flags": [],
+      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "wacc": 0.10281319619409064,
+      "warnings": []
+    },
+    {
+      "ticker": "MSFT",
+      "type": "stable_compounder",
+      "price": 467.11,
+      "fair_value": 293.2637323395969,
+      "upside": -0.37217415097172635,
+      "verdict": "Overvalued",
+      "confidence": "Low",
+      "methods": [
+        {
+          "id": "dcf_gordon",
+          "status": "used",
+          "weight": 0.625,
+          "value": 213.32690332298628,
+          "reason": null
+        },
+        {
+          "id": "peer_comps",
+          "status": "used",
+          "weight": 0.37499999999999994,
+          "value": 426.49178070061475,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "flagged",
+          "weight": 0,
+          "value": 599.4703790849877,
+          "reason": "Terminal value is 87% of EV (limit 85%)"
+        }
+      ],
+      "flags": [
+        "DCF (exit multiple): Terminal value is 87% of EV (limit 85%)"
+      ],
+      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "wacc": 0.10212787630241661,
+      "warnings": []
+    },
+    {
+      "ticker": "GOOGL",
+      "type": "stable_compounder",
+      "price": 291.71,
+      "fair_value": null,
+      "upside": null,
+      "verdict": "Insufficient data",
+      "confidence": "Low",
+      "methods": [
+        {
+          "id": "dcf_gordon",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "DCF blocked: missing or out-of-period annual financial inputs. No estimates were substituted. Missing: depreciation_amortization."
+        },
+        {
+          "id": "peer_comps",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "P/E: Fewer than 4 usable peer pe_ttm multiples after outlier removal; comps method dropped; EV/EBITDA: Fewer than 4 usable peer ev_ebitda multiples after outlier removal; comps method dropped"
+        },
+        {
+          "id": "dcf_exit",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "DCF blocked: missing or out-of-period annual financial inputs. No estimates were substituted. Missing: depreciation_amortization."
+        }
+      ],
+      "flags": [],
+      "reverse_dcf": null,
+      "wacc": null,
+      "warnings": []
+    },
+    {
+      "ticker": "AMZN",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "META",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "NVDA",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "AMD",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "MU",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "INTC",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "TSLA",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "KO",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "PG",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "JNJ",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "PFE",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "XOM",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "CVX",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "CAT",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "DE",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "JPM",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "BAC",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "O",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "PLD",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "NFLX",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "CRWD",
+      "error": "Invalid or expired sign-in."
+    },
+    {
+      "ticker": "SNOW",
+      "error": "Invalid or expired sign-in."
+    }
+  ]
+}

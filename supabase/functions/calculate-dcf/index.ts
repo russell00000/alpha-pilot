@@ -56,6 +56,9 @@ Deno.serve(async (req) => {
   const client = createClient(url, key, { global: { headers: { Authorization: authorization }, fetch: boundedFetch } });
   const { data: claims, error: authError } = await client.auth.getClaims(authorization.slice(7));
   if (authError || !claims?.claims?.sub) return reply({ error: "Invalid or expired sign-in." }, 401);
+  // Model internals are admin-only (server-side has_role check).
+  const { data: isAdmin } = await client.rpc("has_role", { _user_id: claims.claims.sub, _role: "admin" });
+  if (isAdmin !== true) return reply({ error: "The DCF model tools are available to admins only." }, 403);
   let body: unknown;
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body." }, 400); }
   const parsed = Schema.safeParse(body);

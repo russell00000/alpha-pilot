@@ -1,13 +1,47 @@
 import Header from "@/components/Header";
 
+const sections: { title: string; body: string[] }[] = [
+  { title: "Our approach", body: [
+    "We estimate what a company's shares are worth from its own reported results, compare that with today's market price, and explain the gap in plain English. Every number comes from real filings or market data; when something is missing we say so rather than guess.",
+  ] },
+  { title: "How we classify companies", body: [
+    "Different businesses need different tools, so we first decide what kind of company we are looking at: a fast grower, a still-unprofitable grower, a steady compounder, a mature business, a cyclical company whose profits swing with its industry, a bank or financial firm, or a real-estate investment trust.",
+    "We look at the company's history — how fast revenue has grown, how steady its profit margins have been, and whether it generates cash — together with its industry. Cyclical businesses are recognised before fast growers, so a boom year is never mistaken for permanent growth.",
+  ] },
+  { title: "Which methods we use", body: [
+    "Discounted cash flow: we project the cash the business can generate and translate it into today's value. Steady, mature companies get a longer projection that gradually settles to a modest long-term growth rate.",
+    "Comparison with similar companies: we look at how the market values a carefully chosen group of peers relative to their earnings, cash profits or sales, and apply that to the company.",
+    "Banks and financial firms are valued on earnings and book value instead of cash flow, and real-estate trusts on the cash their properties produce. For cyclical companies we use average, mid-cycle profits rather than peak ones.",
+  ] },
+  { title: "How we blend them", body: [
+    "Each type of company has its own mix of methods. If a method lacks reliable data, or fails one of our sanity checks, it is left out and the others share its weight. You can always see which methods were used, what each said, and how much each counted.",
+  ] },
+  { title: "Scenarios", body: [
+    "Alongside our base case we show a more pessimistic and a more optimistic scenario with their main assumptions, such as growth, margins and the rate used to value future cash. These are possibilities, not predictions.",
+  ] },
+  { title: "Confidence and verdict", body: [
+    "We call a stock Undervalued, Fairly valued or Overvalued by comparing our fair value with the current price. Our confidence reflects how complete the data is, how closely the methods agree, and how much of the value depends on the distant future. We also check what growth today's price implies and lower confidence when that differs sharply from our view.",
+  ] },
+  { title: "Data sources", body: [
+    "Company financials come from annual reports filed with the SEC. Prices and peer data come from market-data providers, and interest rates from the U.S. Treasury. Prices may be delayed.",
+  ] },
+];
+
 const Methodology = () => (
   <div className="min-h-screen bg-background">
     <Header />
-    <main className="container px-4 md:px-6 py-10 max-w-3xl">
+    <main className="container max-w-3xl px-4 py-10 md:px-6">
       <h1>Methodology</h1>
-      <p className="mt-3 text-sm text-muted-foreground">
-        A full description of how the valuation model works will appear here.
-      </p>
+      <p className="mt-3 text-sm text-muted-foreground">A plain-English overview of how we value companies.</p>
+      <div className="mt-8 space-y-8">
+        {sections.map((s) => (
+          <section key={s.title}>
+            <h2 className="text-lg font-semibold text-foreground">{s.title}</h2>
+            <div className="mt-2 space-y-3 text-sm leading-relaxed text-muted-foreground">{s.body.map((p) => <p key={p}>{p}</p>)}</div>
+          </section>
+        ))}
+      </div>
+      <p className="mt-10 text-xs text-muted-foreground">For educational purposes only. Not investment advice.</p>
     </main>
   </div>
 );

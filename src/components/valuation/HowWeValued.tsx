@@ -53,7 +53,7 @@ function MethodResult({ m, v }: { m: ValuationMethod; v: ValuationResult }) {
   return (
     <div className="rounded-lg border border-border bg-secondary/30 p-3">
       <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-1.5 font-medium text-foreground">{m.label}<InfoTip>{METHOD_FORMULAS[m.id] ?? m.label}</InfoTip></span>
+        <span className="flex items-center gap-1.5 font-medium text-foreground">{m.label}{!v.model_private && <InfoTip>{METHOD_FORMULAS[m.id] ?? m.label}</InfoTip>}</span>
         <span className="tabular-nums text-foreground">{fmtPerShare(m.value_per_share)}{m.status === "cross_check" && <span className="ml-1 text-xs text-muted-foreground">(cross-check)</span>}</span>
       </div>
       {(m.id === "dcf_gordon" || m.id === "dcf_exit") && dcf && (
@@ -111,7 +111,7 @@ export default function HowWeValued({ v }: { v: ValuationResult }) {
       <ol className="ml-3">
         <Step n={1} title="What kind of company this is">
           <p><span className="text-foreground">{classificationFacts(v)}</span> → <span className="font-medium text-primary">{TYPE_LABELS[type] ?? type}</span>.</p>
-          <p className="text-xs">Rule: {v.classification.rule}</p>
+          {!v.model_private && <p className="text-xs">Rule: {v.classification.rule}</p>}
           <p>{TYPE_MEANING[type]}</p>
         </Step>
         <Step n={2} title="Methods we used and why">
@@ -134,7 +134,8 @@ export default function HowWeValued({ v }: { v: ValuationResult }) {
         </Step>
         <Step n={5} title="Compared with the market">
           <p>Current price <span className="tabular-nums text-foreground">{fmtPerShare(v.price.value)}</span>{v.price.as_of && <> ({new Date(v.price.as_of).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} · {v.price.source.replace(/[()]/g, "")})</>} · our fair value is <span className={cn("tabular-nums", tone(v.upside))}>{fmtSignedPct(v.upside)}</span> from it.</p>
-          {v.reverse_dcf && <p data-testid="reverse-dcf">Reverse DCF: <span className={cn("text-foreground", v.reverse_dcf.flagged && "text-warning")}>{v.reverse_dcf.text}</span> <span className="text-xs">At our WACC {fmtPct(v.reverse_dcf.wacc, 2)} and EBIT margin {fmtPct(v.reverse_dcf.ebit_margin, 1)}{v.reverse_dcf.flagged ? `; gap is over ${fmtPct(v.reverse_dcf.gap_limit, 0)}, so confidence was lowered` : ""}.</span></p>}
+          {v.model_private && v.reverse_dcf?.implied_cagr_5y != null && <p data-testid="reverse-dcf">Today's price implies about <span className="text-foreground tabular-nums">{fmtPct(v.reverse_dcf.implied_cagr_5y, 1)}</span> annual revenue growth for 5 years; our base case assumes <span className="text-foreground tabular-nums">{fmtPct(v.reverse_dcf.base_cagr_5y, 1)}</span>.</p>}
+          {!v.model_private && v.reverse_dcf && <p data-testid="reverse-dcf">Reverse DCF: <span className={cn("text-foreground", v.reverse_dcf.flagged && "text-warning")}>{v.reverse_dcf.text}</span> <span className="text-xs">At our WACC {fmtPct(v.reverse_dcf.wacc, 2)} and EBIT margin {fmtPct(v.reverse_dcf.ebit_margin, 1)}{v.reverse_dcf.flagged ? `; gap is over ${fmtPct(v.reverse_dcf.gap_limit, 0)}, so confidence was lowered` : ""}.</span></p>}
           <AnalystBar v={v} />
           {v.analyst.targets
             ? <p>Analyst price targets: mean {fmtPerShare(v.analyst.targets.mean)}, low {fmtPerShare(v.analyst.targets.low)}, high {fmtPerShare(v.analyst.targets.high)}.</p>
@@ -153,7 +154,7 @@ export default function HowWeValued({ v }: { v: ValuationResult }) {
           </button>
           {open && <FullModel m={v.dcf_model} exitSource={v.methods.find((m) => m.id === "dcf_exit")?.inputs.exit_multiple_source ?? "peer median EV/EBITDA"} />}
         </div>
-      ) : noDcf ? null : <p className="mt-5 text-xs text-muted-foreground">The full DCF model isn't available for this company: {v.methods.find((m) => m.id === "dcf_gordon")?.reason ?? "DCF inputs unavailable"}.</p>}
+      ) : noDcf || v.model_private ? null : <p className="mt-5 text-xs text-muted-foreground">The full DCF model isn't available for this company: {v.methods.find((m) => m.id === "dcf_gordon")?.reason ?? "DCF inputs unavailable"}.</p>}
     </Card>
   );
 }

@@ -32,6 +32,12 @@ Deno.serve(async (req) => {
   const auth = createClient(url, anonKey, { global: { headers: { Authorization: authHeader }, fetch: boundedFetch } });
   const { data: claims, error: authError } = await auth.auth.getClaims(authHeader.slice(7));
   if (authError || !claims?.claims?.sub) return reply({ error: "Invalid or expired sign-in." }, 401);
+  // Raw SEC extraction (tags, filings) is model internals: admins or our own valuation function only.
+  const internalKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!(internalKey && req.headers.get("x-vantage-internal") === internalKey)) {
+    const { data: isAdmin } = await auth.rpc("has_role", { _user_id: claims.claims.sub, _role: "admin" });
+    if (isAdmin !== true) return reply({ error: "Company financial extraction is available to admins only." }, 403);
+  }
   let body: unknown;
   try { body = await req.json(); } catch { return reply({ error: "Send a valid JSON body." }, 400); }
   const parsed = BodySchema.safeParse(body);

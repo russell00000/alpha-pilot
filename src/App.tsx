@@ -16,6 +16,7 @@ const Privacy = lazy(() => import("./pages/Privacy"));
 const Stock = lazy(() => import("./pages/Stock"));
 const Auth = lazy(() => import("./pages/Auth"));
 const AdminPhilosophy = lazy(() => import("./pages/AdminPhilosophy"));
+const AdminModel = lazy(() => import("./pages/AdminModel"));
 const Alerts = lazy(() => import("./pages/Alerts"));
 const Practice = lazy(() => import("./pages/Practice"));
 const PracticeRisk = lazy(() => import("./pages/PracticeRisk"));
@@ -87,6 +88,7 @@ const AppShell = () => {
               <Route path="/stock/:symbol" element={<ErrorBoundary><Stock /></ErrorBoundary>} />
               <Route path="/auth" element={<ErrorBoundary><Auth /></ErrorBoundary>} />
               <Route path="/admin/philosophy" element={<ErrorBoundary><AdminPhilosophy /></ErrorBoundary>} />
+              <Route path="/admin/model" element={<ErrorBoundary><AdminModel /></ErrorBoundary>} />
               <Route path="/alerts" element={<ErrorBoundary><Alerts /></ErrorBoundary>} />
               <Route path="/practice" element={<ErrorBoundary><Practice /></ErrorBoundary>} />
               <Route path="/practice/risk" element={<ErrorBoundary><PracticeRisk /></ErrorBoundary>} />
