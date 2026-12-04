@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T22:16:19.572355Z",
+  "generated_at": "2026-12-04T22:25:39.090379Z",
   "rows": [
     {
       "ticker": "AAPL",
@@ -92,7 +92,89 @@
     },
     {
       "ticker": "MSFT",
-      "error": "Finnhub rate limit persisted"
+      "type": "stable_compounder",
+      "price": 450,
+      "fair_value": 402.09475777455094,
+      "upside": -0.10645609383433119,
+      "verdict": "Fairly valued",
+      "confidence": "Medium",
+      "methods": [
+        {
+          "id": "relative_peers",
+          "status": "used",
+          "weight": 0.6470588235294118,
+          "value": 438.42552930937075,
+          "reason": null
+        },
+        {
+          "id": "forward_exit",
+          "status": "used",
+          "weight": 0.3529411764705882,
+          "value": 335.488343294048,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "flagged",
+          "weight": 0,
+          "value": 619.7561505983975,
+          "reason": "Terminal value is 87% of EV (limit 85%)"
+        },
+        {
+          "id": "dcf_gordon",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 226.5871291905666,
+          "reason": null
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 651.6692257722482,
+          "reason": null
+        }
+      ],
+      "relative_vs_dcf": null,
+      "review": {
+        "required": false,
+        "status": "not_required",
+        "reason": null
+      },
+      "erp": {
+        "rate": 0.0462,
+        "as_of": "2026-12-01"
+      },
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {
+        "pe": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 18.203927847088806,
+          "median": 18.180895
+        },
+        "ev_ebitda": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 19.878391907893334,
+          "median": 17.6053
+        },
+        "ev_sales": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 8.811213277524661,
+          "median": 6.5691500000000005
+        },
+        "p_fcf": null
+      },
+      "class_flags": [],
+      "hysteresis": null,
+      "flags": [
+        "DCF (exit multiple): Terminal value is 87% of EV (limit 85%)"
+      ],
+      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
+      "wacc": 0.09820427067124161,
+      "warnings": []
     },
     {
       "ticker": "GOOGL",
@@ -239,11 +321,161 @@
     },
     {
       "ticker": "AMZN",
-      "error": "Finnhub rate limit persisted"
+      "type": "mature",
+      "price": 254.52,
+      "fair_value": 207.14197240424323,
+      "upside": -0.18614658021278008,
+      "verdict": "Overvalued",
+      "confidence": "High",
+      "methods": [
+        {
+          "id": "relative_peers",
+          "status": "used",
+          "weight": 0.6470588235294118,
+          "value": 195.78074374725372,
+          "reason": null
+        },
+        {
+          "id": "forward_exit",
+          "status": "used",
+          "weight": 0.3529411764705882,
+          "value": 227.97089160872406,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 596.9844803667127,
+          "reason": null
+        }
+      ],
+      "relative_vs_dcf": null,
+      "review": {
+        "required": false,
+        "status": "not_required",
+        "reason": null
+      },
+      "erp": null,
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {
+        "pe": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 19.90000449799577,
+          "median": 24.5902
+        },
+        "ev_ebitda": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 16.386080086007002,
+          "median": 19.71615
+        },
+        "ev_sales": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 5.344875,
+          "median": 7.1265
+        },
+        "p_fcf": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 47.76577276670801,
+          "median": 55.6626
+        }
+      },
+      "class_flags": [],
+      "hysteresis": null,
+      "flags": [],
+      "reverse_dcf": null,
+      "wacc": null,
+      "warnings": []
     },
     {
       "ticker": "AMD",
-      "error": "Finnhub rate limit persisted"
+      "type": "high_growth",
+      "price": 451.14,
+      "fair_value": 323.9599992240817,
+      "upside": -0.2819080568690835,
+      "verdict": "Overvalued",
+      "confidence": "High",
+      "methods": [
+        {
+          "id": "relative_peers",
+          "status": "used",
+          "weight": 0.5555555555555556,
+          "value": 274.9705852931344,
+          "reason": null
+        },
+        {
+          "id": "forward_exit",
+          "status": "used",
+          "weight": 0.4444444444444445,
+          "value": 385.19676663776573,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 257.7730427883605,
+          "reason": null
+        }
+      ],
+      "relative_vs_dcf": null,
+      "review": {
+        "required": false,
+        "status": "not_required",
+        "reason": null
+      },
+      "erp": null,
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {
+        "pe": {
+          "adj": "regression",
+          "r2": 0.5878343650429514,
+          "mult": 30.959694982621404,
+          "median": 25.00615
+        },
+        "ev_ebitda": {
+          "adj": "quality",
+          "r2": 0.1687538923499231,
+          "mult": 25.62907818521853,
+          "median": 27.111
+        },
+        "ev_sales": {
+          "adj": "quality",
+          "r2": 0.27684516520304325,
+          "mult": 8.85465,
+          "median": 11.8062
+        },
+        "p_fcf": {
+          "adj": "regression",
+          "r2": 0.5478312702459317,
+          "mult": 61.026506982788014,
+          "median": 35.5681
+        }
+      },
+      "class_flags": [],
+      "hysteresis": null,
+      "flags": [],
+      "reverse_dcf": null,
+      "wacc": null,
+      "warnings": []
     },
     {
       "ticker": "XOM",
@@ -395,7 +627,50 @@
     },
     {
       "ticker": "JPM",
-      "error": "Finnhub rate limit persisted"
+      "type": "financial",
+      "price": 317.85,
+      "fair_value": 227.85541226250004,
+      "upside": -0.28313540266635195,
+      "verdict": "Overvalued",
+      "confidence": "High",
+      "methods": [
+        {
+          "id": "pb",
+          "status": "used",
+          "weight": 0.45,
+          "value": 193.01269235,
+          "reason": null
+        },
+        {
+          "id": "pe",
+          "status": "used",
+          "weight": 0.45,
+          "value": 260.2719551,
+          "reason": null
+        },
+        {
+          "id": "own_history",
+          "status": "used",
+          "weight": 0.1,
+          "value": 238.77320909999997,
+          "reason": null
+        }
+      ],
+      "relative_vs_dcf": null,
+      "review": {
+        "required": false,
+        "status": "not_required",
+        "reason": null
+      },
+      "erp": null,
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {},
+      "class_flags": [],
+      "hysteresis": null,
+      "flags": [],
+      "reverse_dcf": null,
+      "wacc": null,
+      "warnings": []
     },
     {
       "ticker": "BAC",
