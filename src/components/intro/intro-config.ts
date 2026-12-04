@@ -1,24 +1,24 @@
 /**
  * Intro film: door at night → through it into a city street → up to the skyline → homepage.
- * Swap footage by editing this file only. Clips play in order after "Step inside"; `headlineAt` is the shot
- * (0-based) during which the closing headline fades in, `headlineDelayMs` after that shot starts.
+ * The film is scroll-driven: clips are cut into stills by scripts/build-intro-sequence.sh and drawn by ScrollFilm.
  *
  * Footage: generated for Vantage in GetLayers Studio (GPT Image 2.5 key frames → Veo 3.1 Lite clips, 720p),
  * each clip starting on the previous clip's last frame so the cuts are invisible. Masters live in the Studio.
  */
 export const INTRO = {
-  /** Loops behind the welcome screen (first seconds of shot 1, forward then reversed). */
-  idle: { src: "/intro/door-idle.mp4", poster: "/intro/door-poster.webp" },
-  /** Played in sequence after the click. */
-  shots: [
-    { src: "/intro/shot-1.mp4", label: "through the door into the street" },
-    { src: "/intro/shot-2.mp4", label: "down the street, crane up to the rooftops" },
-    { src: "/intro/shot-3.mp4", label: "over the rooftops to the skyline" },
-  ],
+  /** Shown until the first frame has loaded. */
+  idle: { poster: "/intro/door-poster.webp" },
   /** Final frame of the film; also the homepage hero background (slow loop of the closing seconds). */
-  skyline: { image: "/intro/skyline.webp", video: "/intro/skyline-loop.mp4" as string | null },
-  headlineAt: 2 as number,
-  headlineDelayMs: 3600,
+  skyline: { image: "/intro/skyline-hd.webp", video: null as string | null },   // 1080p loop returns once the upscaled clips are cut
+  /** Scroll-driven film: the clips cut into stills (scripts/build-intro-sequence.sh), drawn to a pinned canvas. */
+  sequence: {
+    desktop: "/intro/seq/d", mobile: "/intro/seq/m",
+    count: 240,                     // 3 clips × 8 s × 10 fps
+    shares: [0.45, 0.3, 0.25],      // share of the scroll per clip: the door lingers
+    scrollScreens: 7,               // section height in screens
+    headlineFrom: 0.86,             // film progress where the closing headline appears
+    focusX: 0.5,                    // horizontal crop focus on narrow screens (0 left … 1 right)
+  },
   /** localStorage key: returning visitors skip straight to the homepage. */
   seenKey: "vantage:intro-seen:v1",
 } as const;

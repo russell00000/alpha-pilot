@@ -68,7 +68,7 @@ const LandingHero = () => {
     <section className="r-hero relative isolate h-[100svh] min-h-[640px] overflow-hidden bg-black" aria-label="Vantage">
       {INTRO.skyline.video
         ? <video className="absolute inset-0 h-full w-full object-cover" src={INTRO.skyline.video} poster={INTRO.skyline.image} autoPlay muted loop playsInline aria-hidden="true" />
-        : <img src={INTRO.skyline.image} alt="" aria-hidden="true" className="r-drift absolute inset-0 h-full w-full object-cover" />}
+        : <img src={INTRO.skyline.image} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}
       <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.5) 38%, transparent 70%), linear-gradient(0deg, #000 0%, transparent 34%)" }} />
 
       <div ref={copy} className="r-page relative z-10 flex h-full flex-col justify-center py-16">
