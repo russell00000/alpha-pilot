@@ -274,15 +274,25 @@ export function buildValuation(input: ValuationInput) {
   const fwdPeMult = !fwdBlocked && isNum(t.forward_eps) && t.forward_eps > 0 && stats.forward_pe.median !== null
     ? peerMult("forward_pe", !midCycle, midCycle ? "peers' forward P/E (median; current-cycle view)" : "peers' forward P/E, growth-adjusted") : null;
   const impliedG = fwdRatio !== null ? Math.min(FORWARD_EXIT.implied_growth_max, Math.max(FORWARD_EXIT.implied_growth_min, fwdRatio - 1)) : null;
-  const g2Source = impliedG !== null ? "faded analyst-implied EPS growth (forward ÷ trailing EPS)" : isNum(t.revenue_growth) ? "faded trailing revenue growth (trailing EPS unavailable)" : null;
-  const g2Base = impliedG !== null ? impliedG * FORWARD_EXIT.fade : isNum(t.revenue_growth) ? t.revenue_growth * FORWARD_EXIT.fade : null;
-  const g2 = g2Base === null ? null : Math.min(FORWARD_EXIT.year2_growth_max, Math.max(FORWARD_EXIT.year2_growth_min, g2Base));
+  const revG = isNum(t.revenue_growth) ? t.revenue_growth : null;
+  const useRev = revG !== null && (FORWARD_EXIT.prefer_revenue_growth || impliedG === null);
+  const g2Source = useRev ? "faded trailing revenue growth (Finnhub TTM, same source as peers)" : impliedG !== null ? "faded analyst-implied EPS growth (forward ÷ trailing EPS)" : null;
+  const g2Base = useRev ? (revG as number) * FORWARD_EXIT.fade : impliedG !== null ? impliedG * FORWARD_EXIT.fade : null;
+  const g2Max = midCycle ? FORWARD_EXIT.cyclical_year2_growth_max : FORWARD_EXIT.year2_growth_max;
+  const g2 = g2Base === null ? null : Math.min(g2Max, Math.max(FORWARD_EXIT.year2_growth_min, g2Base));
+  const ownFwdPe = isNum(t.forward_eps) && t.forward_eps > 0 ? price / t.forward_eps : null;
+  const peerFwdPe = stats.forward_pe.median;
+  const fwdPeRatio = ownFwdPe !== null && isNum(peerFwdPe) && peerFwdPe > 0 ? ownFwdPe / peerFwdPe : null;
+  const [fwdLo, fwdHi] = FORWARD_EXIT.own_vs_peer_forward_pe;
+  const fwdNotComparable = fwdPeRatio !== null && (fwdPeRatio < fwdLo || fwdPeRatio > fwdHi);
   const rf = fin(input.risk_free_rate), erpRate = input.equity_risk_premium?.rate ?? ERP.fallback, keBeta = fin(input.beta);
   const ke = rf !== null && keBeta !== null ? Math.min(FORWARD_EXIT.ke_max, Math.max(FORWARD_EXIT.ke_min, rf + keBeta * erpRate)) : null;
   builders.forward_exit = {
     precheck: fwdBlocked ? `Forward EPS is ${fwdRatio!.toFixed(1)}× trailing (limit ${SANITY.forward_vs_trailing_eps_max}×); exit multiple not used`
       : !(isNum(t.forward_eps) && t.forward_eps > 0) ? "Next-twelve-months EPS estimate unavailable or nonpositive"
-      : !fwdPeMult ? fewPeers("forward P/E") : g2 === null ? "No growth basis for year-2 EPS" : ke === null ? "Cost of equity unavailable (risk-free rate or beta missing)" : null,
+      : !fwdPeMult ? fewPeers("forward P/E")
+      : fwdNotComparable ? `The stock trades at ${ownFwdPe!.toFixed(1)}× forward earnings against a peer median of ${peerFwdPe!.toFixed(1)}× (allowed ${fwdLo}×–${fwdHi}× of peers): the market is pricing its forward earnings as ${fwdPeRatio! < fwdLo ? "peak-cycle or one-off" : "depressed or not yet representative"}, so they are not priced at a peer multiple`
+      : g2 === null ? "No growth basis for year-2 EPS" : ke === null ? "Cost of equity unavailable (risk-free rate or beta missing)" : null,
     run: (name: ScenarioName) => {
       const spec = SCENARIOS[name];
       const g = (g2 as number) + (name === "base" ? 0 : scenarioGrowthShift(spec, g2 as number));
@@ -290,7 +300,7 @@ export function buildValuation(input: ValuationInput) {
       const mult = fwdPeMult!.base * spec.exit_multiple_factor;
       return (eps2 * mult) / (1 + (ke as number) + spec.wacc_adjustment);
     },
-    inputs: { forward_eps: t.forward_eps, trailing_eps: t.eps_ttm, implied_growth: impliedG, year2_growth: g2, year2_growth_source: g2Source, year2_eps: isNum(t.forward_eps) && g2 !== null ? t.forward_eps * (1 + g2) : null,
+    inputs: { forward_eps: t.forward_eps, trailing_eps: t.eps_ttm, implied_growth: impliedG, own_forward_pe: ownFwdPe, peer_forward_pe_median: peerFwdPe, own_vs_peer_forward_pe: fwdPeRatio, year2_growth: g2, year2_growth_source: g2Source, year2_eps: isNum(t.forward_eps) && g2 !== null ? t.forward_eps * (1 + g2) : null,
       exit_multiple: fwdPeMult?.base ?? null, exit_multiple_info: fwdPeMult?.info ?? null, cost_of_equity: ke, risk_free_rate: rf, beta: keBeta, equity_risk_premium: erpRate,
       formula: "value = next-twelve-months EPS × (1 + year-2 growth) × peers' forward P/E ÷ (1 + cost of equity)" },
   };

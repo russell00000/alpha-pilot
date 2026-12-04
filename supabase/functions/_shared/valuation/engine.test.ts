@@ -264,8 +264,8 @@ describe("v4: peer comparables + forward exit multiple", () => {
     expect(peers.value_per_share!).toBeCloseTo(0.5 * 108 + 0.5 * 99, 6);
   });
   test("growth beyond the clamp and missing cost of equity are handled", () => {
-    const hot = buildValuation(fwd({ target: { ...baseInput().target, eps_ttm: 4, forward_eps: 9 } }));   // implied +125% → capped 60%, faded 36% → capped 30%
-    expect(hot.methods.find(m => m.id === "forward_exit")!.inputs.year2_growth).toBeCloseTo(0.3, 12);
+    const hot = buildValuation(fwd({ target: { ...baseInput().target, eps_ttm: 4, forward_eps: 9 } }));   // implied +125% → capped 60%, faded 36% → capped 25%
+    expect(hot.methods.find(m => m.id === "forward_exit")!.inputs.year2_growth).toBeCloseTo(0.25, 12);
     const noRf = buildValuation(fwd({ risk_free_rate: null }));
     expect(noRf.methods.find(m => m.id === "forward_exit")!.reason).toMatch(/Cost of equity unavailable/);
     expect(JSON.stringify(hot)).not.toMatch(/NaN|Infinity/);
@@ -273,5 +273,22 @@ describe("v4: peer comparables + forward exit multiple", () => {
   test("forward EPS far above trailing blocks the exit multiple", () => {
     const r = buildValuation(fwd({ target: { ...baseInput().target, eps_ttm: 1, forward_eps: 6 } }));
     expect(r.methods.find(m => m.id === "forward_exit")!.reason).toMatch(/limit/);
+  });
+  test("year-2 growth prefers trailing revenue growth over adjusted-vs-GAAP implied EPS growth", () => {
+    const r = buildValuation(fwd({ target: { ...baseInput().target, eps_ttm: 2, forward_eps: 5.5, revenue_growth: 0.1 } }));   // GAAP charge: implied +175%
+    const m = r.methods.find(x => x.id === "forward_exit")!;
+    expect(m.inputs.year2_growth).toBeCloseTo(0.06, 12);
+    expect(String(m.inputs.year2_growth_source)).toMatch(/revenue growth/);
+  });
+  test("forward P/E far below peers (peak-cycle earnings) flags the forward exit instead of pricing peak EPS at a peer multiple", () => {
+    const r = buildValuation(fwd({ price: 30 }));   // own forward P/E 5 vs peer median 18 → 0.28× of peers
+    expect(r.methods.find(m => m.id === "forward_exit")!.reason).toMatch(/peak-cycle/);
+  });
+  test("cyclicals hold forward earnings flat in year 2", () => {
+    const cyc = years([1000, 1200, 900, 1100, 800], [0.1, 0.25, 0.02, 0.2, 0.05], [50, 200, -10, 150, 20]);
+    const r = buildValuation(fwd({ sic: 1311, years: cyc, target: { ...baseInput().target, revenue_growth: 0.4 } }));
+    expect(r.classification.type).toBe("cyclical");
+    const m = r.methods.find(x => x.id === "forward_exit")!;
+    expect(m.inputs.year2_growth).toBe(0);
   });
 });

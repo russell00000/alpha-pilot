@@ -67,9 +67,18 @@ export const FORWARD_EXIT = {
   /** …then faded for the second year (year-2 growth = fade × implied growth)… */
   fade: 0.6,
   /** …and clamped again. Without trailing EPS, the same fade applies to revenue growth. */
-  year2_growth_min: -0.1, year2_growth_max: 0.3,
+  year2_growth_min: -0.1, year2_growth_max: 0.25,
   /** Cost of equity (risk-free + beta × ERP) is kept inside this range. */
   ke_min: 0.06, ke_max: 0.14,
+  /** Year-2 growth comes from trailing revenue growth (GAAP-consistent) when available. Analyst-implied EPS growth
+   *  compares adjusted forward EPS with GAAP trailing EPS, so one-off charges or gains distort it; it is the fallback. */
+  prefer_revenue_growth: true,
+  /** Cyclicals never extrapolate: year-2 EPS growth is capped at this (0 = hold forward earnings flat). */
+  cyclical_year2_growth_max: 0,
+  /** The company's own forward P/E against the peers' median: outside this band the market is telling us its forward
+   *  earnings are not comparable (peak-cycle earnings priced at a trough multiple, or depressed earnings), so the
+   *  forward exit is flagged rather than pricing those earnings at a normal peer multiple. */
+  own_vs_peer_forward_pe: [0.4, 3] as const,
 } as const;
 export const RELATIVE_METHODS: MethodId[] = ["relative_peers", "forward_exit", "own_history", "ev_sales", "pb", "pe", "p_ffo"];
 
