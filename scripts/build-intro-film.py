@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""
+"""Build steps: first `python3 scripts/clean-upscale.py <720p> <1080p> media-src/intro/clip-N-clean.mp4` for each clip
+(the 1080p upscales contain made-up half-step frames), then run this on the three clean clips.
+
 Renders the homepage intro film as one smooth video (src/components/intro/FilmIntro.tsx).
 
   python3 scripts/build-intro-film.py clip-1.mp4 clip-2.mp4 clip-3.mp4:3.4
@@ -28,6 +30,7 @@ EASE = 0.09               # share of the film spent easing in, and again easing 
 STRENGTH = 0.85           # grade smoothing strength
 STAB_MOVE_S = 0.4         # camera path smoothing (translation/zoom), seconds: removes steps and jolts
 STAB_ROLL_S = 4.0         # roll smoothing, seconds: removes the side-to-side tilting
+STABILISE = False         # warping onto a smoothed path made parallax-heavy shots wobble; keep off
 MAX_CROP = 1.12           # most we zoom in to hide the stabilised edges
 # pace per stretch of source (start..end seconds of the joined source, multiplier < 1 = quicker)
 PACE = [(3.3, 6.3, 0.45),   # light flare in the doorway
@@ -35,7 +38,7 @@ PACE = [(3.3, 6.3, 0.45),   # light flare in the doorway
         (7.6, 14.8, 0.42)]  # climb up the buildings
 
 
-XF = [16, 30]  # cross-dissolve frames at each join (street->climb, rooftops->dusk)
+XF = [12, 24]  # cross-dissolve frames at each join (street->climb, rooftops->dusk)
 
 
 def frames_of(specs):
@@ -132,8 +135,9 @@ def main(specs):
             if q.min() < 0 or (q[:, 0] > W).any() or (q[:, 1] > H).any(): return False
         return True
     zoom = 1.0
-    while zoom < MAX_CROP and not fits(zoom): zoom += 0.005
-    for i in range(n):
+    while STABILISE and zoom < MAX_CROP and not fits(zoom): zoom += 0.005
+    if not STABILISE: corr[:] = 0; zoom = 1.0
+    for i in range(n if STABILISE else 0):
         store[i] = cv2.warpAffine(np.asarray(store[i]), corr_mat(corr[i], zoom), (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
     print(f"stabilised, crop zoom {zoom:.3f}, max roll fixed {np.degrees(np.abs(corr[:, 3]).max()):.2f} deg")
 

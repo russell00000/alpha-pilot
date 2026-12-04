@@ -23,3 +23,4 @@ dist-ssr
 *.sln
 *.sw?
 public/intro/raw/
+media-src/intro/*-clean.mp4
