@@ -1,3 +1,4 @@
+import { Badge, DisplayTitle } from "@/components/relay/kit";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { RefreshCw, TrendingUp, TrendingDown, Search, X, Loader2, Globe, BarChart3, Briefcase, PieChart, Layers, Star } from "lucide-react";
@@ -796,15 +797,13 @@ const Markets = () => {
         {/* Editorial header + search */}
         <section className="relative z-20 mb-8 overflow-visible">
           <Reveal>
-          <p className="text-xs font-medium uppercase tracking-[0.18em] text-primary">Markets</p>
-          <h1 className="mt-3 text-[34px] font-semibold leading-[1.05] tracking-[-0.03em] text-foreground md:text-[48px]">
-            Every stock, <span className="font-normal italic tracking-normal" style={{ fontFamily: "'Instrument Serif', serif" }}>valued.</span>
-          </h1>
-          <p className="mt-3 max-w-[560px] text-[15px] leading-7 text-muted-foreground">Live quotes, sectors and movers, with our fair value beside the price.</p>
+          <Badge>Markets</Badge>
+          <DisplayTitle as="h1" before="Every stock, " accent="valued" after="." className="mt-4 !text-[clamp(2.25rem,4.4vw,3.75rem)]" />
+          <p className="r-lead mt-4 max-w-[560px]">Live quotes, sectors and movers, with our fair value beside the price.</p>
 
           {/* Main Search Bar */}
           <div className="relative mt-5 w-full">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               ref={searchInputRef}
               placeholder="Search any stock, ETF, or crypto (e.g., AAPL, TSLA, BTC)..."
@@ -824,7 +823,7 @@ const Markets = () => {
                 // Delay hiding suggestions to allow click to register
                 setTimeout(() => setShowSuggestions(false), 200);
               }}
-              className="h-12 rounded-lg border border-border bg-card/80 pl-10 pr-32 text-[15px] text-foreground placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="r-input !h-14 !rounded-full !border-white/[0.14] !bg-[rgba(12,13,14,0.62)] !pl-12 pr-36 !text-base focus-visible:ring-0 focus-visible:ring-offset-0"
             />
             {searchQuery && (
               <button
@@ -837,7 +836,7 @@ const Markets = () => {
             <button
               onClick={() => submitSearch()}
               disabled={isSearching || !searchQuery.trim()}
-              className="absolute right-1 top-1/2 z-10 flex h-9 -translate-y-1/2 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className="r-pill r-pill-accent r-pill-sm !absolute right-1.5 top-1/2 z-10 -translate-y-1/2 disabled:opacity-50"
             >
               {isSearching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
               Search
