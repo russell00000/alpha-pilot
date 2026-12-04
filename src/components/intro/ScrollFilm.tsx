@@ -19,7 +19,8 @@ export function shouldShowIntro() {
 const pad = (n: number) => String(n).padStart(4, "0");
 
 /** Maps page progress (0–1) to film progress, giving each clip its own share of the scroll (door gets the most). */
-function filmAt(p: number) {
+function filmAt(pageP: number) {
+  const p = Math.min(1, pageP / (1 - INTRO.sequence.hold));   // the last `hold` of the scroll rests on the final frame
   const shares = INTRO.sequence.shares;           // e.g. [0.45, 0.3, 0.25]
   let acc = 0;
   for (let i = 0; i < shares.length; i++) {
@@ -36,7 +37,7 @@ export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const frames = useRef<(HTMLImageElement | null)[]>([]);
-  const [stage, setStage] = useState<"welcome" | "travel" | "headline">("welcome");
+  const [stage, setStage] = useState<"welcome" | "travel" | "headline" | "handoff">("welcome");
   const [loaded, setLoaded] = useState(false);
   const small = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
   const set = small ? INTRO.sequence.mobile : INTRO.sequence.desktop;
@@ -70,38 +71,54 @@ export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
     return null;
   };
 
-  const draw = (idx: number) => {
-    const c = canvas.current, img = nearest(idx); if (!c || !img) return;
+  /** Draws film position `pos` (fractional frame index), cross-fading the two nearest frames for a smooth glide. */
+  const draw = (pos: number) => {
+    const c = canvas.current; if (!c) return;
+    const i0 = Math.floor(pos), t = pos - i0;
+    const a = nearest(i0), b = t > 0.02 ? frames.current[Math.min(count - 1, i0 + 1)] : null;
+    if (!a) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = c.clientWidth * dpr, h = c.clientHeight * dpr;
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const ctx = c.getContext("2d"); if (!ctx) return;
-    const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);      // object-fit: cover
-    const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-    // Phones: keep the door / street centre in view rather than the left edge.
-    ctx.drawImage(img, (w - dw) * INTRO.sequence.focusX, (h - dh) / 2, dw, dh);
+    const paint = (img: HTMLImageElement, alpha: number) => {
+      const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);      // object-fit: cover
+      const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(img, (w - dw) * INTRO.sequence.focusX, (h - dh) / 2, dw, dh);
+    };
+    paint(a, 1);
+    if (b) paint(b, t);
+    ctx.globalAlpha = 1;
   };
 
+  // The camera eases toward the scroll position every animation frame (the "glide"), so wheel steps never jump.
   useEffect(() => {
-    let raf = 0, last = -1;
-    const tick = () => {
-      raf = 0;
-      const el = section.current; if (!el) return;
+    let raf = 0, pos = 0, target = 0, lastDrawn = -1, running = false;
+    const measure = () => {
+      const el = section.current; if (!el) return 0;
       const r = el.getBoundingClientRect();
-      const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - window.innerHeight)));
+      return Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - window.innerHeight)));
+    };
+    const loop = () => {
+      const p = measure();
       const f = filmAt(p);
-      const idx = Math.round(f * (count - 1));
-      if (idx !== last) { last = idx; draw(idx); }
-      const next = p < 0.04 ? "welcome" : f > INTRO.sequence.headlineFrom ? "headline" : "travel";
+      target = f * (count - 1);
+      pos += (target - pos) * INTRO.sequence.ease;
+      if (Math.abs(target - pos) < 0.01) pos = target;
+      if (Math.abs(pos - lastDrawn) > 0.005) { lastDrawn = pos; draw(pos); }
+      const next = p < 0.03 ? "welcome" : p >= INTRO.sequence.handoffFrom ? "handoff" : f >= INTRO.sequence.headlineFrom ? "headline" : "travel";
       setStage((s) => (s === next ? s : next));
       if (p > 0.98) { try { localStorage.setItem(INTRO.seenKey, "1"); } catch { /* ignore */ } }
+      // keep animating only while catching up; scroll events restart the loop
+      if (pos !== target) raf = requestAnimationFrame(loop); else running = false;
     };
-    const on = () => { if (!raf) raf = requestAnimationFrame(tick); };
-    const onResize = () => { last = -1; on(); };
-    tick();
-    window.addEventListener("scroll", on, { passive: true });
+    const kick = () => { if (!running) { running = true; raf = requestAnimationFrame(loop); } };
+    const onResize = () => { lastDrawn = -1; kick(); };
+    pos = filmAt(measure()) * (count - 1); draw(pos); kick();
+    window.addEventListener("scroll", kick, { passive: true });
     window.addEventListener("resize", onResize);
-    return () => { window.removeEventListener("scroll", on); window.removeEventListener("resize", onResize); cancelAnimationFrame(raf); };
+    return () => { window.removeEventListener("scroll", kick); window.removeEventListener("resize", onResize); cancelAnimationFrame(raf); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count]);
 
@@ -128,15 +145,19 @@ export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
         </div>
 
         <div aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity duration-1000", stage === "headline" ? "opacity-100" : "opacity-0")}
-          style={{ background: "radial-gradient(ellipse 55% 42% at 50% 50%, rgba(0,0,0,0.55), transparent 80%)" } as CSSProperties} />
-        <div data-in={stage === "headline" ? "" : undefined} className="pointer-events-none absolute inset-0 grid place-items-center px-6 text-center">
-          <div className={cn("transition-opacity duration-700", stage === "headline" ? "opacity-100" : "opacity-0")}>
-            <DisplayTitle as="p" xl before="Find out what a stock is " accent="worth" after="," className="r-reveal mx-auto max-w-[56rem]" />
-            <p className="r-reveal r-lead mt-4 !text-white/85" style={delay(300)}>not just the price.</p>
+          style={{ background: "linear-gradient(0deg, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.35) 38%, transparent 62%)" } as CSSProperties} />
+        <div data-in={stage === "headline" ? "" : undefined} className="r-page pointer-events-none absolute inset-x-0 bottom-0 pb-[12vh]">
+          <div className={cn("max-w-[44rem] transition-opacity duration-700", stage === "headline" ? "opacity-100" : "opacity-0")}>
+            <p className="r-reveal r-mono !text-white/70">Vantage</p>
+            <div className="r-rule mt-4 w-24 !bg-white/30" />
+            <p className="r-reveal mt-6 text-[clamp(2rem,3.6vw,3.4rem)] font-semibold leading-[1.08] tracking-[-0.035em] text-white" style={delay(120)}>
+              Find out what a stock is worth,
+              <span className="block text-[1.08em] font-normal italic tracking-[-0.01em] text-white/80" style={{ fontFamily: "var(--font-serif)" }}>not just the price.</span>
+            </p>
           </div>
         </div>
 
-        {stage !== "welcome" && (
+        {(stage === "travel" || stage === "headline") && (
           <button onClick={onSkip} className="r-mono absolute right-6 top-6 z-10 rounded-full border border-white/15 bg-black/50 px-4 py-2 !text-white/80 hover:!text-white">Skip intro →</button>
         )}
       </div>

@@ -12,15 +12,18 @@ const Index = () => {
   return (
     <div className="relative min-h-screen bg-background">
       {intro && <ScrollFilm onSkip={() => { try { localStorage.setItem(INTRO.seenKey, "1"); } catch { /* ignore */ } setIntro(false); window.scrollTo(0, 0); }} />}
-      <Header />
-      <TickerBar />
-      <main className="relative">
-        <LandingHero />
-        <HowWeValue />
-        <FeaturedValuations />
-        <MarketsToday />
-        <ClosingCta />
-      </main>
+      {/* With the film, the homepage rises over its pinned final frame (no repeated skyline). */}
+      <div className={intro ? "relative z-[61]" : undefined} style={intro ? { marginTop: "-100svh" } : undefined}>
+        <Header />
+        <TickerBar />
+        <main className="relative">
+          <LandingHero overFilm={intro} />
+          <HowWeValue />
+          <FeaturedValuations />
+          <MarketsToday />
+          <ClosingCta />
+        </main>
+      </div>
     </div>
   );
 };

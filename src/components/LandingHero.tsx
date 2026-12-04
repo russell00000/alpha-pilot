@@ -49,7 +49,7 @@ function ExampleCard({ visible }: { visible: boolean }) {
 }
 
 /** Homepage hero: the skyline the intro film ends on (video loop when available, else the still with a slow drift). */
-const LandingHero = () => {
+const LandingHero = ({ overFilm = false }: { overFilm?: boolean }) => {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const mobile = useMedia("(max-width: 767px)");
@@ -65,8 +65,8 @@ const LandingHero = () => {
   };
 
   return (
-    <section className="r-hero relative isolate h-[100svh] min-h-[640px] overflow-hidden bg-black" aria-label="Vantage">
-      {INTRO.skyline.video
+    <section className={cn("r-hero relative isolate h-[100svh] min-h-[640px] overflow-hidden", !overFilm && "bg-black")} aria-label="Vantage">
+      {overFilm ? null : INTRO.skyline.video
         ? <video className="absolute inset-0 h-full w-full object-cover" src={INTRO.skyline.video} poster={INTRO.skyline.image} autoPlay muted loop playsInline aria-hidden="true" />
         : <img src={INTRO.skyline.image} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}
       <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.5) 38%, transparent 70%), linear-gradient(0deg, #000 0%, transparent 34%)" }} />
@@ -77,9 +77,9 @@ const LandingHero = () => {
             <span aria-hidden className="h-1.5 w-1.5 bg-primary" />
             <TypeMono text="Peer comparables + exit multiples" className="!text-foreground/80" ms={200} />
           </p>
-          <DisplayTitle as="h1" xl before="Find out what it's " accent="worth" after="." className="r-reveal mt-7" style={delay(120)} />
+          <DisplayTitle as="h1" xl before="Search a stock. See what it's " accent="worth" after="." className="r-reveal mt-7" style={delay(120)} />
           <p className="r-lead r-reveal mt-6 max-w-[33rem]" style={delay(240)}>
-            Not just the price. Search any stock to see our fair value and the evidence behind it, in plain English.
+            Our fair value next to the price, with the evidence behind it, in plain English.
           </p>
           <form onSubmit={submitSearch} className="r-reveal relative mt-9 max-w-[34rem]" style={delay(360)} role="search">
             <Search aria-hidden="true" className="pointer-events-none absolute left-5 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
