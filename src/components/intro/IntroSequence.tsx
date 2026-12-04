@@ -54,14 +54,14 @@ export default function IntroSequence({ onDone }: { onDone: () => void }) {
     setPhase("travel"); setShot(0);
     const v = vids.current[0];
     if (v) { v.currentTime = 0; void v.play().catch(() => finish()); } else finish();
-    if (INTRO.headlineAt === 0) window.setTimeout(() => setHeadline(true), 1600);
+    if (INTRO.headlineAt === 0) window.setTimeout(() => setHeadline(true), INTRO.headlineDelayMs);
   };
 
   const onEnded = (i: number) => {
     const next = i + 1;
-    if (next >= shots.length) { setHeadline(true); window.setTimeout(finish, 2200); return; }
+    if (next >= shots.length) { setHeadline(true); window.setTimeout(finish, 1800); return; }
     setShot(next);
-    if (next === INTRO.headlineAt) setHeadline(true);
+    if (next === INTRO.headlineAt) window.setTimeout(() => setHeadline(true), INTRO.headlineDelayMs);
     const v = vids.current[next];
     if (v) { v.currentTime = 0; void v.play().catch(() => finish()); }
   };
