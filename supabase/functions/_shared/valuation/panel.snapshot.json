@@ -56,7 +56,7 @@
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -86,7 +86,7 @@
       "class_flags": [],
       "hysteresis": null,
       "flags": [],
-      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
       "wacc": 0.09885953312133358,
       "warnings": []
     },
@@ -145,7 +145,7 @@
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -172,7 +172,7 @@
       "flags": [
         "DCF (exit multiple): Terminal value is 87% of EV (limit 85%)"
       ],
-      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
       "wacc": 0.09822564737139775,
       "warnings": []
     },
@@ -221,7 +221,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -290,7 +290,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -369,7 +369,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -446,7 +446,7 @@
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "regression",
@@ -473,13 +473,88 @@
       ],
       "hysteresis": null,
       "flags": [],
-      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
       "wacc": 0.1411815530169452,
       "warnings": []
     },
     {
       "ticker": "AMD",
-      "error": "Data temporarily unavailable, try again."
+      "type": "high_growth",
+      "price": 490.43,
+      "fair_value": 334.12834637603146,
+      "upside": -0.3187032881837746,
+      "verdict": "Overvalued",
+      "confidence": "High",
+      "methods": [
+        {
+          "id": "relative_peers",
+          "status": "used",
+          "weight": 0.5555555555555556,
+          "value": 289.56334644369235,
+          "reason": null
+        },
+        {
+          "id": "forward_exit",
+          "status": "used",
+          "weight": 0.4444444444444445,
+          "value": 389.83459629145534,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 257.7730427883605,
+          "reason": null
+        }
+      ],
+      "relative_vs_dcf": null,
+      "review": {
+        "required": false,
+        "status": "not_required",
+        "reason": null
+      },
+      "erp": null,
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {
+        "pe": {
+          "adj": "regression",
+          "r2": 0.4584509060875933,
+          "mult": 27.71375582300203,
+          "median": 25.00615
+        },
+        "ev_ebitda": {
+          "adj": "median",
+          "r2": 0.15812710125363094,
+          "mult": 25.3294,
+          "median": 25.3294
+        },
+        "ev_sales": {
+          "adj": "regression",
+          "r2": 0.5564570982601558,
+          "mult": 10.788425116037942,
+          "median": 10.59195
+        },
+        "p_fcf": {
+          "adj": "regression",
+          "r2": 0.42453457974842723,
+          "mult": 64.58141612084589,
+          "median": 40.2355
+        }
+      },
+      "class_flags": [],
+      "hysteresis": null,
+      "flags": [],
+      "reverse_dcf": null,
+      "wacc": null,
+      "warnings": []
     },
     {
       "ticker": "MU",
@@ -516,7 +591,7 @@
           "status": "flagged",
           "weight": 0,
           "value": 26.357242382015595,
-          "reason": "Per-share value 0.03× the current price (allowed 0.2×–5×)"
+          "reason": "Per-share value 0.03\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
         },
         {
           "id": "own_history",
@@ -536,7 +611,7 @@
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -557,9 +632,9 @@
       "hysteresis": null,
       "flags": [
         "DCF (exit multiple): Terminal value is 102% of EV (limit 85%)",
-        "DCF (Gordon growth): Per-share value 0.03× the current price (allowed 0.2×–5×)"
+        "DCF (Gordon growth): Per-share value 0.03\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
       ],
-      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
       "wacc": 0.15252056000805592,
       "warnings": []
     },
@@ -605,7 +680,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward estimates unavailable for the company or peers",
+      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward estimates unavailable for the company or peers",
       "adjustments": {
         "pe": null,
         "ev_ebitda": null,
@@ -666,7 +741,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward estimates unavailable for the company or peers",
+      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward estimates unavailable for the company or peers",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -730,7 +805,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward estimates unavailable for the company or peers",
+      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward estimates unavailable for the company or peers",
       "adjustments": {
         "pe": null,
         "ev_ebitda": null,
@@ -789,7 +864,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "regression",
@@ -844,7 +919,7 @@
           "status": "dropped",
           "weight": 0,
           "value": null,
-          "reason": "Forward EPS is 3.9× trailing (limit 3×); exit multiple not used"
+          "reason": "Forward EPS is 3.9\u00d7 trailing (limit 3\u00d7); exit multiple not used"
         },
         {
           "id": "dcf_exit",
@@ -868,7 +943,7 @@
         "reason": "Fair value is 77% from the price (analyst consensus not available on current data plan) for a company over $50B."
       },
       "erp": null,
-      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -937,7 +1012,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -1011,7 +1086,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
       "adjustments": {
         "pe": null,
         "ev_ebitda": null,
@@ -1080,7 +1155,7 @@
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -1154,7 +1229,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -1216,7 +1291,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {},
       "class_flags": [],
       "hysteresis": null,
@@ -1253,7 +1328,7 @@
           "status": "flagged",
           "weight": 0,
           "value": 49.268704325,
-          "reason": "Price × audited diluted shares is 12% off the reported market cap (limit ±10%): possible share-unit error"
+          "reason": "Price \u00d7 audited diluted shares is 12% off the reported market cap (limit \u00b110%): possible share-unit error"
         }
       ],
       "relative_vs_dcf": null,
@@ -1263,12 +1338,12 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {},
       "class_flags": [],
       "hysteresis": null,
       "flags": [
-        "Own historical multiples: Price × audited diluted shares is 12% off the reported market cap (limit ±10%): possible share-unit error",
+        "Own historical multiples: Price \u00d7 audited diluted shares is 12% off the reported market cap (limit \u00b110%): possible share-unit error",
         "Market cap mismatch 12%"
       ],
       "reverse_dcf": null,
@@ -1313,7 +1388,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {},
       "class_flags": [],
       "hysteresis": null,
@@ -1360,7 +1435,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward estimates unavailable for the company or peers",
+      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward estimates unavailable for the company or peers",
       "adjustments": {},
       "class_flags": [],
       "hysteresis": null,
@@ -1414,7 +1489,7 @@
         "reason": "Fair value is 56% from the price (analyst consensus not available on current data plan) for a company over $50B."
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -1447,14 +1522,14 @@
           "status": "flagged",
           "weight": 0,
           "value": 3.869695586703666,
-          "reason": "Per-share value 0.01× the current price (allowed 0.2×–5×)"
+          "reason": "Per-share value 0.01\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
         },
         {
           "id": "forward_exit",
           "status": "dropped",
           "weight": 0,
           "value": null,
-          "reason": "Forward EPS is 28.7× trailing (limit 3×); exit multiple not used"
+          "reason": "Forward EPS is 28.7\u00d7 trailing (limit 3\u00d7); exit multiple not used"
         },
         {
           "id": "dcf_exit",
@@ -1471,7 +1546,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward EPS is 28.7× trailing (limit 3×), so forward P/E is not used",
+      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward EPS is 28.7\u00d7 trailing (limit 3\u00d7), so forward P/E is not used",
       "adjustments": {
         "pe": {
           "adj": "regression",
@@ -1501,7 +1576,7 @@
       "class_flags": [],
       "hysteresis": null,
       "flags": [
-        "Peer multiples (P/E, EV/EBITDA, EV/Sales): Per-share value 0.01× the current price (allowed 0.2×–5×)"
+        "Peer multiples (P/E, EV/EBITDA, EV/Sales): Per-share value 0.01\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
       ],
       "reverse_dcf": null,
       "wacc": null,
@@ -1521,7 +1596,7 @@
           "status": "flagged",
           "weight": 0,
           "value": 29.748576030121257,
-          "reason": "Per-share value 0.10× the current price (allowed 0.2×–5×)"
+          "reason": "Per-share value 0.10\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
         },
         {
           "id": "own_history",
@@ -1538,7 +1613,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "ev_sales": {
           "adj": "regression",
@@ -1550,7 +1625,7 @@
       "class_flags": [],
       "hysteresis": null,
       "flags": [
-        "EV/Sales comps: Per-share value 0.10× the current price (allowed 0.2×–5×)"
+        "EV/Sales comps: Per-share value 0.10\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
       ],
       "reverse_dcf": null,
       "wacc": null,
