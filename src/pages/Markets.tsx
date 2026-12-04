@@ -796,8 +796,11 @@ const Markets = () => {
         {/* Editorial header + search */}
         <section className="relative z-20 mb-8 overflow-visible">
           <Reveal>
-          <h1 className="text-foreground">Markets</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Quotes, search and DCF valuation.</p>
+          <p className="text-xs font-medium uppercase tracking-[0.18em] text-primary">Markets</p>
+          <h1 className="mt-3 text-[34px] font-semibold leading-[1.05] tracking-[-0.03em] text-foreground md:text-[48px]">
+            Every stock, <span className="font-normal italic tracking-normal" style={{ fontFamily: "'Instrument Serif', serif" }}>valued.</span>
+          </h1>
+          <p className="mt-3 max-w-[560px] text-[15px] leading-7 text-muted-foreground">Live quotes, sectors and movers, with our fair value beside the price.</p>
 
           {/* Main Search Bar */}
           <div className="relative mt-5 w-full">
@@ -821,7 +824,7 @@ const Markets = () => {
                 // Delay hiding suggestions to allow click to register
                 setTimeout(() => setShowSuggestions(false), 200);
               }}
-              className="h-11 rounded-md border border-border bg-card pl-10 pr-32 text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="h-12 rounded-lg border border-border bg-card/80 pl-10 pr-32 text-[15px] text-foreground placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
             />
             {searchQuery && (
               <button
@@ -1045,7 +1048,7 @@ const Markets = () => {
                 <span className="text-muted-foreground">Leading <span className="ml-1 font-medium text-foreground">{leader ? leader.name : "—"}</span></span>
                 <span className="text-muted-foreground">Lagging <span className="ml-1 font-medium text-foreground">{laggard ? laggard.name : "—"}</span></span>
               </div>
-              <div className="overflow-x-auto rounded-md border border-border bg-card">
+              <div className="overflow-x-auto surface">
                 <table className="w-full text-[13px]">
                   <thead><tr className="border-b border-border text-xs text-muted-foreground">
                     <th className="px-3 py-2 text-left font-medium">Sector</th>
@@ -1077,7 +1080,7 @@ const Markets = () => {
         {/* Market Table */}
         {(searchResults.length > 0 || activeTab !== "sectors") && (
         <Reveal>
-        <div className="rounded-md border border-border bg-card">
+        <div className="surface">
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
@@ -1262,7 +1265,7 @@ const Markets = () => {
         )}
 
         {/* Info Section */}
-        <Reveal className="mt-6 rounded-md border border-border bg-card p-4">
+        <Reveal className="mt-6 surface p-4">
           <h3 className="mb-1 text-foreground">About market data</h3>
           <p className="text-sm text-muted-foreground">
             Browse the top 100 US stocks by market cap, popular ETFs, mutual funds, and how the eleven S&P 500 sectors are moving today.

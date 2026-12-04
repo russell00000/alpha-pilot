@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 const serif = { fontFamily: "'Instrument Serif', serif" } as const;
 
 /** Shared surface: a lit hairline edge and soft depth, no backdrop blur (blur re-renders are costly site-wide). */
-const surface = "relative rounded-2xl border border-white/[0.07] bg-[linear-gradient(180deg,hsl(var(--card)/0.9),hsl(var(--card)/0.55))] shadow-[0_1px_0_rgba(255,255,255,0.05)_inset,0_24px_60px_-28px_rgba(0,0,0,0.7)]";
+const surface = "surface";
 
 function SectionHead({ eyebrow, title, accent, sub, right }: { eyebrow: string; title: string; accent?: string; sub?: string; right?: ReactNode }) {
   return (

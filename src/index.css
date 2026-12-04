@@ -162,13 +162,15 @@
 }
 
 @layer components {
-  .glass-card, .luxe-glass, .glass-panel, .deep-card, .glass-tile, .cf-card, .card-lumen {
+  /* One surface language across the site: a lit hairline edge, a soft top-to-bottom tint and deep
+     shadow, no backdrop blur (blur re-renders are costly site-wide). */
+  .surface, .glass-card, .luxe-glass, .glass-panel, .deep-card, .glass-tile, .cf-card, .card-lumen {
     position: relative;
-    background: hsl(var(--card));
+    background: linear-gradient(180deg, hsl(var(--card) / 0.92), hsl(var(--card) / 0.6));
     color: hsl(var(--card-foreground));
-    border: 1px solid var(--hairline);
-    border-radius: 10px;
-    box-shadow: var(--shadow-card);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 16px;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 24px 60px -28px rgba(0, 0, 0, 0.7);
   }
   .rounded-lg.border.bg-card { box-shadow: var(--shadow-card); }
   .glass-card { overflow: hidden; }
