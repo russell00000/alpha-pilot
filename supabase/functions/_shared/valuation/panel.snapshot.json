@@ -1,45 +1,52 @@
 {
-  "generated_at": "2026-12-04T13:32:01.455Z",
+  "generated_at": "2026-12-04T14:09:07.366Z",
   "rows": [
     {
       "ticker": "AAPL",
       "type": "stable_compounder",
       "price": 346.85,
-      "fair_value": 232.71515049203566,
-      "upside": -0.3290611201036885,
+      "fair_value": 209.96084183594505,
+      "upside": -0.3946638551652154,
       "verdict": "Overvalued",
-      "confidence": "Low",
+      "confidence": "High",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.35,
-          "value": 268.69297554427567,
+          "weight": 0.55,
+          "value": 239.61078840725293,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.25,
-          "value": 306.2908482713739,
-          "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "used",
-          "weight": 0.24,
-          "value": 141.72142195303067,
+          "weight": 0.3,
+          "value": 172.81191424684187,
           "reason": null
         },
         {
           "id": "dcf_exit",
           "status": "used",
-          "weight": 0.16,
-          "value": 175.5422232185522,
+          "weight": 0.15,
+          "value": 175.54222625268926,
+          "reason": null
+        },
+        {
+          "id": "dcf_gordon",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 141.7214265389249,
+          "reason": null
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 306.2908482713739,
           "reason": null
         }
       ],
-      "relative_vs_dcf": 0.5547941898712458,
+      "relative_vs_dcf": 0.1928573374320749,
       "review": {
         "required": false,
         "status": "not_required",
@@ -49,7 +56,7 @@
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -79,49 +86,56 @@
       "class_flags": [],
       "hysteresis": null,
       "flags": [],
-      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
-      "wacc": 0.09885953553548624,
+      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "wacc": 0.09885953312133358,
       "warnings": []
     },
     {
       "ticker": "MSFT",
       "type": "stable_compounder",
       "price": 467.11,
-      "fair_value": 417.4393657341349,
-      "upside": -0.10633605417538716,
-      "verdict": "Fairly valued",
-      "confidence": "Low",
+      "fair_value": 351.0999303983227,
+      "upside": -0.2483570670755867,
+      "verdict": "Overvalued",
+      "confidence": "Medium",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.41666666666666663,
-          "value": 381.05475904295184,
+          "weight": 0.6470588235294118,
+          "value": 372.1311342618602,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.2976190476190476,
-          "value": 651.6692257722482,
-          "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "used",
-          "weight": 0.2857142857142857,
-          "value": 226.51081295240874,
+          "weight": 0.3529411764705882,
+          "value": 312.5427233151706,
           "reason": null
         },
         {
           "id": "dcf_exit",
           "status": "flagged",
           "weight": 0,
-          "value": 619.6434120554555,
+          "value": 619.6435021151009,
           "reason": "Terminal value is 87% of EV (limit 85%)"
+        },
+        {
+          "id": "dcf_gordon",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 226.5108739044788,
+          "reason": null
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 651.6692257722482,
+          "reason": null
         }
       ],
-      "relative_vs_dcf": 0.6403324550484744,
+      "relative_vs_dcf": null,
       "review": {
         "required": false,
         "status": "not_required",
@@ -131,7 +145,7 @@
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -158,39 +172,32 @@
       "flags": [
         "DCF (exit multiple): Terminal value is 87% of EV (limit 85%)"
       ],
-      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
-      "wacc": 0.09822566446332917,
+      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "wacc": 0.09822564737139775,
       "warnings": []
     },
     {
       "ticker": "GOOGL",
       "type": "stable_compounder",
       "price": 291.71,
-      "fair_value": 359.9456099432168,
-      "upside": 0.23391590944162655,
+      "fair_value": 347.03631234983516,
+      "upside": 0.18966203541131677,
       "verdict": "Undervalued",
-      "confidence": "Medium",
+      "confidence": "High",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5833333333333334,
+          "weight": 0.6470588235294118,
           "value": 363.59524163501953,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.4166666666666667,
-          "value": 354.83612557469297,
+          "weight": 0.3529411764705882,
+          "value": 316.6782753269971,
           "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "DCF blocked: missing or out-of-period annual financial inputs. No estimates were substituted. Missing: depreciation_amortization."
         },
         {
           "id": "dcf_exit",
@@ -198,6 +205,13 @@
           "weight": 0,
           "value": null,
           "reason": "DCF blocked: missing or out-of-period annual financial inputs. No estimates were substituted. Missing: depreciation_amortization."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 354.83612557469297,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
@@ -207,7 +221,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -235,31 +249,24 @@
       "ticker": "AMZN",
       "type": "mature",
       "price": 258.78,
-      "fair_value": 423.7841715767795,
-      "upside": 0.6376233541107488,
-      "verdict": "Undervalued",
-      "confidence": "Low",
+      "fair_value": 283.36113563391325,
+      "upside": 0.09498854484084274,
+      "verdict": "Fairly valued",
+      "confidence": "High",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5833333333333334,
-          "value": 300.06966529825576,
+          "weight": 0.6470588235294118,
+          "value": 297.88775223393947,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.4166666666666667,
-          "value": 596.9844803667127,
+          "weight": 0.3529411764705882,
+          "value": 256.7290052005319,
           "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
         },
         {
           "id": "dcf_exit",
@@ -267,16 +274,23 @@
           "weight": 0,
           "value": null,
           "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 596.9844803667127,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
       "review": {
-        "required": true,
-        "status": "pending",
-        "reason": "Fair value is 64% from the price (analyst consensus not available on current data plan) for a company over $50B."
+        "required": false,
+        "status": "not_required",
+        "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -314,31 +328,24 @@
       "ticker": "META",
       "type": "mature",
       "price": 627.51,
-      "fair_value": 764.7221462555628,
-      "upside": 0.2186612902671876,
+      "fair_value": 791.7023703469415,
+      "upside": 0.2616569781309326,
       "verdict": "Undervalued",
-      "confidence": "Medium",
+      "confidence": "High",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5833333333333334,
-          "value": 819.8783078512447,
+          "weight": 0.6470588235294118,
+          "value": 808.9411413325441,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.4166666666666667,
-          "value": 687.503520021608,
+          "weight": 0.3529411764705882,
+          "value": 760.0979568733367,
           "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Missing current operating working-capital components. No zeros were invented. Missing: inventory_current."
         },
         {
           "id": "dcf_exit",
@@ -346,6 +353,13 @@
           "weight": 0,
           "value": null,
           "reason": "Missing current operating working-capital components. No zeros were invented. Missing: inventory_current."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 687.503520021608,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
@@ -355,7 +369,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -388,51 +402,51 @@
       "ticker": "NVDA",
       "type": "high_growth",
       "price": 150.57,
-      "fair_value": 246.37921618036853,
-      "upside": 0.6363101293774891,
+      "fair_value": 284.48776787857656,
+      "upside": 0.8894053787512557,
       "verdict": "Undervalued",
-      "confidence": "Low",
+      "confidence": "Medium",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.6428571428571429,
-          "value": 282.262994382319,
+          "weight": 0.5,
+          "value": 286.89883078836385,
           "reason": null
         },
         {
-          "id": "own_history",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Revenue grew 68% a year over the last 5 years, so past multiples were set on much smaller earnings and aren't comparable to today's; own-history multiples not used"
-        },
-        {
-          "id": "dcf_gordon",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.2142857142857143,
-          "value": 116.05726182426778,
+          "weight": 0.4,
+          "value": 282.499594408508,
           "reason": null
         },
         {
           "id": "dcf_exit",
           "status": "used",
-          "weight": 0.14285714285714288,
-          "value": 280.38514580574264,
+          "weight": 0.1,
+          "value": 280.38514720991446,
+          "reason": null
+        },
+        {
+          "id": "dcf_gordon",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 116.05726263680077,
           "reason": null
         }
       ],
-      "relative_vs_dcf": 0.4078046051250775,
+      "relative_vs_dcf": 0.0160234214764909,
       "review": {
         "required": true,
         "status": "pending",
-        "reason": "Fair value is 64% from the price (analyst consensus not available on current data plan) for a company over $50B."
+        "reason": "Fair value is 89% from the price (analyst consensus not available on current data plan) for a company over $50B."
       },
       "erp": {
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "regression",
@@ -459,138 +473,70 @@
       ],
       "hysteresis": null,
       "flags": [],
-      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
-      "wacc": 0.14118155364040785,
+      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "wacc": 0.1411815530169452,
       "warnings": []
     },
     {
       "ticker": "AMD",
-      "type": "high_growth",
-      "price": 490.43,
-      "fair_value": 261.15974281337674,
-      "upside": -0.4674882392729304,
-      "verdict": "Overvalued",
-      "confidence": "Medium",
-      "methods": [
-        {
-          "id": "relative_peers",
-          "status": "used",
-          "weight": 0.6,
-          "value": 263.41754283005423,
-          "reason": null
-        },
-        {
-          "id": "own_history",
-          "status": "used",
-          "weight": 0.39999999999999997,
-          "value": 257.7730427883605,
-          "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
-        },
-        {
-          "id": "dcf_exit",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
-        }
-      ],
-      "relative_vs_dcf": null,
-      "review": {
-        "required": true,
-        "status": "pending",
-        "reason": "Fair value is -47% from the price (analyst consensus not available on current data plan) for a company over $50B."
-      },
-      "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
-      "adjustments": {
-        "pe": {
-          "adj": "regression",
-          "r2": 0.4584509060875933,
-          "mult": 27.71375582300203,
-          "median": 25.00615
-        },
-        "ev_ebitda": {
-          "adj": "median",
-          "r2": 0.15812710125363094,
-          "mult": 25.3294,
-          "median": 25.3294
-        },
-        "ev_sales": {
-          "adj": "regression",
-          "r2": 0.5564570982601558,
-          "mult": 10.788425116037942,
-          "median": 10.59195
-        },
-        "p_fcf": {
-          "adj": "regression",
-          "r2": 0.42453457974842723,
-          "mult": 64.58141612084589,
-          "median": 40.2355
-        }
-      },
-      "class_flags": [],
-      "hysteresis": null,
-      "flags": [],
-      "reverse_dcf": null,
-      "wacc": null,
-      "warnings": []
+      "error": "Data temporarily unavailable, try again."
     },
     {
       "ticker": "MU",
       "type": "cyclical",
       "price": 761.1,
-      "fair_value": 360.5523684186433,
-      "upside": -0.5262746440433015,
-      "verdict": "Overvalued",
-      "confidence": "Medium",
+      "fair_value": 1347.0774290729541,
+      "upside": 0.7699085916081383,
+      "verdict": "Undervalued",
+      "confidence": "Low",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5714285714285715,
+          "weight": 0.6,
           "value": 432.3119247834767,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.4285714285714286,
-          "value": 264.8729599321987,
+          "weight": 0.39999999999999997,
+          "value": 2719.2256855071705,
           "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "flagged",
-          "weight": 0,
-          "value": 26.35724018460174,
-          "reason": "Per-share value 0.03\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
         },
         {
           "id": "dcf_exit",
           "status": "flagged",
           "weight": 0,
-          "value": 663.8149443969896,
+          "value": 663.8150010924214,
           "reason": "Terminal value is 102% of EV (limit 85%)"
+        },
+        {
+          "id": "dcf_gordon",
+          "status": "flagged",
+          "weight": 0,
+          "value": 26.357242382015595,
+          "reason": "Per-share value 0.03× the current price (allowed 0.2×–5×)"
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 264.8729599321987,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
       "review": {
         "required": true,
         "status": "pending",
-        "reason": "Fair value is -53% from the price (analyst consensus not available on current data plan) for a company over $50B."
+        "reason": "Fair value is 77% from the price (analyst consensus not available on current data plan) for a company over $50B."
       },
       "erp": {
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -610,80 +556,16 @@
       "class_flags": [],
       "hysteresis": null,
       "flags": [
-        "DCF (Gordon growth): Per-share value 0.03\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)",
-        "DCF (exit multiple): Terminal value is 102% of EV (limit 85%)"
+        "DCF (exit multiple): Terminal value is 102% of EV (limit 85%)",
+        "DCF (Gordon growth): Per-share value 0.03× the current price (allowed 0.2×–5×)"
       ],
-      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
-      "wacc": 0.15252058031401972,
+      "reverse_dcf": "Market price is outside what −30% to +150% starting growth can explain at our WACC and margins.",
+      "wacc": 0.15252056000805592,
       "warnings": []
     },
     {
       "ticker": "INTC",
-      "type": "cyclical",
-      "price": 63.06,
-      "fair_value": null,
-      "upside": null,
-      "verdict": "Insufficient data",
-      "confidence": "Low",
-      "methods": [
-        {
-          "id": "relative_peers",
-          "status": "flagged",
-          "weight": 0,
-          "value": 2.42819316851251,
-          "reason": "Per-share value 0.04\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7); Price \u00d7 audited diluted shares is -15% off the reported market cap (limit \u00b110%): possible share-unit error"
-        },
-        {
-          "id": "own_history",
-          "status": "flagged",
-          "weight": 0,
-          "value": 11.305759867371856,
-          "reason": "Per-share value 0.18\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7); Price \u00d7 audited diluted shares is -15% off the reported market cap (limit \u00b110%): possible share-unit error"
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Base-year EBIT must be non-negative for this forecast model. Missing: operating_income."
-        },
-        {
-          "id": "dcf_exit",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Base-year EBIT must be non-negative for this forecast model. Missing: operating_income."
-        }
-      ],
-      "relative_vs_dcf": null,
-      "review": {
-        "required": false,
-        "status": "not_required",
-        "reason": null
-      },
-      "erp": null,
-      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
-      "adjustments": {
-        "pe": {
-          "adj": "median",
-          "r2": null,
-          "mult": 20.2468,
-          "median": 20.2468
-        },
-        "ev_ebitda": null,
-        "ev_sales": null,
-        "p_fcf": null
-      },
-      "class_flags": [],
-      "hysteresis": null,
-      "flags": [
-        "Peer multiples (P/E, EV/EBITDA, EV/Sales): Per-share value 0.04\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7); Price \u00d7 audited diluted shares is -15% off the reported market cap (limit \u00b110%): possible share-unit error",
-        "Own historical multiples: Per-share value 0.18\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7); Price \u00d7 audited diluted shares is -15% off the reported market cap (limit \u00b110%): possible share-unit error",
-        "Market cap mismatch -15%"
-      ],
-      "reverse_dcf": null,
-      "wacc": null,
-      "warnings": []
+      "error": "Data temporarily unavailable, try again."
     },
     {
       "ticker": "TSLA",
@@ -702,18 +584,11 @@
           "reason": "P/E (trailing): Fewer than 4 usable peer P/E multiples after outlier removal; EV/EBITDA (trailing): Fewer than 4 usable peer EV/EBITDA multiples after outlier removal; EV/Sales (trailing): Fewer than 4 usable peer EV/Sales multiples after outlier removal; P/FCF (trailing): Fewer than 4 usable peer P/FCF multiples after outlier removal"
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "dropped",
           "weight": 0,
           "value": null,
-          "reason": "Own EV/EBITDA: Own EV/EBITDA history: Only 2 usable fiscal-year multiples in the last 5 years (need 3).; Own P/E: Own P/E history: Only 2 usable fiscal-year multiples in the last 5 years (need 3)."
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "DCF blocked: missing or out-of-period annual financial inputs. No estimates were substituted. Missing: depreciation_amortization."
+          "reason": "Fewer than 4 usable peer forward P/E multiples after outlier removal"
         },
         {
           "id": "dcf_exit",
@@ -730,7 +605,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward estimates unavailable for the company or peers",
+      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward estimates unavailable for the company or peers",
       "adjustments": {
         "pe": null,
         "ev_ebitda": null,
@@ -750,31 +625,24 @@
       "ticker": "KO",
       "type": "stable_compounder",
       "price": 94.85,
-      "fair_value": 86.86099746270258,
-      "upside": -0.08422775474219724,
+      "fair_value": 84.28232942999999,
+      "upside": -0.11141455529783872,
       "verdict": "Fairly valued",
       "confidence": "Medium",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5833333333333334,
+          "weight": 1,
           "value": 84.28232942999999,
           "reason": null
         },
         {
-          "id": "own_history",
-          "status": "used",
-          "weight": 0.4166666666666667,
-          "value": 90.47113270848621,
-          "reason": null
-        },
-        {
-          "id": "dcf_gordon",
+          "id": "forward_exit",
           "status": "dropped",
           "weight": 0,
           "value": null,
-          "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
+          "reason": "Fewer than 4 usable peer forward P/E multiples after outlier removal"
         },
         {
           "id": "dcf_exit",
@@ -782,6 +650,13 @@
           "weight": 0,
           "value": null,
           "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 90.47113270848621,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
@@ -791,7 +666,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward estimates unavailable for the company or peers",
+      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward estimates unavailable for the company or peers",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -814,9 +689,9 @@
       "ticker": "PG",
       "type": "stable_compounder",
       "price": 175.15,
-      "fair_value": 154.98531984000002,
-      "upside": -0.11512806257493569,
-      "verdict": "Fairly valued",
+      "fair_value": null,
+      "upside": null,
+      "verdict": "Insufficient data",
       "confidence": "Low",
       "methods": [
         {
@@ -827,18 +702,11 @@
           "reason": "P/E (trailing): Fewer than 4 usable peer P/E multiples after outlier removal; EV/EBITDA (trailing): Fewer than 4 usable peer EV/EBITDA multiples after outlier removal; EV/Sales (trailing): Fewer than 4 usable peer EV/Sales multiples after outlier removal; P/FCF (trailing): Fewer than 4 usable peer P/FCF multiples after outlier removal"
         },
         {
-          "id": "own_history",
-          "status": "used",
-          "weight": 1,
-          "value": 154.98531984000002,
-          "reason": null
-        },
-        {
-          "id": "dcf_gordon",
+          "id": "forward_exit",
           "status": "dropped",
           "weight": 0,
           "value": null,
-          "reason": "Missing audited equity bridge component: excess_cash. Missing: excess_cash."
+          "reason": "Fewer than 4 usable peer forward P/E multiples after outlier removal"
         },
         {
           "id": "dcf_exit",
@@ -846,6 +714,13 @@
           "weight": 0,
           "value": null,
           "reason": "Missing audited equity bridge component: excess_cash. Missing: excess_cash."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 154.98531984000002,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
@@ -855,7 +730,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward estimates unavailable for the company or peers",
+      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward estimates unavailable for the company or peers",
       "adjustments": {
         "pe": null,
         "ev_ebitda": null,
@@ -873,31 +748,24 @@
       "ticker": "JNJ",
       "type": "mature",
       "price": 264.38,
-      "fair_value": 188.11420099356152,
-      "upside": -0.2884703797807643,
+      "fair_value": 218.18858699363824,
+      "upside": -0.17471598837416502,
       "verdict": "Overvalued",
-      "confidence": "Medium",
+      "confidence": "High",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5833333333333334,
-          "value": 208.57207838490552,
+          "weight": 0.6470588235294118,
+          "value": 204.94816772475434,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.4166666666666667,
-          "value": 159.47317264567988,
+          "weight": 0.3529411764705882,
+          "value": 242.46268898659198,
           "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
         },
         {
           "id": "dcf_exit",
@@ -905,6 +773,13 @@
           "weight": 0,
           "value": null,
           "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 159.47317264567988,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
@@ -914,7 +789,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "regression",
@@ -952,31 +827,24 @@
       "ticker": "PFE",
       "type": "cyclical",
       "price": 28.32,
-      "fair_value": 44.5826661088928,
-      "upside": 0.5742466846360452,
+      "fair_value": 50.109684512039735,
+      "upside": 0.7694097638432109,
       "verdict": "Undervalued",
-      "confidence": "Medium",
+      "confidence": "Low",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5714285714285715,
+          "weight": 1,
           "value": 50.109684512039735,
           "reason": null
         },
         {
-          "id": "own_history",
-          "status": "used",
-          "weight": 0.4285714285714286,
-          "value": 37.213308238030216,
-          "reason": null
-        },
-        {
-          "id": "dcf_gordon",
+          "id": "forward_exit",
           "status": "dropped",
           "weight": 0,
           "value": null,
-          "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
+          "reason": "Forward EPS is 3.9× trailing (limit 3×); exit multiple not used"
         },
         {
           "id": "dcf_exit",
@@ -984,16 +852,23 @@
           "weight": 0,
           "value": null,
           "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 37.213308238030216,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
       "review": {
         "required": true,
         "status": "pending",
-        "reason": "Fair value is 57% from the price (analyst consensus not available on current data plan) for a company over $50B."
+        "reason": "Fair value is 77% from the price (analyst consensus not available on current data plan) for a company over $50B."
       },
       "erp": null,
-      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -1021,31 +896,24 @@
       "ticker": "XOM",
       "type": "mature",
       "price": 161.37,
-      "fair_value": 109.74970317481552,
-      "upside": -0.31988781573517056,
+      "fair_value": 109.77995321482643,
+      "upside": -0.319700358091179,
       "verdict": "Overvalued",
-      "confidence": "Medium",
+      "confidence": "High",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5833333333333334,
+          "weight": 0.6470588235294118,
           "value": 109.97523487111229,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.4166666666666667,
-          "value": 109.43395880000001,
+          "weight": 0.3529411764705882,
+          "value": 109.421936844969,
           "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Four annual revenue years are required. Missing: revenue_history."
         },
         {
           "id": "dcf_exit",
@@ -1053,6 +921,13 @@
           "weight": 0,
           "value": null,
           "reason": "Four annual revenue years are required. Missing: revenue_history."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 109.43395880000001,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
@@ -1062,7 +937,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -1095,9 +970,9 @@
       "ticker": "CVX",
       "type": "cyclical",
       "price": 212.33,
-      "fair_value": 148.86882311904424,
-      "upside": -0.2988799363300324,
-      "verdict": "Overvalued",
+      "fair_value": null,
+      "upside": null,
+      "verdict": "Insufficient data",
       "confidence": "Low",
       "methods": [
         {
@@ -1108,18 +983,11 @@
           "reason": "P/E (mid-cycle): Fewer than 4 usable peer 7-year median P/E multiples after outlier removal; EV/EBITDA (mid-cycle): Fewer than 4 usable peer 7-year median EV/EBITDA multiples after outlier removal"
         },
         {
-          "id": "own_history",
-          "status": "used",
-          "weight": 1,
-          "value": 148.86882311904424,
-          "reason": null
-        },
-        {
-          "id": "dcf_gordon",
+          "id": "forward_exit",
           "status": "dropped",
           "weight": 0,
           "value": null,
-          "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
+          "reason": "Fewer than 4 usable peer forward P/E multiples after outlier removal"
         },
         {
           "id": "dcf_exit",
@@ -1127,6 +995,13 @@
           "weight": 0,
           "value": null,
           "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 148.86882311904424,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
@@ -1136,7 +1011,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
       "adjustments": {
         "pe": null,
         "ev_ebitda": null,
@@ -1154,41 +1029,48 @@
       "ticker": "CAT",
       "type": "cyclical",
       "price": 596.11,
-      "fair_value": 374.90748526738474,
-      "upside": -0.3710766716421722,
-      "verdict": "Overvalued",
-      "confidence": "Low",
+      "fair_value": 509.96045226875833,
+      "upside": -0.14451954795464206,
+      "verdict": "Fairly valued",
+      "confidence": "Medium",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.45454545454545464,
+          "weight": 0.6,
           "value": 437.4447298326533,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.34090909090909094,
-          "value": 374.4657102879685,
-          "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "used",
-          "weight": 0.20454545454545456,
-          "value": 236.67212231025948,
+          "weight": 0.39999999999999997,
+          "value": 618.734035922916,
           "reason": null
         },
         {
           "id": "dcf_exit",
           "status": "flagged",
           "weight": 0,
-          "value": 427.0935566530462,
+          "value": 427.09355166471585,
           "reason": "Terminal value is 85% of EV (limit 85%)"
+        },
+        {
+          "id": "dcf_gordon",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 236.6721110526473,
+          "reason": null
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 374.4657102879685,
+          "reason": null
         }
       ],
-      "relative_vs_dcf": 0.4635319538156432,
+      "relative_vs_dcf": null,
       "review": {
         "required": false,
         "status": "not_required",
@@ -1198,7 +1080,7 @@
         "rate": 0.0462,
         "as_of": "2026-12-01"
       },
-      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -1222,7 +1104,7 @@
         "Reverse DCF gap -20pp"
       ],
       "reverse_dcf": "Today's price implies about 25.3% annual revenue growth for 5 years. Our base case assumes 4.9%, which is below what the market expects (the price assumes more growth than we do).",
-      "wacc": 0.08803105765342596,
+      "wacc": 0.08803106004944726,
       "warnings": [
         "Reverse DCF: Today's price implies about 25.3% annual revenue growth for 5 years. Our base case assumes 4.9%, which is below what the market expects (the price assumes more growth than we do)."
       ]
@@ -1231,31 +1113,24 @@
       "ticker": "DE",
       "type": "cyclical",
       "price": 665.79,
-      "fair_value": 534.0764929533002,
-      "upside": -0.1978304075559858,
+      "fair_value": 523.6532363732515,
+      "upside": -0.2134858793714962,
       "verdict": "Overvalued",
       "confidence": "Medium",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5714285714285715,
+          "weight": 0.6,
           "value": 543.4784486821048,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.4285714285714286,
-          "value": 521.5405519815604,
+          "weight": 0.39999999999999997,
+          "value": 493.91541790997144,
           "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
         },
         {
           "id": "dcf_exit",
@@ -1263,6 +1138,13 @@
           "weight": 0,
           "value": null,
           "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 521.5405519815604,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
@@ -1272,7 +1154,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
+      "pe_basis": "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -1300,29 +1182,29 @@
       "ticker": "JPM",
       "type": "financial",
       "price": 320.91,
-      "fair_value": 227.991611968,
-      "upside": -0.289546564557041,
+      "fair_value": 226.64391232650001,
+      "upside": -0.29374618327101054,
       "verdict": "Overvalued",
       "confidence": "High",
       "methods": [
         {
           "id": "pb",
           "status": "used",
-          "weight": 0.4,
+          "weight": 0.45,
           "value": 190.32047027,
           "reason": null
         },
         {
           "id": "pe",
           "status": "used",
-          "weight": 0.4,
+          "weight": 0.45,
           "value": 260.2719551,
           "reason": null
         },
         {
           "id": "own_history",
           "status": "used",
-          "weight": 0.2,
+          "weight": 0.1,
           "value": 238.77320909999997,
           "reason": null
         }
@@ -1334,7 +1216,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {},
       "class_flags": [],
       "hysteresis": null,
@@ -1371,7 +1253,7 @@
           "status": "flagged",
           "weight": 0,
           "value": 49.268704325,
-          "reason": "Price \u00d7 audited diluted shares is 12% off the reported market cap (limit \u00b110%): possible share-unit error"
+          "reason": "Price × audited diluted shares is 12% off the reported market cap (limit ±10%): possible share-unit error"
         }
       ],
       "relative_vs_dcf": null,
@@ -1381,12 +1263,12 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {},
       "class_flags": [],
       "hysteresis": null,
       "flags": [
-        "Own historical multiples: Price \u00d7 audited diluted shares is 12% off the reported market cap (limit \u00b110%): possible share-unit error",
+        "Own historical multiples: Price × audited diluted shares is 12% off the reported market cap (limit ±10%): possible share-unit error",
         "Market cap mismatch 12%"
       ],
       "reverse_dcf": null,
@@ -1431,7 +1313,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {},
       "class_flags": [],
       "hysteresis": null,
@@ -1478,7 +1360,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward estimates unavailable for the company or peers",
+      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward estimates unavailable for the company or peers",
       "adjustments": {},
       "class_flags": [],
       "hysteresis": null,
@@ -1491,31 +1373,24 @@
       "ticker": "NFLX",
       "type": "stable_compounder",
       "price": 59.78,
-      "fair_value": 112.95538866473251,
-      "upside": 0.8895180439065324,
+      "fair_value": 93.4551404261809,
+      "upside": 0.5633178391800084,
       "verdict": "Undervalued",
-      "confidence": "Medium",
+      "confidence": "High",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5833333333333334,
+          "weight": 0.6470588235294118,
           "value": 96.39666496075911,
           "reason": null
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.4166666666666667,
-          "value": 136.13760185029525,
+          "weight": 0.3529411764705882,
+          "value": 88.06234544612087,
           "reason": null
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Missing current operating working-capital components. No zeros were invented. Missing: receivables_current, inventory_current."
         },
         {
           "id": "dcf_exit",
@@ -1523,16 +1398,23 @@
           "weight": 0,
           "value": null,
           "reason": "Missing current operating working-capital components. No zeros were invented. Missing: receivables_current, inventory_current."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 136.13760185029525,
+          "reason": null
         }
       ],
       "relative_vs_dcf": null,
       "review": {
         "required": true,
         "status": "pending",
-        "reason": "Fair value is 89% from the price (analyst consensus not available on current data plan) for a company over $50B."
+        "reason": "Fair value is 56% from the price (analyst consensus not available on current data plan) for a company over $50B."
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "median",
@@ -1565,21 +1447,14 @@
           "status": "flagged",
           "weight": 0,
           "value": 3.869695586703666,
-          "reason": "Per-share value 0.01\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
+          "reason": "Per-share value 0.01× the current price (allowed 0.2×–5×)"
         },
         {
-          "id": "own_history",
+          "id": "forward_exit",
           "status": "dropped",
           "weight": 0,
           "value": null,
-          "reason": "Own EV/EBITDA: Own EV/EBITDA history: Only 0 usable fiscal-year multiples in the last 5 years (need 3).; Own P/E: Own P/E history: Only 0 usable fiscal-year multiples in the last 5 years (need 3)."
-        },
-        {
-          "id": "dcf_gordon",
-          "status": "dropped",
-          "weight": 0,
-          "value": null,
-          "reason": "Four annual revenue years are required. Missing: revenue_history."
+          "reason": "Forward EPS is 28.7× trailing (limit 3×); exit multiple not used"
         },
         {
           "id": "dcf_exit",
@@ -1596,7 +1471,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "trailing on both sides (company TTM EPS \u00d7 peers' TTM P/E); forward EPS is 28.7\u00d7 trailing (limit 3\u00d7), so forward P/E is not used",
+      "pe_basis": "trailing on both sides (company TTM EPS × peers' TTM P/E); forward EPS is 28.7× trailing (limit 3×), so forward P/E is not used",
       "adjustments": {
         "pe": {
           "adj": "regression",
@@ -1626,7 +1501,7 @@
       "class_flags": [],
       "hysteresis": null,
       "flags": [
-        "Peer multiples (P/E, EV/EBITDA, EV/Sales): Per-share value 0.01\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
+        "Peer multiples (P/E, EV/EBITDA, EV/Sales): Per-share value 0.01× the current price (allowed 0.2×–5×)"
       ],
       "reverse_dcf": null,
       "wacc": null,
@@ -1646,7 +1521,7 @@
           "status": "flagged",
           "weight": 0,
           "value": 29.748576030121257,
-          "reason": "Per-share value 0.10\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
+          "reason": "Per-share value 0.10× the current price (allowed 0.2×–5×)"
         },
         {
           "id": "own_history",
@@ -1663,7 +1538,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
       "adjustments": {
         "ev_sales": {
           "adj": "regression",
@@ -1675,7 +1550,7 @@
       "class_flags": [],
       "hysteresis": null,
       "flags": [
-        "EV/Sales comps: Per-share value 0.10\u00d7 the current price (allowed 0.2\u00d7\u20135\u00d7)"
+        "EV/Sales comps: Per-share value 0.10× the current price (allowed 0.2×–5×)"
       ],
       "reverse_dcf": null,
       "wacc": null,
