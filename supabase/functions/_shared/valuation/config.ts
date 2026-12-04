@@ -2,7 +2,7 @@
 // shift lives here so the engine stays deterministic and auditable.
 // All ratios are decimals (0.15 = 15%).
 export type CompanyType = "financial" | "reit" | "stable_compounder" | "high_growth" | "unprofitable_growth" | "cyclical" | "mature";
-export type MethodId = "dcf_gordon" | "dcf_exit" | "peer_comps" | "forward_multiples" | "ev_ebitda" | "ev_sales" | "pb" | "pe" | "p_ffo";
+export type MethodId = "dcf_gordon" | "dcf_exit" | "peer_comps" | "forward_multiples" | "ev_ebitda" | "ev_sales" | "pb" | "pe" | "p_ffo" | "relative_peers" | "own_history";
 
 export const CLASSIFICATION = {
   /** Annual fiscal years used for classification metrics. */
@@ -40,18 +40,39 @@ export const CLASSIFICATION = {
   history_years: 10,
 } as const;
 
-/** Default method weights by company type (overridable later by the caller). */
+/**
+ * Default method weights by company type. Relative valuation (peer multiples + own-history multiples) anchors
+ * every non-financial type; the DCF is a cross-check. A type's DCF share splits 60/40 Gordon growth / exit multiple.
+ * Cyclicals: mid-cycle earnings × mid-cycle multiples (peers' and own through-cycle medians) and mid-cycle DCF margins.
+ */
 export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, number>>> = {
-  stable_compounder: { dcf_gordon: 0.5, peer_comps: 0.3, dcf_exit: 0.2 },
-  mature: { dcf_gordon: 0.5, peer_comps: 0.3, dcf_exit: 0.2 },
-  high_growth: { forward_multiples: 0.6, dcf_exit: 0.25, dcf_gordon: 0.15, ev_sales: 0 },
-  // Cyclical DCF methods use mid-cycle (lookback-average) EBIT margins; EV/EBITDA uses mid-cycle EBITDA.
-  // Cyclicals are evaluated before growth rules; P/E uses mid-cycle EPS (lookback-average net margin × latest revenue ÷ diluted shares).
-  cyclical: { dcf_gordon: 0.35, ev_ebitda: 0.3, pe: 0.15, dcf_exit: 0.2 },
-  unprofitable_growth: { ev_sales: 1 },
-  financial: { pb: 0.5, pe: 0.5 },
-  reit: { p_ffo: 0.7, pb: 0.3 },
+  stable_compounder: { relative_peers: 0.35, own_history: 0.25, dcf_gordon: 0.24, dcf_exit: 0.16 },
+  mature: { relative_peers: 0.35, own_history: 0.25, dcf_gordon: 0.24, dcf_exit: 0.16 },
+  high_growth: { relative_peers: 0.45, own_history: 0.3, dcf_gordon: 0.15, dcf_exit: 0.1 },
+  cyclical: { relative_peers: 0.4, own_history: 0.3, dcf_gordon: 0.18, dcf_exit: 0.12 },
+  unprofitable_growth: { ev_sales: 0.6, own_history: 0.4 },
+  // Financials and REITs keep their peer methods; own-history P/B (and P/E, or P/FFO for REITs) is added.
+  financial: { pb: 0.4, pe: 0.4, own_history: 0.2 },
+  reit: { p_ffo: 0.55, pb: 0.25, own_history: 0.2 },
 };
+export const RELATIVE_METHODS: MethodId[] = ["relative_peers", "own_history", "ev_sales", "pb", "pe", "p_ffo"];
+
+export const RELATIVE = {
+  /** Growth/quality regression needs at least this many peers with growth and EBIT margin… */
+  min_regression_peers: 6,
+  /** …and at least this R²; otherwise the plain peer median is used. */
+  min_r2: 0.3,
+  /** Own-history multiples: fiscal years used (cyclicals use the longer through-cycle window). */
+  history_years: 5, cyclical_history_years: 7,
+  min_history_years: 3,
+} as const;
+
+/** Equity risk premium: Damodaran's monthly implied S&P 500 ERP, cached; flat fallback with a warning. */
+export const ERP = { fallback: 0.05, refresh_days: 7, stale_days: 45,
+  source: "Damodaran implied ERP for the S&P 500 (trailing 12-month cash yield with adjusted payout), pages.stern.nyu.edu/~adamodar" } as const;
+
+/** Needs-review gate for large caps whose fair value is far from both price and analyst consensus. */
+export const REVIEW = { min_market_cap: 50e9, max_gap: 0.4, approval_tolerance: 0.1 } as const;
 
 export const PEERS = {
   /** "Similar size": market cap within [min, max] × the target's. */
@@ -104,6 +125,8 @@ export const CONFIDENCE = {
   tv_medium: 0.75, tv_low: 0.85,
   /** Company types whose confidence can never exceed Low. */
   capped_low: ["unprofitable_growth"] as CompanyType[],
+  /** Relative (weighted) vs DCF (weighted) values differing by more than this share of fair value caps confidence at Low. */
+  relative_vs_dcf_low: 0.4,
 } as const;
 
 export const RISK = {
@@ -132,7 +155,7 @@ export const SANITY = {
   /** Per-share value must sit within [min, max] × current price. */
   per_share_vs_price: [0.2, 5] as const,
   /** Plausible peer multiple ranges, applied before outlier removal. */
-  multiple_ranges: { ev_ebitda: [2, 60], pe_ttm: [3, 80], forward_pe: [3, 80], ev_sales: [0.2, 30] } as Partial<Record<"pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo", readonly [number, number]>>,
+  multiple_ranges: { ev_ebitda: [2, 60], pe_ttm: [3, 80], forward_pe: [3, 80], ev_sales: [0.2, 30], ev_ebitda_mid: [2, 60], pe_mid: [3, 80], pb: [0.1, 80], p_ffo: [3, 80] } as Partial<Record<"pe_ttm" | "forward_pe" | "pb" | "ev_ebitda" | "ev_sales" | "p_ffo" | "ev_ebitda_mid" | "pe_mid", readonly [number, number]>>,
   /** price × audited diluted shares vs provider market cap; larger gaps indicate unit errors. */
   market_cap_mismatch: 0.10,
   /** Forward EPS above this multiple of trailing EPS blocks forward P/E. */
@@ -142,5 +165,5 @@ export const SANITY = {
   /** Reverse DCF: flag when base-case 5-year revenue CAGR differs from the market-implied one by more than this. */
   reverse_dcf_gap: 0.15,
   /** Two-stage 10-year DCF (years 6–10 fade to terminal growth) for these types. */
-  two_stage_types: ["stable_compounder", "mature"] as CompanyType[],
+  two_stage_types: ["stable_compounder", "mature", "high_growth"] as CompanyType[],
 } as const;
