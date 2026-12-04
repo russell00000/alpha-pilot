@@ -1,20 +1,105 @@
 {
-  "generated_at": "2026-12-04T21:29:03.700Z",
+  "generated_at": "2026-12-04T22:16:19.572355Z",
   "rows": [
     {
       "ticker": "AAPL",
-      "error": "Market data is busy right now. Try again in a minute."
+      "type": "stable_compounder",
+      "price": 345.87,
+      "fair_value": 203.62994758910634,
+      "upside": -0.4112529343709881,
+      "verdict": "Overvalued",
+      "confidence": "High",
+      "methods": [
+        {
+          "id": "relative_peers",
+          "status": "used",
+          "weight": 0.55,
+          "value": 233.20118336275377,
+          "reason": null
+        },
+        {
+          "id": "forward_exit",
+          "status": "used",
+          "weight": 0.3,
+          "value": 163.458522758856,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "used",
+          "weight": 0.15,
+          "value": 175.54493274623303,
+          "reason": null
+        },
+        {
+          "id": "dcf_gordon",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 141.72551730103527,
+          "reason": null
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 306.2908482713739,
+          "reason": null
+        }
+      ],
+      "relative_vs_dcf": 0.1622609754802083,
+      "review": {
+        "required": true,
+        "status": "pending",
+        "reason": "Fair value is -41% from the price (analyst consensus not available on current data plan) for a company over $50B."
+      },
+      "erp": {
+        "rate": 0.0462,
+        "as_of": "2026-12-01"
+      },
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {
+        "pe": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 17.06202494932512,
+          "median": 18.7048
+        },
+        "ev_ebitda": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 15.927708795751911,
+          "median": 16.2975
+        },
+        "ev_sales": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 7.306790673290088,
+          "median": 7.7586
+        },
+        "p_fcf": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 44.72759597928324,
+          "median": 47.99065
+        }
+      },
+      "class_flags": [],
+      "hysteresis": null,
+      "flags": [],
+      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
+      "wacc": 0.09885737968417417,
+      "warnings": []
     },
     {
       "ticker": "MSFT",
-      "error": "Market data is busy right now. Try again in a minute."
+      "error": "Finnhub rate limit persisted"
     },
     {
       "ticker": "GOOGL",
       "type": "stable_compounder",
       "price": 285.39,
-      "fair_value": 437.03463272360415,
-      "upside": 0.5313593073464529,
+      "fair_value": 410.4801092406542,
+      "upside": 0.43831286744684195,
       "verdict": "Undervalued",
       "confidence": "High",
       "methods": [
@@ -22,14 +107,14 @@
           "id": "relative_peers",
           "status": "used",
           "weight": 0.6470588235294118,
-          "value": 433.3164028422751,
+          "value": 406.98779974004685,
           "reason": null
         },
         {
           "id": "forward_exit",
           "status": "used",
           "weight": 0.3529411764705882,
-          "value": 443.8513875060407,
+          "value": 416.88267665843426,
           "reason": null
         },
         {
@@ -51,22 +136,22 @@
       "review": {
         "required": true,
         "status": "pending",
-        "reason": "Fair value is 53% from the price (analyst consensus not available on current data plan) for a company over $50B."
+        "reason": "Fair value is 44% from the price (analyst consensus not available on current data plan) for a company over $50B."
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "quality",
           "r2": null,
-          "mult": 26.809150256918684,
+          "mult": 25.180207821339256,
           "median": 23.13485
         },
         "ev_ebitda": null,
         "ev_sales": {
           "adj": "quality",
           "r2": null,
-          "mult": 7.2735455050032485,
+          "mult": 7.388519112785165,
           "median": 8.79505
         },
         "p_fcf": null
@@ -82,8 +167,8 @@
       "ticker": "META",
       "type": "mature",
       "price": 625.7,
-      "fair_value": 972.0352346988316,
-      "upside": 0.5535164371085688,
+      "fair_value": 891.2340350588908,
+      "upside": 0.42437915144460714,
       "verdict": "Undervalued",
       "confidence": "High",
       "methods": [
@@ -91,14 +176,14 @@
           "id": "relative_peers",
           "status": "used",
           "weight": 0.6470588235294118,
-          "value": 955.7954574777133,
+          "value": 876.563123380249,
           "reason": null
         },
         {
           "id": "forward_exit",
           "status": "used",
           "weight": 0.3529411764705882,
-          "value": 1001.808159604215,
+          "value": 918.1307064697339,
           "reason": null
         },
         {
@@ -120,27 +205,27 @@
       "review": {
         "required": true,
         "status": "pending",
-        "reason": "Fair value is 55% from the price (analyst consensus not available on current data plan) for a company over $50B."
+        "reason": "Fair value is 42% from the price (analyst consensus not available on current data plan) for a company over $50B."
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "quality",
           "r2": null,
-          "mult": 28.505183496173338,
+          "mult": 26.124247254475172,
           "median": 23.13485
         },
         "ev_ebitda": {
           "adj": "quality",
           "r2": null,
-          "mult": 23.43590685380321,
+          "mult": 21.490745864677407,
           "median": 20.0261
         },
         "ev_sales": {
           "adj": "quality",
           "r2": null,
-          "mult": 8.203962192438219,
+          "mult": 7.913528458468459,
           "median": 9.1111
         },
         "p_fcf": null
@@ -154,29 +239,33 @@
     },
     {
       "ticker": "AMZN",
-      "error": "Market data is busy right now. Try again in a minute."
+      "error": "Finnhub rate limit persisted"
     },
     {
       "ticker": "AMD",
-      "type": "high_growth",
-      "price": 451.14,
-      "fair_value": 326.77119495381794,
-      "upside": -0.27567674124702324,
+      "error": "Finnhub rate limit persisted"
+    },
+    {
+      "ticker": "XOM",
+      "type": "mature",
+      "price": 162.3,
+      "fair_value": 103.03683555563319,
+      "upside": -0.3651458068044783,
       "verdict": "Overvalued",
       "confidence": "High",
       "methods": [
         {
           "id": "relative_peers",
           "status": "used",
-          "weight": 0.5555555555555556,
-          "value": 280.0307376066596,
+          "weight": 0.6470588235294118,
+          "value": 101.33255592157767,
           "reason": null
         },
         {
           "id": "forward_exit",
           "status": "used",
-          "weight": 0.4444444444444445,
-          "value": 385.19676663776573,
+          "weight": 0.3529411764705882,
+          "value": 106.16134821806828,
           "reason": null
         },
         {
@@ -184,13 +273,13 @@
           "status": "dropped",
           "weight": 0,
           "value": null,
-          "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
+          "reason": "Four annual revenue years are required. Missing: revenue_history."
         },
         {
           "id": "own_history",
           "status": "cross_check",
           "weight": 0,
-          "value": 257.7730427883605,
+          "value": 109.43395880000001,
           "reason": null
         }
       ],
@@ -201,31 +290,31 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
-          "adj": "regression",
-          "r2": 0.5878343650429514,
-          "mult": 30.959694982621404,
-          "median": 25.00615
+          "adj": "quality",
+          "r2": 0.25839447932463355,
+          "mult": 9.4003458729978,
+          "median": 9.904895
         },
         "ev_ebitda": {
           "adj": "quality",
-          "r2": 0.1687538923499231,
-          "mult": 29.229170373011964,
-          "median": 27.111
+          "r2": 0.2299581005574478,
+          "mult": 4.386691018307564,
+          "median": 4.89245
         },
         "ev_sales": {
-          "adj": "quality",
-          "r2": 0.27684516520304325,
-          "mult": 8.699481,
-          "median": 11.8062
+          "adj": "regression",
+          "r2": 0.7942642362582332,
+          "mult": 1.1525788871554674,
+          "median": 1.50475
         },
         "p_fcf": {
           "adj": "regression",
-          "r2": 0.5478312702459317,
-          "mult": 61.026506982788014,
-          "median": 35.5681
+          "r2": 0.7120058331354346,
+          "mult": 8.48189058437892,
+          "median": 9.46745
         }
       },
       "class_flags": [],
@@ -236,41 +325,163 @@
       "warnings": []
     },
     {
-      "ticker": "XOM",
-      "error": "Market data is busy right now. Try again in a minute."
-    },
-    {
       "ticker": "CVX",
-      "error": "Market data is busy right now. Try again in a minute."
+      "type": "cyclical",
+      "price": 212.31,
+      "fair_value": 124.31632249247494,
+      "upside": -0.41445846878397186,
+      "verdict": "Overvalued",
+      "confidence": "Medium",
+      "methods": [
+        {
+          "id": "relative_peers",
+          "status": "used",
+          "weight": 0.6,
+          "value": 118.19368320533327,
+          "reason": null
+        },
+        {
+          "id": "forward_exit",
+          "status": "used",
+          "weight": 0.39999999999999997,
+          "value": 133.5002814231875,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 148.86882311904424,
+          "reason": null
+        }
+      ],
+      "relative_vs_dcf": null,
+      "review": {
+        "required": true,
+        "status": "pending",
+        "reason": "Fair value is -41% from the price (analyst consensus not available on current data plan) for a company over $50B."
+      },
+      "erp": null,
+      "pe_basis": "mid-cycle (company mid-cycle EPS \u00d7 peers' 7-year median P/E)",
+      "adjustments": {
+        "pe": {
+          "adj": "median",
+          "r2": null,
+          "mult": 11.494499999999999,
+          "median": 11.494499999999999
+        },
+        "ev_ebitda": {
+          "adj": "median",
+          "r2": null,
+          "mult": 5.21585,
+          "median": 5.21585
+        },
+        "ev_sales": null,
+        "p_fcf": null
+      },
+      "class_flags": [],
+      "hysteresis": null,
+      "flags": [],
+      "reverse_dcf": null,
+      "wacc": null,
+      "warnings": []
     },
     {
       "ticker": "JPM",
+      "error": "Finnhub rate limit persisted"
+    },
+    {
+      "ticker": "BAC",
       "type": "financial",
-      "price": 317.85,
-      "fair_value": 227.85541226250004,
-      "upside": -0.28313540266635195,
+      "price": 46.8,
+      "fair_value": null,
+      "upside": null,
+      "verdict": "Insufficient data",
+      "confidence": "Low",
+      "methods": [
+        {
+          "id": "pb",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "Fewer than 4 usable peer pb multiples after outlier removal; comps method dropped"
+        },
+        {
+          "id": "pe",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "Fewer than 4 usable peer pe_ttm multiples after outlier removal; comps method dropped"
+        },
+        {
+          "id": "own_history",
+          "status": "flagged",
+          "weight": 0,
+          "value": 49.268704325,
+          "reason": "Price \u00d7 audited diluted shares is 10% off the reported market cap (limit \u00b110%): possible share-unit error"
+        }
+      ],
+      "relative_vs_dcf": null,
+      "review": {
+        "required": false,
+        "status": "not_required",
+        "reason": null
+      },
+      "erp": null,
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {},
+      "class_flags": [],
+      "hysteresis": null,
+      "flags": [
+        "Own historical multiples: Price \u00d7 audited diluted shares is 10% off the reported market cap (limit \u00b110%): possible share-unit error",
+        "Market cap mismatch 10%"
+      ],
+      "reverse_dcf": null,
+      "wacc": null,
+      "warnings": []
+    },
+    {
+      "ticker": "JNJ",
+      "type": "mature",
+      "price": 268.29,
+      "fair_value": 198.8938186412254,
+      "upside": -0.2586610807662403,
       "verdict": "Overvalued",
       "confidence": "High",
       "methods": [
         {
-          "id": "pb",
+          "id": "relative_peers",
           "status": "used",
-          "weight": 0.45,
-          "value": 193.01269235,
+          "weight": 0.6470588235294118,
+          "value": 198.9785650514566,
           "reason": null
         },
         {
-          "id": "pe",
+          "id": "forward_exit",
           "status": "used",
-          "weight": 0.45,
-          "value": 260.2719551,
+          "weight": 0.3529411764705882,
+          "value": 198.7384502224682,
           "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "Four period-aligned annual revenue and EBIT years are required. Missing: revenue_or_operating_income_2025."
         },
         {
           "id": "own_history",
-          "status": "used",
-          "weight": 0.1,
-          "value": 238.77320909999997,
+          "status": "cross_check",
+          "weight": 0,
+          "value": 159.47317264567988,
           "reason": null
         }
       ],
@@ -281,29 +492,46 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
-      "adjustments": {},
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {
+        "pe": {
+          "adj": "regression",
+          "r2": 0.4827791347418847,
+          "mult": 17.79874170738454,
+          "median": 15.14317
+        },
+        "ev_ebitda": {
+          "adj": "quality",
+          "r2": 0.13125055894680382,
+          "mult": 19.186641269102292,
+          "median": 20.056150000000002
+        },
+        "ev_sales": {
+          "adj": "regression",
+          "r2": 0.6630903081830037,
+          "mult": 6.6387926138291,
+          "median": 5.4707
+        },
+        "p_fcf": {
+          "adj": "regression",
+          "r2": 0.6793065531976501,
+          "mult": 24.777655225810705,
+          "median": 21.73005
+        }
+      },
       "class_flags": [],
       "hysteresis": null,
       "flags": [],
       "reverse_dcf": null,
       "wacc": null,
       "warnings": []
-    },
-    {
-      "ticker": "BAC",
-      "error": "Market data is busy right now. Try again in a minute."
-    },
-    {
-      "ticker": "JNJ",
-      "error": "Market data is busy right now. Try again in a minute."
     },
     {
       "ticker": "PG",
       "type": "stable_compounder",
       "price": 175.88,
-      "fair_value": 159.96890207275675,
-      "upside": -0.09046564661839462,
+      "fair_value": 158.87050741708143,
+      "upside": -0.09671078339162253,
       "verdict": "Fairly valued",
       "confidence": "High",
       "methods": [
@@ -311,14 +539,14 @@
           "id": "relative_peers",
           "status": "used",
           "weight": 0.6470588235294118,
-          "value": 158.36980417919705,
+          "value": 156.67228800995932,
           "reason": null
         },
         {
           "id": "forward_exit",
           "status": "used",
           "weight": 0.3529411764705882,
-          "value": 162.9005815442829,
+          "value": 162.90057633013865,
           "reason": null
         },
         {
@@ -343,7 +571,7 @@
         "reason": null
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "regression",
@@ -360,13 +588,13 @@
         "ev_sales": {
           "adj": "quality",
           "r2": null,
-          "mult": 5.090069421124257,
+          "mult": 4.50819,
           "median": 3.3394
         },
         "p_fcf": {
           "adj": "quality",
           "r2": 0.18304846538956177,
-          "mult": 23.485103614109008,
+          "mult": 22.942127061659228,
           "median": 21.834249999999997
         }
       },
@@ -379,18 +607,163 @@
     },
     {
       "ticker": "KO",
-      "error": "Market data is busy right now. Try again in a minute."
+      "type": "stable_compounder",
+      "price": 95.72,
+      "fair_value": 57.481244287864804,
+      "upside": -0.3994855381543585,
+      "verdict": "Overvalued",
+      "confidence": "Medium",
+      "methods": [
+        {
+          "id": "relative_peers",
+          "status": "used",
+          "weight": 0.6470588235294118,
+          "value": 50.23590175518978,
+          "reason": null
+        },
+        {
+          "id": "forward_exit",
+          "status": "used",
+          "weight": 0.3529411764705882,
+          "value": 70.76437226443568,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "dropped",
+          "weight": 0,
+          "value": null,
+          "reason": "Missing or out-of-period audited opening balance for linked statements. Missing: total_liabilities."
+        },
+        {
+          "id": "own_history",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 90.47113270848621,
+          "reason": null
+        }
+      ],
+      "relative_vs_dcf": null,
+      "review": {
+        "required": false,
+        "status": "not_required",
+        "reason": null
+      },
+      "erp": null,
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {
+        "pe": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 20.272379395635483,
+          "median": 17.8541
+        },
+        "ev_ebitda": null,
+        "ev_sales": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 3.9975525000000003,
+          "median": 2.96115
+        },
+        "p_fcf": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 23.10343241988096,
+          "median": 21.83965
+        }
+      },
+      "class_flags": [],
+      "hysteresis": null,
+      "flags": [],
+      "reverse_dcf": null,
+      "wacc": null,
+      "warnings": []
     },
     {
       "ticker": "NVDA",
-      "error": "Market data is busy right now. Try again in a minute."
+      "type": "high_growth",
+      "price": 138.81,
+      "fair_value": 309.20707885576775,
+      "upside": 1.2275562196943142,
+      "verdict": "Undervalued",
+      "confidence": "Medium",
+      "methods": [
+        {
+          "id": "relative_peers",
+          "status": "used",
+          "weight": 0.5,
+          "value": 319.07282502905423,
+          "reason": null
+        },
+        {
+          "id": "forward_exit",
+          "status": "used",
+          "weight": 0.4,
+          "value": 304.07061394989995,
+          "reason": null
+        },
+        {
+          "id": "dcf_exit",
+          "status": "used",
+          "weight": 0.1,
+          "value": 280.4242076128067,
+          "reason": null
+        },
+        {
+          "id": "dcf_gordon",
+          "status": "cross_check",
+          "weight": 0,
+          "value": 116.07986699376114,
+          "reason": null
+        }
+      ],
+      "relative_vs_dcf": 0.10342896471219631,
+      "review": {
+        "required": true,
+        "status": "pending",
+        "reason": "Fair value is 123% from the price (analyst consensus not available on current data plan) for a company over $50B."
+      },
+      "erp": {
+        "rate": 0.0462,
+        "as_of": "2026-12-01"
+      },
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
+      "adjustments": {
+        "pe": {
+          "adj": "regression",
+          "r2": 0.7909260432678407,
+          "mult": 28.917504165920583,
+          "median": 24.473685
+        },
+        "ev_ebitda": {
+          "adj": "quality",
+          "r2": null,
+          "mult": 36.651015,
+          "median": 27.1489
+        },
+        "ev_sales": {
+          "adj": "regression",
+          "r2": 0.9143934382008665,
+          "mult": 18.8757,
+          "median": 12.0716
+        },
+        "p_fcf": null
+      },
+      "class_flags": [
+        "Cyclicality risk: the company has had one downturn in recent years and margins are near record highs; our bear case uses average (mid-cycle) margins."
+      ],
+      "hysteresis": null,
+      "flags": [],
+      "reverse_dcf": "Market price is outside what \u221230% to +150% starting growth can explain at our WACC and margins.",
+      "wacc": 0.1411642113105948,
+      "warnings": []
     },
     {
       "ticker": "NFLX",
       "type": "stable_compounder",
       "price": 57.98,
-      "fair_value": 141.15177044139534,
-      "upside": 1.4344906940564912,
+      "fair_value": 128.11326115180256,
+      "upside": 1.2096112651225002,
       "verdict": "Undervalued",
       "confidence": "High",
       "methods": [
@@ -398,14 +771,14 @@
           "id": "relative_peers",
           "status": "used",
           "weight": 0.6470588235294118,
-          "value": 142.63467242497308,
+          "value": 129.45918411465692,
           "reason": null
         },
         {
           "id": "forward_exit",
           "status": "used",
           "weight": 0.3529411764705882,
-          "value": 138.43311680483612,
+          "value": 125.64573571990287,
           "reason": null
         },
         {
@@ -427,15 +800,15 @@
       "review": {
         "required": true,
         "status": "pending",
-        "reason": "Fair value is 143% from the price (analyst consensus not available on current data plan) for a company over $50B."
+        "reason": "Fair value is 121% from the price (analyst consensus not available on current data plan) for a company over $50B."
       },
       "erp": null,
-      "pe_basis": "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)",
+      "pe_basis": "forward on both sides (next-twelve-months EPS estimate \u00d7 peers' forward P/E)",
       "adjustments": {
         "pe": {
           "adj": "quality",
           "r2": null,
-          "mult": 40.859126294804355,
+          "mult": 37.08487609522475,
           "median": 26.782325
         },
         "ev_ebitda": null,
