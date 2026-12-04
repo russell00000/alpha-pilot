@@ -21,27 +21,52 @@ from scipy.ndimage import gaussian_filter1d
 W, H = 1600, 900          # desktop master
 MW, MH = 960, 540         # phones
 OUT_FPS = 60
-DURATION = 21.0           # seconds of film after "Step inside"
+DURATION = 15.0           # seconds of film after "Step inside"
 DOOR_END_S = 4.6          # source seconds (clip 1) by which the camera is through the door
-DOOR_SLOW = 1.35          # the approach to the door takes this much longer per unit of motion
+DOOR_SLOW = 1.15          # the approach to the door takes this much longer per unit of motion
 EASE = 0.09               # share of the film spent easing in, and again easing out
 STRENGTH = 0.85           # grade smoothing strength
+STAB_MOVE_S = 0.4         # camera path smoothing (translation/zoom), seconds: removes steps and jolts
+STAB_ROLL_S = 4.0         # roll smoothing, seconds: removes the side-to-side tilting
+MAX_CROP = 1.12           # most we zoom in to hide the stabilised edges
+# pace per stretch of source (start..end seconds of the joined source, multiplier < 1 = quicker)
+PACE = [(3.3, 6.3, 0.45),   # light flare in the doorway
+        (6.3, 7.6, 0.6),    # street beat before the rise
+        (7.6, 14.8, 0.42)]  # climb up the buildings
+
+
+XF = [16, 30]  # cross-dissolve frames at each join (street->climb, rooftops->dusk)
 
 
 def frames_of(specs):
+    """Joined, resized source frames as (frame, fps, in_dissolve). Each clip hands over to the next with an
+    cross-dissolve, so a join is never a cut that the tracker or the in-betweens would misread."""
+    pending = []
     for k, spec in enumerate(specs):
         path, _, end = spec.partition(":")
         cap = cv2.VideoCapture(path)
         fps = cap.get(cv2.CAP_PROP_FPS) or 30
         limit = int(float(end) * fps) if end else None
-        i = 0
+        i, held = 0, []
         while True:
             ok, f = cap.read()
             if not ok or (limit is not None and i >= limit):
                 break
-            if not (k > 0 and i == 0):
-                yield cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA), fps
+            f = cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA)
+            if k > 0 and i < len(pending):
+                w = (i + 1) / (len(pending) + 1); w = w * w * (3 - 2 * w)
+                f = cv2.addWeighted(pending[i], 1 - w, f, w, 0); flag = True
+            else:
+                flag = False
+            held.append((f, fps, flag))
+            if len(held) > (XF[k] if k < len(XF) else 0):
+                yield held.pop(0)
             i += 1
+        last = k == len(specs) - 1
+        if last:
+            yield from held
+        else:
+            pending = [h[0] for h in held]
 
 
 def ffmpeg_writer(path, w, h, fps, crf, extra=()):
@@ -56,8 +81,9 @@ def main(specs):
     n = sum(1 for _ in frames_of(specs)); src_fps = next(frames_of(specs))[1]
     store = np.lib.format.open_memmap(os.path.join(tmp, "f.npy"), mode="w+", dtype=np.uint8, shape=(n, H, W, 3))
     mean, std = [], []
-    for i, (f, _) in enumerate(frames_of(specs)):
-        store[i] = f
+    blend = np.zeros(n, bool)
+    for i, (f, _, fl) in enumerate(frames_of(specs)):
+        store[i] = f; blend[i] = fl
         lab = cv2.cvtColor(cv2.resize(f, (480, 270)), cv2.COLOR_BGR2LAB).astype(np.float32).reshape(-1, 3)
         mean.append(lab.mean(0)); std.append(lab.std(0) + 1e-3)
     mean, std = np.array(mean), np.array(std)
@@ -69,24 +95,68 @@ def main(specs):
         store[i] = cv2.cvtColor(np.clip(lab * (1 - STRENGTH) + t * STRENGTH, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
     print(f"{n} source frames at {src_fps:.0f} fps, graded")
 
-    # 3. motion per frame and the retiming curve
+    # 3. camera tracking + stabilisation: estimate the camera move between frames (about the centre), smooth the
+    # path, and warp each frame onto the smooth path. Removes roll wobble, judder steps and the jolt at clip joins.
     dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
-    flows = np.lib.format.open_memmap(os.path.join(tmp, "flow.npy"), mode="w+", dtype=np.float16, shape=(n - 1, H // 2, W // 2, 2))
-    motion = [0.0]
-    prev = cv2.cvtColor(cv2.resize(store[0], (W // 2, H // 2)), cv2.COLOR_BGR2GRAY)
+    sw, sh = W // 2, H // 2
+    gyp, gxp = np.mgrid[6:sh:12, 6:sw:12]
+    pts = np.stack([gxp.ravel(), gyp.ravel()], 1).astype(np.float32)
+    cpt = pts - np.float32([sw / 2, sh / 2])
+    steps = [np.zeros(4)]  # tx, ty (full-res px), log scale, rotation (rad)
+    prev = cv2.cvtColor(cv2.resize(store[0], (sw, sh)), cv2.COLOR_BGR2GRAY)
     for i in range(1, n):
-        cur = cv2.cvtColor(cv2.resize(store[i], (W // 2, H // 2)), cv2.COLOR_BGR2GRAY)
-        fl = dis.calc(prev, cur, None)
-        flows[i - 1] = fl.astype(np.float16)
-        motion.append(float(np.linalg.norm(fl, axis=2).mean()))
+        cur = cv2.cvtColor(cv2.resize(store[i], (sw, sh)), cv2.COLOR_BGR2GRAY)
+        d = dis.calc(prev, cur, None)[pts[:, 1].astype(int), pts[:, 0].astype(int)]
+        M, _ = cv2.estimateAffinePartial2D(cpt, cpt + d, ransacReprojThreshold=1.0, maxIters=4000)
+        if M is None: M = np.float32([[1, 0, 0], [0, 1, 0]])
+        steps.append([M[0, 2] * 2, M[1, 2] * 2, np.log(np.hypot(M[0, 0], M[1, 0])), np.arctan2(M[1, 0], M[0, 0])])
         prev = cur
-    # Retime on the RAW per-frame motion: the generated clips move unevenly (every other frame about half as far),
-    # so stepping a fixed amount of motion per output frame removes that judder. A floor keeps near-still frames moving.
-    raw = np.array(motion)
+    steps = np.array(steps)
+    # inside a dissolve the two shots disagree, so the estimate is noise: bridge it linearly instead
+    idx = np.arange(n); bad = blend | np.roll(blend, -1)
+    for c in range(4):
+        steps[bad, c] = np.interp(idx[bad], idx[~bad], steps[~bad, c])
+    path = np.cumsum(steps, axis=0)
+    smooth = np.column_stack([gaussian_filter1d(path[:, c], src_fps * (STAB_ROLL_S if c == 3 else STAB_MOVE_S), mode="nearest") for c in range(4)])
+    corr = smooth - path
+    def corr_mat(c, z):
+        a, ls = c[3], c[2]; k = np.exp(ls) * z
+        R = np.array([[k * np.cos(a), -k * np.sin(a)], [k * np.sin(a), k * np.cos(a)]])
+        ctr = np.array([W / 2, H / 2])
+        return np.hstack([R, (ctr - R @ ctr + c[:2] * z)[:, None]]).astype(np.float32)
+    corners = np.float32([[0, 0], [W, 0], [0, H], [W, H]])
+    def fits(z):
+        for c in corr:
+            inv = cv2.invertAffineTransform(corr_mat(c, z))
+            q = corners @ inv[:, :2].T + inv[:, 2]
+            if q.min() < 0 or (q[:, 0] > W).any() or (q[:, 1] > H).any(): return False
+        return True
+    zoom = 1.0
+    while zoom < MAX_CROP and not fits(zoom): zoom += 0.005
+    for i in range(n):
+        store[i] = cv2.warpAffine(np.asarray(store[i]), corr_mat(corr[i], zoom), (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+    print(f"stabilised, crop zoom {zoom:.3f}, max roll fixed {np.degrees(np.abs(corr[:, 3]).max()):.2f} deg")
+
+    # 4. flow for in-between frames, and the retiming curve from the SMOOTHED camera path
+    flows = np.lib.format.open_memmap(os.path.join(tmp, "flow.npy"), mode="w+", dtype=np.float16, shape=(n - 1, H // 2, W // 2, 2))
+    raw = np.zeros(n)
+    prev = cv2.cvtColor(cv2.resize(store[0], (sw, sh)), cv2.COLOR_BGR2GRAY)
+    for i in range(1, n):
+        cur = cv2.cvtColor(cv2.resize(store[i], (sw, sh)), cv2.COLOR_BGR2GRAY)
+        fl = dis.calc(prev, cur, None); flows[i - 1] = fl.astype(np.float16)
+        raw[i] = float(np.linalg.norm(fl, axis=2).mean())
+        prev = cur
+    # retime on the RAW per-frame motion of the steadied frames: the generated clips step unevenly (full step,
+    # half step), so moving the same distance every output frame removes that judder
+    raw[0] = raw[1]
     m = np.maximum(raw, 0.3 * gaussian_filter1d(raw, src_fps * 0.5, mode="nearest"))
+    t_src = np.arange(n) / src_fps
+    pace = np.ones(n)
+    for a, b, f in PACE: pace[(t_src >= a) & (t_src < b)] = f
+    pace = gaussian_filter1d(pace, src_fps * 0.5, mode="nearest")
     slow = np.where(np.arange(n) < DOOR_END_S * src_fps, DOOR_SLOW, 1.0)
     slow = gaussian_filter1d(slow, src_fps * 0.6, mode="nearest")        # no sudden change of pace
-    cost = np.cumsum(m * slow); cost = (cost - cost[0]) / (cost[-1] - cost[0])   # 0..1 "time budget" per source frame
+    cost = np.cumsum(m * slow * pace); cost = (cost - cost[0]) / (cost[-1] - cost[0])   # 0..1 "time budget" per source frame
 
     def ramp(u):  # ease in / cruise / ease out, continuous speed
         e = EASE
@@ -102,7 +172,7 @@ def main(specs):
         span = cost[j + 1] - cost[j]
         src_pos.append(j + (c - cost[j]) / span if span > 0 else j)
 
-    # 4. synthesise frames with flow-based interpolation and encode
+    # 5. synthesise frames with flow-based interpolation and encode
     gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
     def between(j, t):
         if t < 0.01: return np.asarray(store[j])
