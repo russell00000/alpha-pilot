@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Current intro (one continuous take, no joins):
-  FILM_NATIVE=1 FILM_GRADE=0 FILM_CRF=24 python3 scripts/build-intro-film.py media-src/intro/oneshot/oneshot-h3.mp4
+  cat media-src/intro/oneshot/original-part{0..6}.mp4 via ffmpeg concat (-c copy) -> oneshot-hq.mp4, then
+  FILM_NATIVE=1 FILM_GRADE=0 FILM_CRF=20 python3 scripts/build-intro-film.py oneshot-hq.mp4
+  (door-poster.webp and skyline-hd.webp are the first and last source frames at 1920x1080)
 Older three-clip build steps: first `python3 scripts/clean-upscale.py <720p> <1080p> media-src/intro/clip-N-clean.mp4` for each clip
 (the 1080p upscales contain made-up half-step frames), then run this on the three clean clips.
 
@@ -129,6 +131,8 @@ def frames_of(specs):
 def ffmpeg_writer(path, w, h, fps, crf, extra=()):
     return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps),
                              "-i", "-", *extra, "-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-pix_fmt", "yuv420p",
+                             # keep detail in dark fog and night sky instead of letting it break into blocks
+                             "-tune", "film", "-x264-params", "aq-mode=3:aq-strength=1.0:deblock=-1,-1",
                              "-movflags", "+faststart", path], stdin=subprocess.PIPE)
 
 
@@ -264,21 +268,10 @@ def main(specs):
         last = fr
     desk.stdin.close(); mob.stdin.close(); desk.wait(); mob.wait()
 
-    # welcome loop: the first second, slowed and played forward then back
-    idle = [store[i] for i in range(int(src_fps * 1.0))]
-    w = ffmpeg_writer("public/intro/door-idle.mp4", W, H, src_fps * 0.4, 23, ("-r", "30"))
-    for f in idle + idle[::-1]:
-        w.stdin.write(f.tobytes())
-    w.stdin.close(); w.wait()
-    cv2.imwrite("public/intro/door-poster.webp", store[0], [cv2.IMWRITE_WEBP_QUALITY, 84])
+    # welcome and homepage use stills of the first and last frames (back-and-forth loops read as swaying)
+    cv2.imwrite("public/intro/door-poster.webp", store[0], [cv2.IMWRITE_WEBP_QUALITY, 92])
     cv2.imwrite("public/intro/skyline-hd.webp", last, [cv2.IMWRITE_WEBP_QUALITY, 88])
-    # homepage loop: starts on the film's last frame, drifts back slowly and returns
-    tail = [store[i] for i in range(n - int(src_fps * 1.2), n)]
-    w = ffmpeg_writer("public/intro/skyline-loop.mp4", W, H, src_fps / 3, 22, ("-vf", "minterpolate=fps=30:mi_mode=blend"))
-    for f in tail[::-1] + tail:
-        w.stdin.write(f.tobytes())
-    w.stdin.close(); w.wait()
-    for f in ("film-1600.mp4", "film-960.mp4", "door-idle.mp4", "skyline-loop.mp4"):
+    for f in ("film-1600.mp4", "film-960.mp4"):
         print(f, round(os.path.getsize(f"public/intro/{f}") / 1e6, 1), "MB")
 
 

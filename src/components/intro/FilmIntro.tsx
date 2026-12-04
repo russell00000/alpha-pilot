@@ -75,9 +75,10 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
     <div aria-label="Welcome to Vantage" role="dialog" aria-modal={stage !== "arrive"}
       className={cn("fixed inset-0 z-[200] overflow-hidden bg-black transition-opacity ease-out", stage === "arrive" ? "pointer-events-none opacity-0" : "opacity-100")}
       style={{ transitionDuration: `${INTRO.film.fadeMs}ms` }}>
-      <video className={cn("absolute inset-0 h-full w-full object-cover transition-opacity duration-500", playing ? "opacity-0" : "opacity-100")}
+      {/* Welcome shows the film's exact first frame as a still, so "Step inside" starts with no jump or sway */}
+      <img className={cn("absolute inset-0 h-full w-full object-cover transition-opacity duration-300", playing ? "opacity-0" : "opacity-100")}
         style={{ objectPosition: `${INTRO.film.focusX * 100}% 50%` }}
-        src={INTRO.film.idle} poster={INTRO.film.poster} autoPlay muted loop playsInline preload="auto" aria-hidden="true" />
+        src={INTRO.film.poster} alt="" aria-hidden="true" decoding="async" fetchPriority="high" />
       <video ref={film} className={cn("absolute inset-0 h-full w-full object-cover", playing ? "opacity-100" : "opacity-0")}
         style={{ objectPosition: `${INTRO.film.focusX * 100}% 50%` }}
         src={src} muted playsInline preload="auto" aria-hidden="true" onEnded={finishFilm} />

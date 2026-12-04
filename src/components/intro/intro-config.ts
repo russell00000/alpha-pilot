@@ -10,7 +10,6 @@ export const INTRO = {
   film: {
     desktop: "/intro/film-1600.mp4",
     mobile: "/intro/film-960.mp4",
-    idle: "/intro/door-idle.mp4",
     poster: "/intro/door-poster.webp",
     messageMs: 3200,               // the message rests on the final frame
     settleMs: 1500,                // edges darken before the homepage arrives
@@ -19,7 +18,7 @@ export const INTRO = {
     focusX: 0.62,                  // horizontal crop focus when the frame is cropped (keeps the door in view on phones)
   },
   /** Final frame of the film; the homepage hero background (loop starts on that frame). */
-  skyline: { image: "/intro/skyline-hd.webp", video: "/intro/skyline-loop.mp4" as string | null, shade: SHADE },
+  skyline: { image: "/intro/skyline-hd.webp", video: null as string | null, shade: SHADE },
   /** localStorage key: returning visitors skip straight to the homepage. */
   seenKey: "vantage:intro-seen:v1",
 } as const;
