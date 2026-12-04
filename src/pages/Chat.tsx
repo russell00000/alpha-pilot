@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Send,
   User,
@@ -64,7 +64,9 @@ const Chat = () => {
 
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
-  const [input, setInput] = useState("");
+  const [searchParams] = useSearchParams();
+  // A suggested question from a link (e.g. the homepage) pre-fills the input; the user still presses send.
+  const [input, setInput] = useState(() => (searchParams.get("q") ?? "").slice(0, 500));
   const [isLoading, setIsLoading] = useState(false);
   const [loadingThread, setLoadingThread] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
