@@ -1,38 +1,40 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fragment+Mono&family=Instrument+Serif:ital@0;1&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /* ==========================================================================
-   Vantage — premium dark fintech design system.
-   Midnight surfaces, electric cyan actions, deliberate depth, static backdrop.
+   Vantage — design system ported from the GetLayers "Relay" template (public domain):
+   pure black, white→grey gradient titles with one Instrument Serif italic word, muted grey copy,
+   Fragment Mono readouts, hairline widgets, glass pills and a single accent (glacier cyan, to match
+   the glass city at dusk instead of Relay's lime).
    ========================================================================== */
 @layer base {
   :root {
-    --background: 220 49% 8.43%;       /* #0B1220 */
-    --background-top: 220 44% 11.96%;  /* #111A2C */
-    --foreground: 220 32% 92.55%;      /* #E6EAF2 */
-    --card: 218 37% 13.14%;            /* #151E2E */
-    --card-foreground: 220 32% 92.55%;
-    --surface-raised: 219 35% 15.69%;  /* #1A2436 */
-    --surface-hover: 219 33% 18.24%;   /* #1F2A3E */
-    --popover: 220 49% 8.43%;
-    --popover-foreground: 220 32% 92.55%;
+    --background: 0 0% 0%;             /* #000000 */
+    --background-top: 220 14% 4%;      /* #090a0c */
+    --foreground: 0 0% 100%;           /* #ffffff */
+    --card: 210 8% 5.1%;               /* #0c0d0e — Relay widget */
+    --card-foreground: 0 0% 100%;
+    --surface-raised: 220 7% 8.2%;     /* #131416 */
+    --surface-hover: 225 7% 11%;       /* #1a1b1e */
+    --popover: 220 7% 6%;
+    --popover-foreground: 0 0% 100%;
 
-    --primary: 188 86% 53.33%;         /* #22D3EE */
-    --primary-hover: 187 92% 69.02%;   /* #67E8F9 */
-    --primary-pressed: 189 94% 42.75%; /* #06B6D4 */
-    --primary-foreground: 202 73% 5.88%; /* #04121A */
+    --primary: 185 80% 70%;            /* #7de6f0 glacier cyan */
+    --primary-hover: 185 85% 82%;      /* #b3f2f8 */
+    --primary-pressed: 186 70% 58%;
+    --primary-foreground: 190 60% 4%;  /* ink on the accent */
 
-    --secondary: 219 35% 15.69%;
-    --secondary-foreground: 220 32% 92.55%;
-    --muted: 219 35% 15.69%;
-    --muted-foreground: 219 14% 60%;   /* #8B95A7 secondary */
-    --subtle-foreground: 217 13% 56%;  /* #8591A3; AA on hover surfaces */
+    --secondary: 220 7% 8.2%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 220 7% 8.2%;
+    --muted-foreground: 213 6% 63%;    /* #9ba0a6 Relay text-muted */
+    --subtle-foreground: 215 5% 50%;   /* #797e85 Relay text-dim (AA on #0c0d0e) */
 
-    --accent: 219 33% 18.24%;
-    --accent-foreground: 188 86% 53.33%;
+    --accent: 225 7% 11%;
+    --accent-foreground: 185 80% 70%;
 
     --positive: 158 58% 48.43%;        /* #34C38F */
     --negative: 355 83% 66.08%;        /* #F0616D */
@@ -45,12 +47,12 @@
     --warning: 39 90% 61.96%;          /* #F5B947 */
     --warning-foreground: 202 73% 5.88%;
 
-    --hairline: rgba(255, 255, 255, 0.08);
-    --divider: rgba(255, 255, 255, 0.12);
+    --hairline: rgba(255, 255, 255, 0.07);
+    --divider: rgba(255, 255, 255, 0.1);
     --border: var(--hairline);
     --input: var(--divider);
-    --ring: 188 86% 53.33%;
-    --radius: 10px;
+    --ring: 185 80% 70%;
+    --radius: 14px;
 
     --gradient-primary: none;
     --gradient-accent: none;
@@ -58,44 +60,45 @@
     --gradient-hero: none;
     --gradient-glow: none;
     --gradient-subtle: none;
-    --gradient-page: radial-gradient(ellipse 85% 58% at 50% 0%, hsl(var(--background-top)) 0%, hsl(var(--background)) 76%);
+    --gradient-page: radial-gradient(ellipse 70% 42% at 50% -6%, rgba(255, 255, 255, 0.055) 0%, transparent 70%);
     --shadow-glow: none;
     --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.35);
     --shadow-elevated: var(--shadow-card);
     --shadow-subtle: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     --shadow-gold-glow: none;
     --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.45);
-    --shadow-hero-number: 0 0 24px rgba(34, 211, 238, 0.25);
+    --shadow-hero-number: none;
     --shadow-signal-buy: none;
     --shadow-signal-sell: none;
     --shadow-signal-hold: none;
 
     /* Legacy color aliases intentionally resolve to the current system. */
-    --gold: 188 86% 53.33%;
+    --gold: 185 80% 70%;
     --gold-foreground: 202 73% 5.88%;
-    --gold-light: 187 92% 69.02%;
-    --gold-mid: 188 86% 53.33%;
+    --gold-light: 185 85% 82%;
+    --gold-mid: 185 80% 70%;
     --gold-deep: 189 94% 42.75%;
     --gold-shadow: 189 94% 42.75%;
-    --teal: 188 86% 53.33%;
+    --teal: 185 80% 70%;
     --graphite: 217 13% 56%;
     --icon-inactive: 217 13% 56%;
 
     --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
     --font-display: var(--font-sans);
     --font-editorial: var(--font-sans);
-    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --font-mono: 'Fragment Mono', ui-monospace, monospace;
+    --font-serif: 'Instrument Serif', Georgia, serif;
     --ease-out-smooth: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-spring: var(--ease-out-smooth);
 
-    --sidebar-background: 218 37% 13.14%;
-    --sidebar-foreground: 220 32% 92.55%;
-    --sidebar-primary: 188 86% 53.33%;
+    --sidebar-background: 210 8% 5.1%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-primary: 185 80% 70%;
     --sidebar-primary-foreground: 202 73% 5.88%;
-    --sidebar-accent: 219 33% 18.24%;
-    --sidebar-accent-foreground: 188 86% 53.33%;
+    --sidebar-accent: 225 7% 11%;
+    --sidebar-accent-foreground: 185 80% 70%;
     --sidebar-border: var(--hairline);
-    --sidebar-ring: 188 86% 53.33%;
+    --sidebar-ring: 185 80% 70%;
 
     color-scheme: dark;
   }
@@ -166,13 +169,13 @@
      shadow, no backdrop blur (blur re-renders are costly site-wide). */
   .surface, .glass-card, .luxe-glass, .glass-panel, .deep-card, .glass-tile, .cf-card, .card-lumen {
     position: relative;
-    background: linear-gradient(180deg, hsl(var(--card) / 0.92), hsl(var(--card) / 0.6));
+    background: hsl(var(--card) / 0.94);
     color: hsl(var(--card-foreground));
     border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 16px;
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 24px 60px -28px rgba(0, 0, 0, 0.7);
+    border-radius: 22px;
+    box-shadow: none;
   }
-  .rounded-lg.border.bg-card { box-shadow: var(--shadow-card); }
+  .rounded-lg.border.bg-card { box-shadow: none; }
   .glass-card { overflow: hidden; }
   .glass-search {
     background: hsl(var(--card));
@@ -278,9 +281,6 @@ textarea[class*="placeholder:text-muted-foreground/"]::placeholder { color: hsl(
 .lucide-sparkles, div:has(> svg.lucide-sparkles) { display: none !important; }
 
 /* Keep controls compact and panes stationary; decorative legacy layers stay off. */
-button[class*="rounded-full"], a[class*="rounded-full"], input[class*="rounded-full"] { border-radius: 8px !important; }
-.uppercase[class*="tracking-"] { text-transform: none !important; }
-[class*="tracking-[0."], .tracking-wide, .tracking-wider, .tracking-widest { letter-spacing: 0 !important; }
 .luxe-grain, .luxe-aurora, .luxe-conic-ring, .luxe-sheen::after, .glass-sheen, .glass-tile-glint,
 .glass-tile::before, .glass-tile::after, .cursor-light, .glow-stroke, .viz-bloom, .cf-halo,
 .env-layer, .env-key, .env-contour, .env-grid, .env-veil, .glass-env, .hero-vignette, .hero-grid,
@@ -293,4 +293,118 @@ button[class*="rounded-full"], a[class*="rounded-full"], input[class*="rounded-f
 @media (max-width: 767px) { body { padding-bottom: 64px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ==========================================================================
+   Relay kit (ported from GetLayers "Relay", public domain). Class names start with r-.
+   ========================================================================== */
+@property --r-fill { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+
+@layer components {
+  /* Page column: 1440 frame with 80 px insets, narrowing like Relay's 1024 / 768 / 390 frames. */
+  .r-page { width: 100%; max-width: 90rem; margin-inline: auto; padding-inline: 5rem; }
+  @media (max-width: 1200px) { .r-page { padding-inline: 3rem; } }
+  @media (max-width: 900px)  { .r-page { padding-inline: 2.5rem; } }
+  @media (max-width: 580px)  { .r-page { padding-inline: 1rem; } }
+  .r-section { padding-block: 4.5rem; }
+  @media (max-width: 900px) { .r-section { padding-block: 3.5rem; } }
+
+  /* Inter semibold title, white → grey vertical gradient, one solid serif italic word. */
+  .r-title {
+    font-family: var(--font-sans); font-weight: 600; letter-spacing: -0.045em;
+    background: linear-gradient(180deg, #ffffff, #bababa);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    font-size: 2.75rem; line-height: 1.1; text-wrap: balance;
+  }
+  .r-title .r-accent {
+    font-family: var(--font-serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em;
+    color: #d6dadd; -webkit-text-fill-color: #d6dadd; font-size: 1.14em; line-height: 0;
+  }
+  .r-title-xl { font-size: clamp(2.75rem, 5.6vw, 5rem); line-height: 1.02; }
+  @media (max-width: 1200px) { .r-title { font-size: 2.25rem; } }
+  @media (max-width: 900px)  { .r-title { font-size: 1.875rem; } .r-title-xl { font-size: 2.75rem; } }
+  @media (max-width: 580px)  { .r-title { font-size: 1.6rem; } .r-title-xl { font-size: 2.35rem; } }
+
+  .r-lead { font-size: 1.125rem; line-height: 1.75rem; color: hsl(var(--muted-foreground)); }
+  .r-body { font-size: 1rem; line-height: 1.5rem; color: hsl(var(--muted-foreground)); }
+  .r-mono { font-family: var(--font-mono); font-size: 0.875rem; line-height: 1.25rem; color: hsl(var(--subtle-foreground)); letter-spacing: 0; }
+  .r-mono-ink { font-family: var(--font-mono); color: hsl(var(--foreground)); letter-spacing: 0; }
+
+  /* Section badge: accent dot + label in a pill, with a one-off halo on the dot. */
+  .r-badge {
+    display: inline-flex; align-items: center; gap: 0.5rem; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1); background: #121315;
+    padding: 0.3125rem 0.8125rem 0.3125rem 0.6875rem;
+    box-shadow: 0 0.5rem 1.375rem -0.25rem rgba(0, 0, 0, 0.5);
+    font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; letter-spacing: 0.025rem; color: hsl(var(--muted-foreground));
+    white-space: nowrap;
+  }
+  .r-dot { position: relative; width: 6px; height: 6px; border-radius: 999px; background: hsl(var(--primary)); flex-shrink: 0; }
+  .r-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid hsl(var(--primary)); animation: r-halo 1.6s 0.25s cubic-bezier(0.2, 0, 0, 1) both; }
+  .r-dot-live::after { animation-iteration-count: infinite; }
+  @keyframes r-halo { from { transform: scale(1); opacity: 0.8; } to { transform: scale(2.6); opacity: 0; } }
+
+  /* Pills. Accent: solid fill, ink sweep on hover. Glass: frosted gradient, stroke fills clockwise on hover. */
+  .r-pill {
+    position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    height: 3rem; padding-inline: 1.5rem; border-radius: 999px; font-size: 1rem; line-height: 1.5rem; font-weight: 500;
+    white-space: nowrap; transition: transform 250ms cubic-bezier(0.2, 0, 0, 1), color 250ms; overflow: hidden;
+  }
+  .r-pill-sm { height: 2.5rem; padding-inline: 1.25rem; font-size: 0.875rem; }
+  .r-pill:active { transform: scale(0.97); }
+  .r-pill-accent { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); box-shadow: 0 0.5rem 0.6875rem rgba(0, 0, 0, 0.5); }
+  .r-pill-accent::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #0a0b0c;
+    clip-path: inset(0 100% 0 0 round 999px); transition: clip-path 450ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .r-pill-accent:hover { color: hsl(var(--primary)); }
+  .r-pill-accent:hover::before { clip-path: inset(0 0 0 0 round 999px); }
+  .r-pill-accent::after, .r-pill-glass::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: conic-gradient(from 0deg, var(--r-stroke) var(--r-fill), transparent var(--r-fill));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    transition: --r-fill 450ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  .r-pill-accent::after { --r-stroke: hsl(var(--primary)); }
+  .r-pill-glass::after { --r-stroke: rgba(255, 255, 255, 0.7); }
+  .r-pill:hover::after { --r-fill: 100%; transition-duration: 1100ms; }
+  .r-pill-glass {
+    color: hsl(var(--foreground)); border: 1px solid rgba(255, 255, 255, 0.22);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
+    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+    box-shadow: 0 0.5rem 1.375rem -0.25rem rgba(0, 0, 0, 0.5);
+  }
+
+  /* Widget: 26 radius, #0c0d0e fill, 7% hairline (Relay Signals). */
+  .r-widget { position: relative; overflow: hidden; border-radius: 26px; background: #0c0d0e; border: 1px solid rgba(255, 255, 255, 0.07); }
+  .r-widget-glass { background: rgba(14, 15, 17, 0.42); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+  a.r-widget { transition: border-color 250ms, transform 250ms cubic-bezier(0.2, 0, 0, 1); }
+  a.r-widget:hover { border-color: rgba(255, 255, 255, 0.16); transform: translateY(-2px); }
+
+  /* Glass input pill (hero search). */
+  .r-input {
+    height: 3.5rem; width: 100%; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(12, 13, 14, 0.62); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    padding-left: 3.25rem; padding-right: 1.25rem; font-size: 1rem; color: hsl(var(--foreground)); outline: none;
+    transition: border-color 250ms, box-shadow 250ms;
+  }
+  .r-input::placeholder { color: hsl(var(--subtle-foreground)); }
+  .r-input:focus { border-color: hsl(var(--primary) / 0.6); box-shadow: 0 0 0 4px hsl(var(--primary) / 0.12); }
+
+  /* Hairline that draws itself from the left when revealed. */
+  .r-rule { height: 1px; background: rgba(255, 255, 255, 0.08); transform-origin: left; }
+
+  /* Blur-in reveal (Relay "focus"): elements with .r-reveal resolve when [data-in] is set by useReveal. */
+  .r-reveal { opacity: 0; filter: blur(10px); transform: translateY(14px); transition: opacity 900ms cubic-bezier(0.2, 0, 0, 1), filter 900ms cubic-bezier(0.2, 0, 0, 1), transform 900ms cubic-bezier(0.2, 0, 0, 1); transition-delay: var(--r-delay, 0ms); }
+  [data-in] .r-reveal, .r-reveal[data-in] { opacity: 1; filter: blur(0); transform: none; }
+  [data-in] .r-rule, .r-rule[data-in] { animation: r-draw 1.1s var(--r-delay, 0ms) cubic-bezier(0.2, 0, 0, 1) both; }
+  @keyframes r-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  /* Mono text that types itself in (steps over its ch count). */
+  .r-type { display: inline-block; overflow: hidden; white-space: nowrap; vertical-align: bottom; width: 0; }
+  [data-in] .r-type, .r-type[data-in] { animation: r-type calc(var(--r-ch) * 30ms) var(--r-delay, 0ms) steps(var(--r-ch)) both; width: calc(var(--r-ch) * 1ch); }
+  @keyframes r-type { from { width: 0; } to { width: calc(var(--r-ch) * 1ch); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .r-reveal { opacity: 1; filter: none; transform: none; }
+  .r-type { width: auto; }
 }

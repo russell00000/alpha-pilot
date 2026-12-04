@@ -54,11 +54,11 @@ const Header = () => {
 
   return (
     <>
-    <header className="sticky top-0 z-50 w-full border-b border-border bg-card">
-      <div className="container relative flex h-14 items-stretch justify-between px-4 md:px-6">
+    <header className="sticky top-0 z-50 w-full border-b border-white/[0.06] !bg-black/70">
+      <div className="r-page relative flex h-16 items-stretch justify-between">
         <div className="flex items-center gap-8 h-full">
-          <Link to="/" className="text-base font-semibold text-foreground">Vantage</Link>
-          <nav className="hidden md:flex items-center gap-6 h-full">
+          <Link to="/" className="flex items-center gap-2.5 text-[1.25rem] font-semibold tracking-[-0.0625rem] text-foreground"><span aria-hidden className="grid h-7 w-7 place-items-center rounded-[9px] border border-white/10 bg-gradient-to-br from-[#1b1d20] to-black"><span className="h-2.5 w-2.5 rotate-45 border-r-2 border-t-2 border-primary" /></span>Vantage</Link>
+          <nav className="hidden md:flex items-center gap-1 h-full">
             {navItems.map((item) => {
               const isActive = location.pathname === item.href;
               return (
@@ -69,8 +69,8 @@ const Header = () => {
                   onFocus={() => item.prefetch?.()}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "flex h-full items-center border-b-2 text-sm font-medium transition-colors",
-                    isActive ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
+                    "my-auto flex h-9 items-center rounded-full px-3.5 text-sm font-medium transition-colors",
+                    isActive ? "bg-white/[0.07] text-foreground" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {item.label}

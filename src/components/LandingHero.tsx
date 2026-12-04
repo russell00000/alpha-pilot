@@ -1,6 +1,7 @@
 import { FormEvent, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Search } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
+import { Badge, DisplayTitle, Pill, TypeMono, delay, useReveal } from "@/components/relay/kit";
 import "@fontsource/instrument-serif/400-italic.css";
 import { top100Stocks, topETFs, topMutualFunds } from "@/data/top-stocks";
 import { useMarketVerdicts } from "@/hooks/useMarketVerdicts";
@@ -23,24 +24,27 @@ function ExampleCard({ visible }: { visible: boolean }) {
   const verdicts = useMarketVerdicts();
   const ticker = verdicts[EXAMPLE_TICKER] ? EXAMPLE_TICKER : Object.keys(verdicts)[0] ?? EXAMPLE_TICKER;
   const v = verdicts[ticker];
-  const tone = v?.verdict === "Undervalued" ? "bg-success/15 text-success" : v?.verdict === "Overvalued" ? "bg-destructive/15 text-destructive" : "bg-secondary text-muted-foreground";
+  const tone = v?.verdict === "Undervalued" ? "text-success" : v?.verdict === "Overvalued" ? "text-destructive" : "text-muted-foreground";
   return (
     <div data-testid="hero-example-card" aria-hidden={!visible}
-      className={cn("glass-panel w-[290px] rounded-[10px] border border-border/70 bg-card/55 p-4 shadow-elevated backdrop-blur-xl transition-all duration-700",
-        visible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0")}>
-      <p className="text-[11px] text-muted-foreground">Example: our valuation of {ticker}</p>
-      <div className="mt-2 flex items-baseline justify-between">
-        <Link to={`/stock/${ticker}`} tabIndex={visible ? 0 : -1} className="font-mono text-lg font-semibold text-foreground hover:text-primary">{ticker}</Link>
-        {v?.verdict && <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-medium", tone)}>{v.verdict}</span>}
+      className={cn("r-widget r-widget-glass w-[320px] p-5 transition-all duration-700", visible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0")}>
+      <div className="flex items-center justify-between">
+        <span className="r-mono">Our valuation · {ticker}</span>
+        {v?.verdict && <span className={cn("r-mono", tone)}>{v.verdict}</span>}
       </div>
       {v ? (
-        <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
-          <div><dt className="text-muted-foreground">Price</dt><dd className="mt-0.5 tabular-nums text-foreground">{fmtPerShare(v.price ?? null)}</dd></div>
-          <div><dt className="text-muted-foreground">Fair value</dt><dd className="hero-number mt-0.5 tabular-nums text-primary">{fmtPerShare(v.fair_value ?? null)}</dd></div>
-          <div><dt className="text-muted-foreground">Upside</dt><dd className={cn("mt-0.5 tabular-nums", (v.upside ?? 0) >= 0 ? "text-success" : "text-destructive")}>{fmtSignedPct(v.upside)}</dd></div>
-        </dl>
-      ) : <p className="mt-3 text-xs text-muted-foreground">Our valuation appears here once it has been calculated.</p>}
-      {v?.as_of && <p className="mt-3 text-[10px] text-muted-foreground">As of {new Date(v.as_of).toLocaleDateString("en-US", { dateStyle: "medium" })} · not investment advice</p>}
+        <>
+          <p className="mt-5 text-[2.5rem] font-semibold leading-none tracking-[-0.04em] tabular-nums text-foreground">{fmtPerShare(v.fair_value ?? null)}</p>
+          <p className="r-mono mt-2">fair value per share</p>
+          <div className="r-rule mt-5" />
+          <dl className="mt-4 grid grid-cols-2 gap-3">
+            <div><dt className="r-mono">Price</dt><dd className="r-mono-ink mt-1 text-sm">{fmtPerShare(v.price ?? null)}</dd></div>
+            <div><dt className="r-mono">Upside</dt><dd className={cn("r-mono-ink mt-1 text-sm", (v.upside ?? 0) >= 0 ? "!text-success" : "!text-destructive")}>{fmtSignedPct(v.upside)}</dd></div>
+          </dl>
+          <Link to={`/stock/${ticker}`} tabIndex={visible ? 0 : -1} className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:text-primary">See how we valued it <ArrowRight className="h-4 w-4" /></Link>
+        </>
+      ) : <p className="r-body mt-4 text-sm">Our valuation appears here once it has been calculated.</p>}
+      {v?.as_of && <p className="r-mono mt-4 text-[11px]">As of {new Date(v.as_of).toLocaleDateString("en-US", { dateStyle: "medium" })} · not investment advice</p>}
     </div>
   );
 }
@@ -51,6 +55,7 @@ const LandingHero = () => {
   const mobile = useMedia("(max-width: 767px)");
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
   const section = useRef<HTMLElement>(null), headline = useRef<HTMLDivElement>(null);
+  const copy = useReveal<HTMLDivElement>("0px");
   const progress = useRef(0);
   const [load3d, setLoad3d] = useState(false);
   const [active, setActive] = useState(true);
@@ -99,30 +104,33 @@ const LandingHero = () => {
   };
 
   return (
-    <section ref={section} className="relative isolate border-b border-border" style={{ height: reduced ? "auto" : mobile ? "120vh" : "150vh" }} aria-label="Vantage">
-      <div className={cn("overflow-hidden bg-background", reduced ? "relative min-h-[640px]" : "sticky top-0 h-[100svh]")}>
+    <section ref={section} className="relative isolate" style={{ height: reduced ? "auto" : mobile ? "120vh" : "150vh" }} aria-label="Vantage">
+      <div className={cn("overflow-hidden bg-black", reduced ? "relative min-h-[640px]" : "sticky top-0 h-[100svh]")}>
         <img src={POSTER} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />
         {load3d && <Suspense fallback={null}><GlassCity progress={progress} mobile={mobile} active={active} /></Suspense>}
-        <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, hsl(var(--background) / 0.92) 0%, hsl(var(--background) / 0.6) 38%, transparent 70%), linear-gradient(0deg, hsl(var(--background) / 0.85), transparent 30%)" }} />
+        <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.55) 36%, transparent 68%), linear-gradient(0deg, #000 0%, transparent 32%)" }} />
 
-        <div className="container relative z-10 flex h-full flex-col justify-center px-4 py-16 md:px-6">
-          <div className="max-w-[620px]">
+        <div ref={copy} className="r-page relative z-10 flex h-full flex-col justify-center py-16">
+          <div className="max-w-[40rem]">
             <div ref={headline} style={{ willChange: "transform, opacity" }}>
-              <p className="text-xs font-medium uppercase tracking-[0.18em] text-primary">Vantage</p>
-              <h1 className="mt-3 text-[40px] font-semibold leading-[1.02] tracking-[-0.035em] md:text-[64px]">
-                Know what it's <span className="font-normal italic tracking-normal" style={{ fontFamily: "'Instrument Serif', serif" }}>worth</span>.
-              </h1>
-              <p className="mt-5 max-w-[540px] text-sm leading-6 text-muted-foreground md:text-[15px]">
-                Live markets, our own valuation of every stock, and Wall Street targets, explained in plain English.
+              <p className="r-reveal inline-flex h-9 items-center gap-3 rounded-full border border-white/10 bg-black/40 pl-3 pr-4 backdrop-blur-md">
+                <span aria-hidden className="h-1.5 w-1.5 bg-primary" />
+                <TypeMono text="Peer comparables + exit multiples" className="!text-foreground/80" ms={200} />
+              </p>
+              <DisplayTitle as="h1" xl before="Know what it's " accent="worth" after="." className="r-reveal mt-7" style={delay(120)} />
+              <p className="r-lead r-reveal mt-6 max-w-[33rem]" style={delay(240)}>
+                Search any stock. See the price, our fair value and the evidence behind it, in plain English.
               </p>
             </div>
-            <form onSubmit={submitSearch} className="relative mt-7 max-w-[520px]" role="search">
-              <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-primary" />
-              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search any ticker" aria-label="Search any ticker" autoComplete="off"
-                className="h-14 w-full rounded-lg border border-border bg-background/60 pl-12 pr-20 text-base text-foreground shadow-elevated outline-none backdrop-blur-xl transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/25" />
-              <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-border bg-card px-2 py-1 font-sans text-[11px] font-medium text-muted-foreground">Enter</kbd>
+            <form onSubmit={submitSearch} className="r-reveal relative mt-9 max-w-[34rem]" style={delay(360)} role="search">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-5 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search any ticker, e.g. NVDA" aria-label="Search any ticker" autoComplete="off" className="r-input pr-36" />
+              <Pill type="submit" size="sm" className="!absolute right-1.5 top-1/2 -translate-y-1/2">Value it</Pill>
             </form>
-            <Link to="/methodology" className="mt-4 inline-flex text-sm font-medium text-primary underline-offset-4 hover:text-primary-hover hover:underline">How we value stocks</Link>
+            <div className="r-reveal mt-5 flex flex-wrap items-center gap-4" style={delay(480)}>
+              <Pill to="/methodology" variant="glass" size="sm">How we value stocks</Pill>
+              <Badge>Not investment advice</Badge>
+            </div>
           </div>
         </div>
 
