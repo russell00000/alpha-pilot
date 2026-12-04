@@ -15,7 +15,7 @@ const Index = () => {
       {/* With the film, the homepage rises over its pinned final frame (no repeated skyline). */}
       <div className={intro ? "relative z-[61]" : undefined} style={intro ? { marginTop: "-100svh" } : undefined}>
         <Header />
-        <TickerBar />
+        <div className="r-film-chrome"><TickerBar /></div>
         <main className="relative">
           <LandingHero overFilm={intro} />
           <HowWeValue />

@@ -18,26 +18,26 @@ export function shouldShowIntro() {
 
 const pad = (n: number) => String(n).padStart(4, "0");
 
-/** Maps page progress (0–1) to film progress, giving each clip its own share of the scroll (door gets the most). */
-function filmAt(pageP: number) {
-  const p = Math.min(1, pageP / (1 - INTRO.sequence.hold));   // the last `hold` of the scroll rests on the final frame
-  const shares = INTRO.sequence.shares;           // e.g. [0.45, 0.3, 0.25]
-  let acc = 0;
-  for (let i = 0; i < shares.length; i++) {
-    if (p <= acc + shares[i] || i === shares.length - 1) {
-      const local = Math.min(1, Math.max(0, (p - acc) / shares[i]));
-      return (i + local) / shares.length;
-    }
-    acc += shares[i];
-  }
-  return 1;
+/** Page progress (0–1) → film progress (0–1); the last `hold` of the scroll rests on the final frame. */
+const filmAt = (pageP: number) => Math.min(1, pageP / (1 - INTRO.sequence.hold));
+
+/** Film progress → fractional frame index through the cumulative motion curve (constant perceived camera speed). */
+function frameFor(f: number, cum: number[] | null, count: number) {
+  if (!cum || cum.length !== count) return f * (count - 1);
+  let lo = 0, hi = count - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= f) lo = mid; else hi = mid; }
+  const span = cum[hi] - cum[lo];
+  return lo + (span > 0 ? (f - cum[lo]) / span : 0);
 }
+
+type Stage = "welcome" | "travel" | "headline" | "settle" | "arrive";
 
 export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const frames = useRef<(HTMLImageElement | null)[]>([]);
-  const [stage, setStage] = useState<"welcome" | "travel" | "headline" | "handoff">("welcome");
+  const [stage, setStage] = useState<Stage>("welcome");
+  const motion = useRef<number[] | null>(null);
   const [loaded, setLoaded] = useState(false);
   const small = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
   const set = small ? INTRO.sequence.mobile : INTRO.sequence.desktop;
@@ -47,6 +47,7 @@ export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
   useEffect(() => {
     let cancelled = false;
     frames.current = new Array(count).fill(null);
+    fetch(INTRO.sequence.motion).then(r => r.ok ? r.json() : null).then(j => { if (!cancelled && Array.isArray(j)) motion.current = j; }).catch(() => {});
     const load = (i: number) => new Promise<void>((resolve) => {
       const img = new Image();
       img.decoding = "async";
@@ -103,11 +104,12 @@ export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
     const loop = () => {
       const p = measure();
       const f = filmAt(p);
-      target = f * (count - 1);
+      target = frameFor(f, motion.current, count);
       pos += (target - pos) * INTRO.sequence.ease;
       if (Math.abs(target - pos) < 0.01) pos = target;
       if (Math.abs(pos - lastDrawn) > 0.005) { lastDrawn = pos; draw(pos); }
-      const next = p < 0.03 ? "welcome" : p >= INTRO.sequence.handoffFrom ? "handoff" : f >= INTRO.sequence.headlineFrom ? "headline" : "travel";
+      const q = INTRO.sequence;
+      const next: Stage = p < 0.03 ? "welcome" : p >= q.arriveFrom ? "arrive" : p >= q.settleFrom ? "settle" : f >= q.headlineFrom ? "headline" : "travel";
       setStage((s) => (s === next ? s : next));
       if (p > 0.98) { try { localStorage.setItem(INTRO.seenKey, "1"); } catch { /* ignore */ } }
       // keep animating only while catching up; scroll events restart the loop
@@ -115,16 +117,23 @@ export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
     };
     const kick = () => { if (!running) { running = true; raf = requestAnimationFrame(loop); } };
     const onResize = () => { lastDrawn = -1; kick(); };
-    pos = filmAt(measure()) * (count - 1); draw(pos); kick();
+    pos = frameFor(filmAt(measure()), motion.current, count); draw(pos); kick();
     window.addEventListener("scroll", kick, { passive: true });
     window.addEventListener("resize", onResize);
     return () => { window.removeEventListener("scroll", kick); window.removeEventListener("resize", onResize); cancelAnimationFrame(raf); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count]);
 
+  // The homepage (nav, hero copy) reads this to stay hidden until arrival, then blend in over the final frame.
+  // Written only when the stage changes, never per frame.
+  useEffect(() => {
+    document.body.dataset.film = stage;
+    return () => { delete document.body.dataset.film; };
+  }, [stage]);
+
   const stepInside = () => {
     const el = section.current; if (!el) return;
-    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * INTRO.sequence.shares[0], behavior: "smooth" });
+    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * 0.3, behavior: "smooth" });
   };
 
   return (
@@ -146,6 +155,9 @@ export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
 
         <div aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity duration-1000", stage === "headline" ? "opacity-100" : "opacity-0")}
           style={{ background: "linear-gradient(0deg, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.35) 38%, transparent 62%)" } as CSSProperties} />
+        {/* Arrival: the edges darken gently inward and the left side deepens for the homepage copy. */}
+        <div aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity duration-[1600ms] ease-out", stage === "settle" || stage === "arrive" ? "opacity-100" : "opacity-0")}
+          style={{ background: "radial-gradient(ellipse 75% 70% at 60% 45%, transparent 35%, rgba(0,0,0,0.72) 100%), linear-gradient(90deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.35) 40%, transparent 70%)" } as CSSProperties} />
         <div data-in={stage === "headline" ? "" : undefined} className="r-page pointer-events-none absolute inset-x-0 bottom-0 pb-[12vh]">
           <div className={cn("max-w-[44rem] transition-opacity duration-700", stage === "headline" ? "opacity-100" : "opacity-0")}>
             <p className="r-reveal r-mono !text-white/70">Vantage</p>
@@ -157,7 +169,7 @@ export default function ScrollFilm({ onSkip }: { onSkip: () => void }) {
           </div>
         </div>
 
-        {(stage === "travel" || stage === "headline") && (
+        {(stage === "travel" || stage === "headline" || stage === "settle") && (
           <button onClick={onSkip} className="r-mono absolute right-6 top-6 z-10 rounded-full border border-white/15 bg-black/50 px-4 py-2 !text-white/80 hover:!text-white">Skip intro →</button>
         )}
       </div>

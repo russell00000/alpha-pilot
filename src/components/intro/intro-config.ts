@@ -13,15 +13,17 @@ export const INTRO = {
   /** Scroll-driven film: the clips cut into stills (scripts/build-intro-sequence.sh), drawn to a pinned canvas. */
   sequence: {
     desktop: "/intro/seq/d", mobile: "/intro/seq/m",
-    count: 290,                     // shots 1–2 + shot 3 up to the dissolve (3.4 s) × 15 fps (1080p upscales)
-    shares: [0.41, 0.41, 0.18],     // share of the film scroll per clip ∝ clip length: one even glide
-    scrollScreens: 5.4,             // section height in screens (the last screen is where the homepage rises over the final frame)
-    hold: 0.3,                      // last share of the scroll holds the final frame: message, then the homepage rises over it
-    handoffFrom: 0.8,               // page progress where the message gives way to the homepage
-    ease: 0.09,                     // how quickly the camera catches up with the scroll (0–1 per frame): the glide
-    headlineFrom: 0.93,             // film progress where the closing message appears
+    motion: "/intro/seq/motion.json",  // cumulative camera motion per frame: scroll maps to motion, not frame number
+    count: 384,                     // shots 1–2 + shot 3 up to the dissolve (3.4 s) × 20 fps (scripts/build-intro-sequence.py)
+    scrollScreens: 6.2,             // section height in screens
+    hold: 0.28,                     // last share of the scroll rests on the final frame: message, then arrival
+    ease: 0.08,                     // how quickly the camera catches up with the scroll (0–1 per frame): the glide
+    headlineFrom: 0.94,             // film progress where the message appears
+    settleFrom: 0.88,               // page progress where the message fades and the edges begin to darken
+    arriveFrom: 0.96,               // page progress where the homepage blends in over the final frame
     focusX: 0.62,                   // horizontal crop focus when the frame is cropped (0 left … 1 right): keeps the door in view on phones
   },
+
   /** localStorage key: returning visitors skip straight to the homepage. */
   seenKey: "vantage:intro-seen:v1",
 } as const;

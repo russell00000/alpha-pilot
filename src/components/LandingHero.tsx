@@ -69,9 +69,9 @@ const LandingHero = ({ overFilm = false }: { overFilm?: boolean }) => {
       {overFilm ? null : INTRO.skyline.video
         ? <video className="absolute inset-0 h-full w-full object-cover" src={INTRO.skyline.video} poster={INTRO.skyline.image} autoPlay muted loop playsInline aria-hidden="true" />
         : <img src={INTRO.skyline.image} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}
-      <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.5) 38%, transparent 70%), linear-gradient(0deg, #000 0%, transparent 34%)" }} />
+      <div className={cn("pointer-events-none absolute inset-0", overFilm && "hidden")} style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.5) 38%, transparent 70%), linear-gradient(0deg, #000 0%, transparent 34%)" }} />
 
-      <div ref={copy} className="r-page relative z-10 flex h-full flex-col justify-center py-16">
+      <div ref={copy} className="r-arrive r-page relative z-10 flex h-full flex-col justify-center py-16">
         <div className="max-w-[40rem]">
           <p className="r-reveal inline-flex h-9 items-center gap-3 rounded-full border border-white/10 bg-black/55 pl-3 pr-4">
             <span aria-hidden className="h-1.5 w-1.5 bg-primary" />
@@ -93,7 +93,7 @@ const LandingHero = ({ overFilm = false }: { overFilm?: boolean }) => {
         </div>
       </div>
 
-      <div className={cn("absolute z-10", mobile ? "bottom-6 left-4 right-4 hidden justify-center sm:flex" : "right-[7%] top-[30%]")}>
+      <div className={cn("r-arrive absolute z-10", mobile ? "bottom-6 left-4 right-4 hidden justify-center sm:flex" : "right-[7%] top-[30%]")}>
         <ExampleCard visible={cardOn} />
       </div>
     </section>
