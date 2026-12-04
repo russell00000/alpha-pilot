@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-export type MarketVerdict = { verdict: string; upside: number | null };
+export type MarketVerdict = { verdict: string; upside: number | null; fair_value?: number | null; price?: number | null; as_of?: string };
 
 /** Cached engine verdict + upside per ticker (from the screener's verdict-only mode); empty when none are cached. */
 export function useMarketVerdicts(): Record<string, MarketVerdict> {
