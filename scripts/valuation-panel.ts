@@ -6,7 +6,16 @@
 import { writeFileSync } from "node:fs";
 const url = process.env.VALUATION_FUNCTIONS_URL;
 const session = process.env.LOVABLE_BROWSER_SUPABASE_SESSION_JSON;
-const token = process.env.DCF_ACCESS_TOKEN ?? (session ? JSON.parse(session).access_token : undefined);
+let token = process.env.DCF_ACCESS_TOKEN ?? (session ? JSON.parse(session).access_token : undefined);
+// Optional: DCF_REFRESH_TOKEN + SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY renew an expired sign-in during long runs.
+let refreshToken = process.env.DCF_REFRESH_TOKEN;
+async function renew() {
+  const base = process.env.SUPABASE_URL, key = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!refreshToken || !base || !key) return false;
+  const r = await fetch(`${base}/auth/v1/token?grant_type=refresh_token`, { method: "POST", headers: { apikey: key, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: refreshToken }) });
+  if (!r.ok) return false;
+  const j = await r.json(); token = j.access_token; refreshToken = j.refresh_token; return true;
+}
 if (!url || !token) throw new Error("Set VALUATION_FUNCTIONS_URL and an authenticated token in the environment.");
 export const PANEL = ["AAPL", "MSFT", "GOOGL", "AMZN", "META", "NVDA", "AMD", "MU", "INTC", "TSLA", "KO", "PG", "JNJ", "PFE", "XOM", "CVX", "CAT", "DE", "JPM", "BAC", "O", "PLD", "NFLX", "CRWD", "SNOW"];
 const only = process.env.PANEL_TICKERS?.split(",");
@@ -16,6 +25,7 @@ async function value(ticker: string) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const r = await fetch(`${url}/valuation`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ ticker, refresh: true }), signal: AbortSignal.timeout(150000) }).catch(() => null);
     const data = r ? await r.json().catch(() => ({ error: `HTTP ${r.status}` })) : { error: "transport failure" };
+    if (String(data.error ?? "").includes("expired sign-in") && await renew()) continue;
     if (!String(data.error ?? "").includes("429")) return data;
     await sleep(65000);
   }
@@ -26,7 +36,9 @@ for (const ticker of only ?? PANEL) {
   const v = await value(ticker);
   const row = v.error ? { ticker, error: v.error } : {
     ticker, type: v.classification.type, price: v.price.value, fair_value: v.fair_value, upside: v.upside, verdict: v.verdict.label, confidence: v.confidence.level,
-    methods: v.methods.filter((m: any) => m.status !== "dropped" || m.default_weight > 0).map((m: any) => ({ id: m.id, status: m.status, weight: m.weight, value: m.value_per_share, reason: m.reason })),
+    methods: v.methods.filter((m: any) => m.status !== "dropped" || m.default_weight > 0).map((m: any) => ({ id: m.id, status: m.status, weight: m.weight, value: m.value_per_share, reason: m.reason })), relative_vs_dcf: v.confidence?.metrics?.relative_vs_dcf ?? null,
+    review: v.review ? { required: v.review.required, status: v.review.status, reason: v.review.reason } : null, erp: v.dcf_model?.wacc_build ? { rate: v.dcf_model.wacc_build.equity_risk_premium, as_of: v.dcf_model.wacc_build.erp_as_of } : null,
+    pe_basis: v.sanity?.pe_basis ?? null, adjustments: Object.fromEntries(v.methods.filter((m: any) => m.id === "relative_peers" || m.id === "ev_sales").flatMap((m: any) => Object.entries(m.inputs?.sub_methods ?? { ev_sales: m.inputs }).map(([k, x]: [string, any]) => [k, x ? { adj: x.adjustment, r2: x.fit?.r2 ?? null, mult: x.applied_multiple, median: x.median } : null]))),
     class_flags: v.classification.flags ?? [], hysteresis: v.classification.hysteresis?.note ?? null, flags: v.flags ?? [], reverse_dcf: v.reverse_dcf?.text ?? null, wacc: v.dcf_model?.wacc_build?.wacc ?? null, warnings: v.warnings,
   };
   rows.push(row);

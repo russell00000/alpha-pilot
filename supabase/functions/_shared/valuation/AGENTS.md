@@ -4,3 +4,6 @@
 - Sanity checks (config.ts SANITY) flag methods with weight 0 and a shown reason instead of clamping outputs; implausible peer multiples are excluded before IQR. Every DCF reports a reverse DCF (market-implied 5-year revenue CAGR).
 - Stable compounders and mature companies use a two-stage 10-year DCF; in 10-year mode D&A is the base depreciation rate on beginning PP&E so long horizons never need a PP&E plug.
 - scripts/valuation-panel.ts (env-only auth, paced for Finnhub limits) refreshes panel.snapshot.json; panel.test.ts fails on non-finite results or |upside| > 150% without a flag.
+- Relative valuation anchors every non-financial type (config.ts DEFAULT_WEIGHTS): peer multiples (pure relative.ts growth/margin regression, plain median when < RELATIVE.min_regression_peers or R² < min_r2, clamped to the peer range) plus own-history multiples (Finnhub annual series); DCF is the cross-check. Forward vs trailing is never mixed per sub-multiple; cyclicals use mid-cycle earnings × through-cycle (7-year median) multiples only.
+- ERP is Damodaran's implied S&P 500 ERP (pure erp.ts parser, service-only erp_cache, ERP.fallback with a warning); results show its date.
+- Needs-review gate (reviewFor + review-gate.ts, REVIEW config) is applied at reply time from valuation_reviews so approvals need no recompute; public, screener and AI callers never see held numbers.

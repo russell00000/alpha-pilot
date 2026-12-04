@@ -9,9 +9,9 @@ const sections: { title: string; body: string[] }[] = [
     "We look at the company's history — how fast revenue has grown, how steady its profit margins have been, and whether it generates cash — together with its industry. Cyclical businesses are recognised before fast growers, so a boom year is never mistaken for permanent growth.",
   ] },
   { title: "Which methods we use", body: [
-    "Discounted cash flow: we project the cash the business can generate and translate it into today's value. Steady, mature companies get a longer projection that gradually settles to a modest long-term growth rate.",
-    "Comparison with similar companies: we look at how the market values a carefully chosen group of peers relative to their earnings, cash profits or sales, and apply that to the company.",
-    "Banks and financial firms are valued on earnings and book value instead of cash flow, and real-estate trusts on the cash their properties produce. For cyclical companies we use average, mid-cycle profits rather than peak ones.",
+    "Market-based valuation comes first: the prices investors pay for similar companies capture a lot that no forecast can. We look at how the market values a carefully chosen group of peers relative to their earnings, cash profits and sales, adjust for how fast each grows and how profitable it is, and apply that to the company. We also compare with the company's own typical valuation over recent years.",
+    "Discounted cash flow is our cross-check: we project the cash the business can generate and translate it into today's value, using a market-implied equity risk premium. Most companies get a longer projection that gradually settles to a modest long-term growth rate, and we show what growth today's price implies.",
+    "Banks and financial firms are valued on earnings and book value instead of cash flow, and real-estate trusts on the cash their properties produce. For cyclical companies we pair average, mid-cycle profits with average, through-cycle valuations, never peak ones.",
   ] },
   { title: "How we blend them", body: [
     "Each type of company has its own mix of methods. If a method lacks reliable data, or fails one of our sanity checks, it is left out and the others share its weight. You can always see which methods were used, what each said, and how much each counted.",
@@ -20,7 +20,7 @@ const sections: { title: string; body: string[] }[] = [
     "Alongside our base case we show a more pessimistic and a more optimistic scenario with their main assumptions, such as growth, margins and the rate used to value future cash. These are possibilities, not predictions.",
   ] },
   { title: "Confidence and verdict", body: [
-    "We call a stock Undervalued, Fairly valued or Overvalued by comparing our fair value with the current price. Our confidence reflects how complete the data is, how closely the methods agree, and how much of the value depends on the distant future. We also check what growth today's price implies and lower confidence when that differs sharply from our view.",
+    "We call a stock Undervalued, Fairly valued or Overvalued by comparing our fair value with the current price. Our confidence reflects how complete the data is, how closely the methods agree, and how much of the value depends on the distant future. We also check what growth today's price implies and lower confidence when that differs sharply from our view. When a result for a large company is far from both the market price and analysts' views, we review it before publishing a verdict.",
   ] },
   { title: "Data sources", body: [
     "Company financials come from annual reports filed with the SEC. Prices and peer data come from market-data providers, and interest rates from the U.S. Treasury. Prices may be delayed.",
