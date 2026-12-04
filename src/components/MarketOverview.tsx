@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { SectionLabel, Unavailable } from "@/components/home/SectionLabel";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -70,53 +69,44 @@ const MarketOverview = () => {
   const gainers = sorted.filter((r) => r.changePercent >= 0).slice(0, 5);
   const losers = sorted.filter((r) => r.changePercent < 0).reverse().slice(0, 5);
 
-  const table = (title: string, rows: MarketData[]) => (
-    <div className="min-w-0 rounded-md border border-border bg-card">
-      <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">{title}</p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b border-border text-xs text-muted-foreground">
-            <th className="px-3 py-1.5 text-left font-medium">Symbol</th>
-            <th className="px-3 py-1.5 text-right font-medium">Price</th>
-            <th className="px-3 py-1.5 text-right font-medium">Change</th>
-          </tr></thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr><td colSpan={3} className="px-3 py-3 text-muted-foreground">None today</td></tr>
-            ) : rows.map((r) => (
-              <tr key={r.symbol} onClick={() => navigate(`/stock/${r.symbol}`)} className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-muted/50">
-                <td className="px-3 py-1.5"><span className="font-mono font-medium text-foreground">{r.symbol}</span><span className="ml-2 hidden text-xs text-muted-foreground sm:inline">{r.name}</span></td>
-                <td className="px-3 py-1.5 text-right tabular-nums">{r.price === "—" ? "—" : `$${r.price}`}</td>
-                <td className={cn("px-3 py-1.5 text-right tabular-nums", r.changePercent >= 0 ? "text-success" : "text-destructive")}>{r.changePercent >= 0 ? "+" : ""}{r.changePercent.toFixed(2)}%</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+  const table = (title: string, rows: MarketData[], tone: "up" | "down") => (
+    <div className="r-widget min-w-0">
+      <div className="flex items-center gap-2 px-5 pb-2 pt-4">
+        <span aria-hidden className={cn("h-1.5 w-1.5", tone === "up" ? "bg-success" : "bg-destructive")} />
+        <p className="r-mono text-[12px] uppercase">{title}</p>
       </div>
+      <table className="w-full text-sm">
+        <thead><tr className="r-mono text-[11px] uppercase">
+          <th className="px-5 py-2 text-left font-normal">Symbol</th>
+          <th className="w-32 px-5 py-2 text-right font-normal">Price</th>
+          <th className="w-28 px-5 py-2 text-right font-normal">Change</th>
+        </tr></thead>
+        <tbody>
+          {rows.length === 0 ? (
+            <tr><td colSpan={3} className="r-body px-5 py-4 text-sm">None today</td></tr>
+          ) : rows.map((r) => (
+            <tr key={r.symbol} onClick={() => navigate(`/stock/${r.symbol}`)} className="cursor-pointer border-t border-white/[0.05] transition-colors hover:bg-white/[0.03]">
+              <td className="max-w-0 px-5 py-2.5"><div className="flex items-baseline gap-2.5 truncate"><span className="r-mono-ink text-[13px]">{r.symbol}</span><span className="hidden truncate text-[13px] text-muted-foreground sm:inline">{r.name}</span></div></td>
+              <td className="r-mono-ink whitespace-nowrap px-5 py-2.5 text-right text-[13px] tabular-nums">{r.price === "—" ? "—" : `$${r.price}`}</td>
+              <td className={cn("r-mono-ink whitespace-nowrap px-5 py-2.5 text-right text-[13px] tabular-nums", r.changePercent >= 0 ? "!text-success" : "!text-destructive")}>{r.changePercent >= 0 ? "+" : ""}{r.changePercent.toFixed(2)}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="h-2" />
     </div>
   );
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between">
-        <div>
-          <h2 className="text-foreground">Top movers</h2>
-          {lastUpdated && <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">Updated {lastUpdated.toLocaleTimeString()}</p>}
-        </div>
-        <Button variant="ghost" size="icon" aria-label="Refresh top movers" onClick={handleRefresh} disabled={isRefreshing || isLoading} className="h-8 w-8 text-muted-foreground">
-          <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
-        </Button>
-      </div>
+      <SectionLabel eyebrow="Markets · today" title="Top movers" updated={lastUpdated} onRefresh={handleRefresh} refreshing={isRefreshing || isLoading} refreshLabel="Refresh top movers" />
       {marketData.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{table("Gainers", gainers)}{table("Losers", losers)}</div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-1">{table("Gainers", gainers, "up")}{table("Losers", losers, "down")}</div>
       ) : error ? (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
-          <span>Data unavailable. Try again.</span>
-          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing}>Retry</Button>
-        </div>
+        <Unavailable label="Market data is unavailable right now." onRetry={handleRefresh} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-label="Loading top movers">
-          {[0, 1].map((i) => <div key={i} className="h-48 animate-pulse rounded-md border border-border bg-muted/50" />)}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-1" aria-label="Loading top movers">
+          {[0, 1].map((i) => <div key={i} className="r-widget h-64 animate-pulse" />)}
         </div>
       )}
     </div>

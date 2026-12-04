@@ -48,11 +48,11 @@ const Index = () => {
       <main className="relative">
         <LandingHero />
 
-        <section className="container px-4 md:px-6 py-6">
+        <section className="r-page pt-10 md:pt-14">
           <QuickActions />
         </section>
 
-        <section ref={rowRef} className="container px-4 md:px-6 mb-8 flex flex-col gap-6 lg:flex-row">
+        <section ref={rowRef} className="r-page mt-14 flex flex-col gap-6 md:mt-20 lg:flex-row">
           <div className="w-full min-w-0 lg:w-auto lg:flex-1">
             <Reveal>
               <MarketOverview />
@@ -70,16 +70,14 @@ const Index = () => {
           >
             <div className="h-20 w-px bg-border" />
           </div>
-          <div className="w-full lg:w-auto min-w-0" style={{ flexBasis: `${chatPct}%`, flexGrow: 0, flexShrink: 0 }}>
+          <div className="w-full min-w-0 lg:w-auto lg:pt-[5.25rem]" style={{ flexBasis: `${chatPct}%`, flexGrow: 0, flexShrink: 0 }}>
             <AIChat onResetSize={() => setChatPct(40)} />
           </div>
         </section>
 
-        <section className="container px-4 md:px-6 mb-10">
+        <section className="r-page mt-14 pb-20 md:mt-20 md:pb-28">
           <Reveal>
-            <div className="rounded-md border border-border bg-card p-4 md:p-6">
-              <TrendingNews />
-            </div>
+            <TrendingNews />
           </Reveal>
         </section>
       </main>

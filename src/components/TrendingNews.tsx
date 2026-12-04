@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { Clock, ExternalLink, RefreshCw, AlertCircle } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { ArrowUpRight } from "lucide-react";
+import { SectionLabel, Unavailable } from "@/components/home/SectionLabel";
 import { supabase } from "@/integrations/supabase/client";
 
 interface NewsItem {
@@ -15,15 +14,6 @@ interface NewsItem {
   domain?: string;
 }
 
-const fallbackNews: NewsItem[] = [
-  {
-    title: "Markets update: Check back for the latest financial news",
-    source: "InvestAI",
-    time: "Just now",
-    category: "Markets",
-    url: "https://www.reuters.com/markets/",
-  },
-];
 
 const TrendingNews = () => {
   const [news, setNews] = useState<NewsItem[]>([]);
@@ -60,12 +50,13 @@ const TrendingNews = () => {
         setNews(cleaned);
         setLastUpdated(new Date());
       } else {
-        setNews(fallbackNews);
+        setNews([]);
+        setError("No news right now");
       }
     } catch (err) {
       console.warn("News unavailable:", err);
       setError("Unable to load news");
-      setNews(fallbackNews);
+      setNews([]);
     } finally {
       setIsLoading(false);
     }
@@ -77,101 +68,45 @@ const TrendingNews = () => {
     return () => clearInterval(interval);
   }, [fetchNews]);
 
-  const handleNewsClick = (url: string) => {
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
-
   return (
-    <div className="h-full flex flex-col">
-      <div className="flex items-center justify-between mb-5">
-        <div>
-          <h2 className="text-foreground">Market news</h2>
-          {lastUpdated && <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">Updated {lastUpdated.toLocaleTimeString()}</p>}
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => fetchNews()}
-          disabled={isLoading}
-          className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-secondary/40"
-        >
-          <RefreshCw className={cn("w-3.5 h-3.5", isLoading && "animate-spin")} />
-        </Button>
-      </div>
-
-      {error && !isLoading && (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
-          <span>Data unavailable. Try again.</span>
-          <Button variant="outline" size="sm" onClick={() => fetchNews()}>Retry</Button>
-        </div>
-      )}
-
-      {error && !isLoading ? null : isLoading ? (
-        <div className="space-y-2 flex-1">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="p-3 rounded-md border border-border animate-pulse">
-              <div className="h-4 bg-muted rounded w-full mb-2" />
-              <div className="h-3 bg-muted rounded w-2/3" />
+    <div>
+      <SectionLabel eyebrow="News · markets" title="Market news" updated={lastUpdated} onRefresh={() => fetchNews()} refreshing={isLoading} refreshLabel="Refresh news" />
+      {error && !isLoading ? (
+        <Unavailable label="News is unavailable right now." onRetry={() => fetchNews()} />
+      ) : isLoading ? (
+        <div className="r-widget divide-y divide-white/[0.05]" aria-label="Loading news">
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="animate-pulse px-6 py-5">
+              <div className="h-3 w-40 rounded bg-white/[0.06]" />
+              <div className="mt-3 h-4 w-3/4 rounded bg-white/[0.06]" />
             </div>
           ))}
         </div>
       ) : (
-        <div className="flex-1">
+        <ul className="r-widget divide-y divide-white/[0.05]">
           {news.map((item, index) => {
-            const domain =
-              item.domain ||
-              (() => { try { return new URL(item.url).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+            const domain = item.domain || (() => { try { return new URL(item.url).hostname.replace(/^www\./, ""); } catch { return ""; } })();
             const logo = domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=64` : "";
             return (
-            <div
-              key={`${item.url}-${index}`}
-              onClick={() => handleNewsClick(item.url)}
-              className="flex gap-4 border-b border-border py-3 last:border-0 cursor-pointer group hover:bg-muted/40"
-            >
-              <div className="hidden md:flex w-16 h-16 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.04] border border-foreground/[0.06] group-hover:bg-foreground/[0.08] transition-colors overflow-hidden">
-                {logo ? (
-                  <img
-                    src={logo}
-                    alt={`${item.source} logo`}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="w-8 h-8 object-contain"
-                    onError={(e) => {
-                      const t = e.currentTarget;
-                      t.style.display = "none";
-                      const sib = t.nextElementSibling as HTMLElement | null;
-                      if (sib) sib.style.display = "block";
-                    }}
-                  />
-                ) : null}
-                <ExternalLink
-                  className="w-5 h-5 text-muted-foreground/60 group-hover:text-foreground/80 transition-colors"
-                  strokeWidth={1.5}
-                  style={{ display: logo ? "none" : "block" }}
-                />
-              </div>
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] uppercase tracking-[0.15em] px-2 py-0.5 rounded-full bg-foreground/[0.08] text-foreground font-bold">
-                    {item.category}
+              <li key={`${item.url}-${index}`}>
+                <a href={item.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-4 px-6 py-5 transition-colors hover:bg-white/[0.025]">
+                  <span className="mt-0.5 hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/[0.08] bg-white/[0.03] sm:flex">
+                    {logo ? <img src={logo} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-4 w-4 object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : null}
                   </span>
-                  <span className="text-[10px] text-muted-foreground font-mono uppercase tracking-wider flex items-center gap-1">
-                    <Clock className="w-2.5 h-2.5" />
-                    {item.time}
+                  <span className="min-w-0 flex-1">
+                    <span className="r-mono flex flex-wrap items-center gap-x-2 text-[12px]">
+                      <span className="text-foreground/80">{item.source}</span><span aria-hidden>·</span><span>{item.time}</span>
+                      {item.category && <><span aria-hidden>·</span><span>{item.category}</span></>}
+                    </span>
+                    <span className="mt-1.5 block text-[1.0625rem] font-medium leading-snug text-foreground transition-colors group-hover:text-primary">{item.title}</span>
+                    {item.summary && <span className="r-body mt-1.5 line-clamp-2 block text-sm">{item.summary}</span>}
                   </span>
-                  <span className="text-[10px] text-muted-foreground/70">· {item.source}</span>
-                </div>
-                <p className="text-base font-semibold text-foreground line-clamp-2 group-hover:text-foreground/90 transition-colors leading-snug">
-                  {item.title}
-                </p>
-                {item.summary && (
-                  <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{item.summary}</p>
-                )}
-              </div>
-            </div>
+                  <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </a>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </div>
   );

@@ -14,10 +14,10 @@ interface Message {
 }
 
 const suggestedPrompts = [
-  "What stocks should I look at?",
+  "How do you value a stock?",
   "Explain dollar-cost averaging",
   "Analyze AAPL performance",
-  "Best ETFs for beginners?",
+  "Which large caps look undervalued?",
 ];
 
 interface AIChatProps {
@@ -28,7 +28,7 @@ const AIChat = ({ onResetSize }: AIChatProps) => {
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
-      content: "Hey! I'm your Vantage Copilot. What's on your mind today?",
+      content: "Ask about any stock, our fair values, or how we value companies.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -91,18 +91,15 @@ const AIChat = ({ onResetSize }: AIChatProps) => {
   };
 
   return (
-    <div ref={containerRef} className="group/chat relative rounded-3xl border border-foreground/10 bg-foreground/[0.03] backdrop-blur-2xl shadow-xl shadow-black/[0.06] flex flex-col resize-y overflow-hidden h-[640px] min-h-[420px] max-h-[1200px]">
+    <div ref={containerRef} className="r-widget group/chat relative flex h-[640px] max-h-[1200px] min-h-[420px] resize-y flex-col">
       {/* Header */}
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-foreground/[0.08]">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center shadow-lg shadow-black/10">
-          <Sparkles className="w-4 h-4 text-primary-foreground" strokeWidth={2.5} />
+      <div className="flex items-center gap-3 border-b border-white/[0.06] px-6 py-4">
+        <div className="flex h-9 w-9 items-center justify-center rounded-full border border-primary/30 bg-primary/10">
+          <Sparkles className="h-4 w-4 text-primary" strokeWidth={2} />
         </div>
         <div className="flex-1">
-          <p className="text-sm font-bold text-foreground">AI Copilot</p>
-          <p className="text-[10px] text-success uppercase tracking-[0.2em] font-semibold flex items-center gap-1.5 mt-0.5">
-            <span className="w-1 h-1 rounded-full bg-success animate-pulse" />
-            Online
-          </p>
+          <p className="text-[15px] font-semibold text-foreground">Ask Vantage</p>
+          <p className="r-mono mt-0.5 text-[12px]">Answers use our valuation data · not investment advice</p>
         </div>
       </div>
 
@@ -153,13 +150,13 @@ const AIChat = ({ onResetSize }: AIChatProps) => {
       {/* Suggested Prompts */}
       {messages.length === 1 && (
         <div className="px-5 pb-3 space-y-2">
-          <p className="text-[10px] text-muted-foreground uppercase tracking-[0.2em] font-bold">Suggested Prompts</p>
+          <p className="r-mono text-[12px] uppercase">Try asking</p>
           <div className="flex flex-wrap gap-1.5">
             {suggestedPrompts.map((prompt) => (
               <button
                 key={prompt}
                 onClick={() => sendMessage(prompt)}
-                className="text-[11px] px-3 py-1.5 rounded-lg bg-foreground/[0.03] hover:bg-foreground/[0.08] border border-foreground/[0.08] hover:border-foreground/20 text-muted-foreground hover:text-foreground transition-all duration-200"
+                className="rounded-full border border-white/10 px-3.5 py-1.5 text-[13px] text-muted-foreground transition-colors hover:border-white/25 hover:text-foreground"
               >
                 {prompt}
               </button>
@@ -169,20 +166,20 @@ const AIChat = ({ onResetSize }: AIChatProps) => {
       )}
 
       {/* Input */}
-      <form onSubmit={handleSubmit} className="px-5 py-4 border-t border-foreground/[0.08]">
+      <form onSubmit={handleSubmit} className="border-t border-white/[0.06] px-6 py-4">
         <div className="relative flex items-center">
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask anything..."
             disabled={isLoading}
-            className="flex-1 h-11 pr-12 text-sm bg-foreground/[0.04] border-foreground/10 rounded-xl focus:border-foreground/30 focus:bg-foreground/[0.08] placeholder:text-muted-foreground/60 transition-all"
+            className="h-11 flex-1 rounded-full border-white/10 bg-white/[0.03] pl-4 pr-12 text-sm transition-colors placeholder:text-muted-foreground/60 focus:border-primary/50"
           />
           <Button
             type="submit"
             size="sm"
             disabled={isLoading || !input.trim()}
-            className="absolute right-1.5 h-8 w-8 p-0 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-black/10 disabled:bg-muted disabled:text-foreground/40 disabled:shadow-none"
+            className="absolute right-1.5 h-8 w-8 rounded-full bg-primary p-0 text-primary-foreground hover:bg-primary/90 disabled:bg-white/10 disabled:text-foreground/40"
           >
             <Send className="w-3.5 h-3.5" strokeWidth={2.5} />
           </Button>
