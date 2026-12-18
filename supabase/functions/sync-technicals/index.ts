@@ -1,3 +1,4 @@
+import { readShard } from "../_shared/pages.ts";
 // sync-technicals: nightly refresh of price + technical indicators for the
 // full universe. Uses Yahoo v7 batch quote for price/volume/marketCap
 // (up to 100 symbols per call) and Yahoo chart per-symbol for the daily
@@ -214,7 +215,7 @@ function technicalScore(input: {
 type QuoteRow = { symbol: string; price: number | null; changePct: number | null; volume: number | null; avgVolume: number | null; marketCap: number | null; high52: number | null; low52: number | null; };
 
 async function batchQuote(symbols: string[], auth: { crumb: string; cookie: string }): Promise<QuoteRow[]> {
-  const url = `https://query2.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(symbols.join(","))}&crumb=${encodeURIComponent(auth.crumb)}`;
+  const url = `https://query2.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(symbols.map(s => s.replaceAll(".", "-")).join(","))}&crumb=${encodeURIComponent(auth.crumb)}`;
   try {
     const r = await fetch(url, { headers: { "User-Agent": YAHOO_UA, "Cookie": auth.cookie, "Accept": "application/json" } });
     if (!r.ok) return [];
@@ -235,7 +236,7 @@ async function batchQuote(symbols: string[], auth: { crumb: string; cookie: stri
 
 async function fetchDailyCloses(symbol: string, auth: { crumb: string; cookie: string }): Promise<number[] | null> {
   try {
-    const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d&crumb=${encodeURIComponent(auth.crumb)}`;
+    const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol.replaceAll(".", "-"))}?range=1y&interval=1d&crumb=${encodeURIComponent(auth.crumb)}`;
     const r = await fetch(url, { headers: { "User-Agent": YAHOO_UA, "Cookie": auth.cookie, "Accept": "application/json" } });
     if (!r.ok) return null;
     const j = await r.json();
@@ -248,7 +249,7 @@ async function fetchDailyCloses(symbol: string, auth: { crumb: string; cookie: s
 // Full OHLC pull for ATR + price-sanity fallback.
 async function fetchDailyOHLC(symbol: string, auth: { crumb: string; cookie: string }): Promise<{ highs: number[]; lows: number[]; closes: number[] } | null> {
   try {
-    const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d&crumb=${encodeURIComponent(auth.crumb)}`;
+    const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol.replaceAll(".", "-"))}?range=1y&interval=1d&crumb=${encodeURIComponent(auth.crumb)}`;
     const r = await fetch(url, { headers: { "User-Agent": YAHOO_UA, "Cookie": auth.cookie, "Accept": "application/json" } });
     if (!r.ok) return null;
     const j = await r.json();
@@ -276,12 +277,12 @@ Deno.serve(async (req) => {
       if (typeof body?.limit === "number") limit = Math.min(body.limit, 3000);
     } catch { /* no body */ }
 
-    const { data: uni } = await supabase
+    const uni = await readShard(offset, limit, (from, to) => supabase
       .from("securities_universe")
       .select("symbol, asset_type")
       .eq("is_active", true)
       .order("symbol")
-      .range(offset, offset + limit - 1);
+      .range(from, to));
 
     const symbols = (uni ?? []).map((r: any) => r.symbol as string);
     const isEtf = new Map<string, boolean>((uni ?? []).map((r: any) => [r.symbol, r.asset_type === "etf"]));
@@ -308,7 +309,7 @@ Deno.serve(async (req) => {
       while (cursor < symbols.length) {
         const idx = cursor++;
         const sym = symbols[idx];
-        const q = quoteMap.get(sym);
+        const q = quoteMap.get(sym.replaceAll(".", "-"));
         if (!q?.price) continue;
 
         let rsiVal: number | null = null;

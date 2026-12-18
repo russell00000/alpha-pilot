@@ -1,3 +1,4 @@
+import { readShard } from "../_shared/pages.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -68,7 +69,7 @@ type Fundamentals = {
 async function fetchOne(symbol: string, auth: { crumb: string; cookie: string }): Promise<Fundamentals | null> {
   try {
     const modules = "financialData,summaryProfile,earningsHistory,defaultKeyStatistics,summaryDetail,cashflowStatementHistory";
-    const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=${modules}&crumb=${encodeURIComponent(auth.crumb)}`;
+    const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol.replaceAll(".", "-"))}?modules=${modules}&crumb=${encodeURIComponent(auth.crumb)}`;
     const r = await fetch(url, {
       headers: {
         "User-Agent": YAHOO_UA,
@@ -136,8 +137,7 @@ async function fetchOne(symbol: string, auth: { crumb: string; cookie: string })
     const isFinancialOrRE = sector === "Financial Services" || sector === "Real Estate";
 
     let peRaw =
-      typeof sd?.trailingPE?.raw === "number" ? sd.trailingPE.raw :
-      typeof ks?.forwardPE?.raw === "number" ? ks.forwardPE.raw : null;
+      typeof sd?.trailingPE?.raw === "number" ? sd.trailingPE.raw : null;
     if (peRaw != null && (peRaw <= 0 || peRaw > 500)) peRaw = null;
 
     let fwdPe = typeof ks?.forwardPE?.raw === "number" ? ks.forwardPE.raw : null;
@@ -345,13 +345,13 @@ Deno.serve(async (req) => {
       symbols = requested.map((s) => String(s).toUpperCase());
     } else {
       // Source from securities_universe (full US-listed set), paged for sharded runs.
-      const { data: uni } = await supabase
+      const uni = await readShard(offset, limit, (from, to) => supabase
         .from("securities_universe")
         .select("symbol")
         .eq("is_active", true)
         .eq("asset_type", "stock")
         .order("symbol")
-        .range(offset, offset + limit - 1);
+        .range(from, to));
       symbols = (uni ?? []).map((s: any) => String(s.symbol).toUpperCase());
     }
 
