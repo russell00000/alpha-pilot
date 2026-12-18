@@ -69,6 +69,7 @@ export function classifyCompany(sic: number | null, years: YearRow[]): Classific
   const checks: Classification["checks"] = [
     { type: "financial", matched: isFinancial, condition: `SIC ${C.financial_sic[0]}–${C.financial_sic[1]} excluding ${C.reit_sic}` },
     { type: "reit", matched: isReit, condition: `SIC ${C.reit_sic}` },
+    { type: "cyclical", matched: sic !== null && C.commodity_sics.includes(sic), condition: "Oil and gas production or petroleum refining: use through-cycle profits" },
     // Cyclical = repeated downturns, evaluated before the growth rules. A single down year or a one-way margin step-up is not a cycle.
     { type: "cyclical", matched: enough && (m.cyclical_revenue_declines >= C.cyclical_min_revenue_declines || m.margin_drawdowns >= C.cyclical_min_drawdowns),
       condition: `revenue down in ≥ ${C.cyclical_min_revenue_declines} of the last ${C.cyclical_decline_window} years, or ≥ ${C.cyclical_min_drawdowns} separate EBIT-margin drawdowns of ≥ ${pct(C.cyclical_drawdown_pp)} from a prior peak in the last ${C.cyclical_drawdown_years} years` },

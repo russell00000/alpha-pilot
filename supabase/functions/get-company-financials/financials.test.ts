@@ -294,3 +294,27 @@ test("combined payables-and-accrued (Micron) is used for payables and accrued is
   expect(result.operating_working_capital.current.payables).toMatchObject({ value: 22, tag: "AccountsPayableAndAccruedLiabilitiesCurrent" });
   expect(result.operating_working_capital.current.accrued_liabilities).toBeNull();
 });
+
+test("liability reconstruction requires two components from the same annual filing", () => {
+  const instant = { start: undefined };
+  const load = (accn: string) => extractFinancials(facts({
+    Revenues: [annual(500)], LiabilitiesCurrent: [annual(20, instant)],
+    LiabilitiesNoncurrent: [annual(70, { ...instant, accn })],
+  }));
+  expect(load("2025-filing").linked_financials.total_liabilities).toMatchObject({ value: 90, tag: "LiabilitiesCurrent + LiabilitiesNoncurrent" });
+  expect(load("other").linked_missing_fields).toContain("total_liabilities");
+});
+
+test("derive liabilities only from reconciled balances and consolidated equity", () => {
+  const at = (n: number) => [annual(n, { start: undefined })];
+  const load = (extra: Record<string, Observation[]>) => extractFinancials(facts({
+    Revenues: [annual(500)], Assets: at(100), LiabilitiesAndStockholdersEquity: at(100),
+    StockholdersEquity: at(50), StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest: at(55),
+    LiabilitiesCurrent: at(15), ...extra,
+  })).linked_financials.total_liabilities;
+  expect(load({})?.value).toBe(45);
+  expect(load({ Assets: at(99) })).toBeNull();
+  expect(load({ TemporaryEquityCarryingAmount: at(3) })).toBeNull();
+  expect(load({ LiabilitiesCurrent: at(60) })).toBeNull();
+  expect(load({ Liabilities: at(40) })?.tag).toBe("Liabilities");
+});

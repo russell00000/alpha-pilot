@@ -37,6 +37,9 @@ export default function ValuationCard({ v }: { v: ValuationResult }) {
         </div>
       </div>
 
+      {v.news_trigger_at && <p className="mt-3 text-xs text-muted-foreground">
+        Rechecked after company news on {new Date(v.news_trigger_at).toLocaleString()}. Reported financials may still lag the announcement.
+      </p>}
       {used.length > 0 && (
         <div className="mt-6">
           <p className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">How the blend is built</p>

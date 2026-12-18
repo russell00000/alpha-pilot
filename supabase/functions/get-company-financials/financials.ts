@@ -208,6 +208,29 @@ export function extractFinancials(raw: CompanyFacts) {
     return { ...components[0], tag: components.map(item => item.tag).join(" + "),
       value: components.reduce((sum, item) => sum + item.value, 0), components };
   };
+  // Never infer a missing component or mix different filings.
+  if (!linked_financials.total_liabilities && aligned("LiabilitiesCurrent") && aligned("LiabilitiesNoncurrent")) {
+    linked_financials.total_liabilities = sumAligned(["LiabilitiesCurrent", "LiabilitiesNoncurrent"]);
+    linked_missing_fields.splice(linked_missing_fields.indexOf("total_liabilities"), 1);
+  }
+  // Reconcile both reported sides first. Temporary equity or missing minority
+  // interests would contaminate the residual, so leave those cases unresolved.
+  if (!linked_financials.total_liabilities && latestRevenue?.accession_number) {
+    const combined = aligned("LiabilitiesAndStockholdersEquity");
+    const assets = linked_financials.total_assets, equity = linked_financials.total_equity;
+    const current = linked_financials.current_liabilities;
+    const ambiguous = Object.keys(gaap).some(tag =>
+      (/^(TemporaryEquity|Redeemable)/.test(tag) ||
+        (equity?.tag === "StockholdersEquity" && /^(MinorityInterest|NoncontrollingInterest)/.test(tag)))
+      && aligned(tag)?.val);
+    if (!ambiguous && combined && assets && equity && current && assets.value === combined.val &&
+        combined.val > 0 && current.value >= 0 && combined.val - equity.value >= current.value) {
+      const total = provenance(combined, "LiabilitiesAndStockholdersEquity");
+      linked_financials.total_liabilities = { ...total, tag: total.tag + " - " + equity.tag,
+        value: combined.val - equity.value, components: [total, equity] };
+      linked_missing_fields.splice(linked_missing_fields.indexOf("total_liabilities"), 1);
+    }
+  }
   const currentDebtTag = aligned("DebtCurrent") ? "DebtCurrent" : "LongTermDebtCurrent";
   const shortTag = ["ShortTermBorrowings", "CommercialPaper"].find(tag => aligned(tag));
   const currentTags = [currentDebtTag, "FinanceLeaseLiabilityCurrent", "OperatingLeaseLiabilityCurrent", ...(currentDebtTag !== "DebtCurrent" && shortTag ? [shortTag] : [])];
@@ -331,6 +354,7 @@ export function extractFinancials(raw: CompanyFacts) {
     fields: fieldAudits,
     ...fieldAudits,
     total_debt: { selected: financials.total_debt, tags: auditTags([...debtTags, "ShortTermBorrowings", "LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths"]) },
+    total_liabilities: { selected: linked_financials.total_liabilities, tags: auditTags(["Liabilities", "LiabilitiesCurrent", "LiabilitiesNoncurrent", "Assets", "LiabilitiesAndStockholdersEquity", ...LINKED_TAGS.total_equity]) },
     ppe: { selected: linked_financials.ppe, tags: auditTags([...LINKED_TAGS.ppe, grossTag, ...depreciationTags]) },
     current_financing: { selected: linked_financials.current_financing, tags: auditTags([...currentTags, "DebtCurrent", "LongTermDebtCurrent", "ShortTermBorrowings", "CommercialPaper"]) },
     noncurrent_financing: { selected: linked_financials.noncurrent_financing, tags: auditTags([...noncurrentTags, "DebtNoncurrent", "LongTermDebtNoncurrent"]) },
