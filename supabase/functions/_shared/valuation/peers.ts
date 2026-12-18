@@ -24,7 +24,7 @@ export const isFinancialSic = (sic: number | null | undefined) => isNum(sic) && 
 export function financialSicGate(targetSic: number, candidates: PeerCandidate[]) {
   const group = Math.floor(targetSic / 10);
   const same = candidates.filter(c => isNum(c.sic) && Math.floor(c.sic / 10) === group);
-  const widened = same.length < PEERS.min_multiples;
+  const widened = targetSic >= PEERS.bank_sic[0] && targetSic <= PEERS.bank_sic[1] && same.length < PEERS.min_multiples;
   const allowed = new Set((widened ? candidates.filter(c => isNum(c.sic) && c.sic >= PEERS.bank_sic[0] && c.sic <= PEERS.bank_sic[1]) : same).map(c => c.ticker));
   const reason = (c: PeerCandidate) => !isNum(c.sic) ? "SEC SIC code unavailable (required for financial peers)"
     : widened ? `SIC ${c.sic} outside banks (${PEERS.bank_sic[0]}–${PEERS.bank_sic[1]})` : `SIC ${c.sic} outside target industry group ${group}x`;
@@ -69,7 +69,7 @@ export function selectPeers(target: { ticker: string; market_cap: number | null;
   if (!override && !mega && peers.length < PEERS.min_multiples) {
     const wide = PEERS.mega_cap_size_band;
     for (const d of decisions) {
-      if (d.included || d.size_ratio === null || d.size_ratio < wide[0] || d.size_ratio > wide[1] || peers.length >= PEERS.min_multiples + 2) continue;
+      if ((gate && !gate.allowed.has(d.ticker)) || d.included || d.size_ratio === null || d.size_ratio < wide[0] || d.size_ratio > wide[1] || peers.length >= PEERS.min_multiples + 2) continue;
       d.included = true; d.reason = `Added: band widened to ${wide[0]}×–${wide[1]}× because fewer than ${PEERS.min_multiples} peers fit ${band[0]}×–${band[1]}×`;
       peers.push(candidates.find(c => c.ticker === d.ticker)!); widened = true;
     }

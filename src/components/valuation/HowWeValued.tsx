@@ -66,7 +66,14 @@ function MethodResult({ m, v }: { m: ValuationMethod; v: ValuationResult }) {
             : <li>Exit multiple <span className="tabular-nums text-foreground">{fmtMultiple(m.inputs.exit_multiple_base)}</span> ({m.inputs.exit_multiple_source}) · terminal value is <span className="tabular-nums text-foreground">{fmtPct(m.tv_pct)}</span> of enterprise value</li>}
         </ul>
       )}
-      {m.inputs.sub_methods && Object.values(m.inputs.sub_methods as Record<string, PeerInputs>).map((p) => <PeerChips key={p.multiple_key} p={p} source={peerSource} />)}
+      {m.inputs.components?.length > 0 && <div className="space-y-1">
+        <p>Peer blend · {m.inputs.profile}</p>
+        {m.inputs.components.map((part: {label: string; weight: number; value: number}) =>
+          <div className="flex flex-wrap justify-between gap-2 tabular-nums" key={part.label}>
+            <span>{part.label}</span><span>{fmtPct(part.weight, 1)} · {fmtPerShare(part.value)}</span>
+          </div>)}
+      </div>}
+      {m.inputs.sub_methods && Object.values(m.inputs.sub_methods as Record<string, PeerInputs | null>).filter((p): p is PeerInputs => !!p && Array.isArray(p.peers)).map((p) => <PeerChips key={p.multiple_key} p={p} source={peerSource} />)}
       {m.inputs.peers && <PeerChips p={m.inputs as unknown as PeerInputs} source={peerSource} />}
       {m.id === "dcf_exit" && m.inputs.peer_ev_ebitda && <PeerChips p={m.inputs.peer_ev_ebitda} source={peerSource} />}
     </div>

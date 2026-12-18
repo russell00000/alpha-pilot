@@ -37,8 +37,8 @@ describe("classification precedence", () => {
     const m = buildValuation(input({ sic: 3674, years: memory, peers: mid, target: { eps_ttm: 74, forward_eps: 150, bvps: 100, ebitda_ttm: 108, sales_ttm: 133, ffo_per_share: null, mid_cycle_ebitda: 36, mid_cycle_eps: 4 } }));
     const rel = m.methods.find(x => x.id === "relative_peers")!;
     expect(String(rel.inputs.pe_basis)).toContain("mid-cycle");
-    // P/E (mid-cycle EPS 4 × peers' 7-year median 11.5) and EV/EBITDA (mid-cycle 36 × 7.5) averaged.
-    expect(rel.value_per_share).toBeCloseTo((4 * 11.5 + (36 * 7.5 - 50) / 10) / 2, 9);
+    // P/E (mid-cycle EPS 4 × peers' 7-year median 11.5) and EV/EBITDA (mid-cycle 36 × 7.5) weighted 35/65.
+    expect(rel.value_per_share).toBeCloseTo(0.35 * 4 * 11.5 + 0.65 * (36 * 7.5 - 50) / 10, 9);
   });
 });
 

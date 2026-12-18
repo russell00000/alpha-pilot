@@ -4,7 +4,9 @@
 export type CompanyType = "financial" | "reit" | "stable_compounder" | "high_growth" | "unprofitable_growth" | "cyclical" | "mature";
 export type MethodId = "dcf_gordon" | "dcf_exit" | "peer_comps" | "forward_multiples" | "ev_ebitda" | "ev_sales" | "pb" | "pe" | "p_ffo" | "relative_peers" | "own_history" | "forward_exit";
 
+export const MODEL_VERSION = "valuation-v5.0";
 export const CLASSIFICATION = {
+  commodity_sics: [1311, 2911] as readonly number[],
   /** Annual fiscal years used for classification metrics. */
   lookback_years: 5,
   /** Minimum annual revenue years needed before rule-based classification applies. */
@@ -41,23 +43,23 @@ export const CLASSIFICATION = {
 } as const;
 
 /**
- * Default method weights by company type (v4: peer comparables + exit multiples).
+ * Default method weights by company type (v5: peer comparables + exit multiples).
  * Fair value comes from what the market pays for comparable companies:
- *  - relative_peers: peer multiples (forward P/E carries half the blend, then EV/EBITDA, EV/Sales, P/FCF);
+ *  - relative_peers: peer multiples (profile-specific earnings, enterprise and cash flow weights);
  *  - forward_exit: analysts' next-year EPS rolled one more year at a faded implied growth rate, priced at the
  *    peers' forward P/E (the exit multiple) and discounted one year at the cost of equity;
  *  - dcf_exit: DCF whose terminal value is the peers' EV/EBITDA (an exit multiple, never the company's own).
  * The Gordon-growth DCF and own-history multiples are cross-checks (weight 0): shown, never moving fair value.
- * Cyclicals: peers are mid-cycle × through-cycle; forward_exit adds the current-cycle view on the same footing.
+ * Cyclicals: peers are mid-cycle × through-cycle; forward_exit is a zero-weight check.
  */
 export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, number>>> = {
-  stable_compounder: { relative_peers: 0.55, forward_exit: 0.3, dcf_exit: 0.15, dcf_gordon: 0, own_history: 0 },
-  mature: { relative_peers: 0.55, forward_exit: 0.3, dcf_exit: 0.15, dcf_gordon: 0, own_history: 0 },
-  high_growth: { relative_peers: 0.5, forward_exit: 0.4, dcf_exit: 0.1, dcf_gordon: 0, own_history: 0 },
-  cyclical: { relative_peers: 0.45, forward_exit: 0.3, dcf_exit: 0.25, dcf_gordon: 0, own_history: 0 },
-  unprofitable_growth: { ev_sales: 0.6, own_history: 0.4 },
+  stable_compounder: { relative_peers: 0.70, forward_exit: 0.15, dcf_exit: 0.15, dcf_gordon: 0, own_history: 0 },
+  mature: { relative_peers: 0.70, forward_exit: 0.15, dcf_exit: 0.15, dcf_gordon: 0, own_history: 0 },
+  high_growth: { relative_peers: 0.70, forward_exit: 0.20, dcf_exit: 0.1, dcf_gordon: 0, own_history: 0 },
+  cyclical: { relative_peers: 0.80, forward_exit: 0, dcf_exit: 0.20, dcf_gordon: 0, own_history: 0 },
+  unprofitable_growth: { ev_sales: 0.8, own_history: 0.2 },
   // Financials and REITs keep their peer methods; own history is a small anchor.
-  financial: { pb: 0.45, pe: 0.45, own_history: 0.1 },
+  financial: { pb: 0.60, pe: 0.30, own_history: 0.1 },
   reit: { p_ffo: 0.55, pb: 0.25, own_history: 0.2 },
 };
 /** Forward exit-multiple method. */
@@ -119,9 +121,15 @@ export const RELATIVE = {
    *  through-cycle numbers alone. Off by default: turn on only after a live panel run confirms peers' current
    *  multiples are compressed at the peak (otherwise peak earnings × rich multiples can return). */
   cyclical_blend_current: false,
-  /** Share of the peer blend carried by forward P/E when it is used (the only forward-looking peer multiple on the
-   *  current data plan); the trailing sub-multiples split the rest equally. */
-  forward_pe_blend_weight: 0.5,
+  // FIN 550 Module 3. Relative weights normalized over usable components.
+  leverage_cutoff: 3, // net claims / EBITDA, a leverage proxy
+  mix: {
+    stable: { earnings: 60, enterprise: 25, cash: 15, sales: 0 },
+    growth: { earnings: 50, enterprise: 35, cash: 15, sales: 0 },
+    leveraged: { earnings: 20, enterprise: 65, cash: 15, sales: 0 },
+    cycle: { earnings: 35, enterprise: 65, cash: 0, sales: 0 },
+    loss: { earnings: 0, enterprise: 0, cash: 0, sales: 100 },
+  },
 } as const;
 
 /** Equity risk premium: Damodaran's monthly implied S&P 500 ERP, cached; flat fallback with a warning. */

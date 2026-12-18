@@ -1,4 +1,5 @@
-import type { CompanyType } from "../_shared/valuation/config.ts";
+import { materialSince } from "../_shared/valuation/events.ts";
+import { MODEL_VERSION, type CompanyType } from "../_shared/valuation/config.ts";
 import { curatedPeersFor } from "../_shared/valuation/curated-peers.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { toPublicValuation } from "../_shared/valuation/public.ts";
@@ -100,11 +101,26 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: "valuation-v3.0", ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const inputs_hash = await sha256(JSON.stringify({ v: MODEL_VERSION, ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    let eventTime: number | null = null;
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
       if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
-        return reply(await shape({ ...cached.result, cache: { hit: true, as_of: cached.as_of, inputs_hash } }));
+        const since = Date.parse(cached.as_of), now = Date.now();
+        let newsStatus = "cooldown";
+        if (now - since >= 10 * 60_000) {
+          const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+          try {
+            const news = await finnhub("company-news?symbol=" + encodeURIComponent(ticker) + "&from=" + day(since) + "&to=" + day(now));
+            newsStatus = Array.isArray(news.data) ? "checked" : "unavailable";
+            eventTime = materialSince(news.data, ticker, since, now);
+          } catch (error) {
+            if (error instanceof DataTimeoutError) throw error;
+            newsStatus = "unavailable";
+            console.warn("Valuation news check unavailable", ticker);
+          }
+        }
+        if (eventTime === null) return reply(await shape({ ...cached.result, cache: { hit: true, as_of: cached.as_of, inputs_hash, newsStatus } }));
       }
     }
 
@@ -277,6 +293,7 @@ Deno.serve(async (req) => {
     const ev = isNum(m.enterpriseValue) ? m.enterpriseValue * 1e6 : null;
     const reitFfo = type === "reit" ? ffo(financials) : null;
     const target = {
+      fcf_per_share_ttm: pos(m.pfcfShareTTM) ? price / m.pfcfShareTTM : null,
       eps_ttm: num(m.epsTTM), forward_eps: pos(m.forwardPE) ? price / m.forwardPE : null,
       bvps: num(m.bookValuePerShareQuarterly ?? m.bookValuePerShareAnnual),
       ebitda_ttm: ev && pos(m.evEbitdaTTM) ? ev / m.evEbitdaTTM : null, sales_ttm: ev && pos(m.evRevenueTTM) ? ev / m.evRevenueTTM : null,
@@ -328,6 +345,7 @@ Deno.serve(async (req) => {
       equity_risk_premium: { rate: erp.rate, as_of: erp.as_of, source: erp.source, fallback: erp.fallback },
       risk_free_rate: treasury?.rate ?? null,
       target_inputs_source: {
+        fcf_per_share_ttm: "Price ÷ Finnhub TTM price/FCF",
         revenue_growth: "Finnhub revenue growth TTM YoY (same source as peers)", ebit_margin: "Finnhub operating margin TTM (same source as peers)", eps_ttm: "Finnhub epsTTM", forward_eps: "price ÷ Finnhub forwardPE", bvps: "Finnhub book value per share (latest quarter)",
         ebitda_ttm: "Finnhub enterprise value ÷ EV/EBITDA TTM", sales_ttm: "Finnhub enterprise value ÷ EV/Revenue TTM",
         ffo_per_share: "SEC: (net income + D&A − real-estate sale gains) ÷ diluted shares", mid_cycle_ebitda: "SEC: average EBIT margin × latest revenue + latest D&A",
@@ -350,7 +368,7 @@ Deno.serve(async (req) => {
         { name: "Finnhub annual metric series", used_for: "Own-history multiples and peers' through-cycle multiples", as_of },
       ],
     });
-    const full = { ...result, risk_free_rate };
+    const full = { ...result, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };
     const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: full });
     if (result.review.required) {
       const { data: prior } = await db.from("valuation_reviews").select("status,approved_fair_value").eq("ticker", ticker).maybeSingle();

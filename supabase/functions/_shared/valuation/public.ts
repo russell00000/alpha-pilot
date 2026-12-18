@@ -16,7 +16,7 @@ export function toPublicValuation(full: Record<string, any>): Record<string, any
       verdict: { label: UNDER_REVIEW, upside: null, confidence: null, text: UNDER_REVIEW },
       confidence: { level: null, reasons: [], metrics: {} }, risk: { label: full.risk?.label ?? null, beta: null, volatility_1y: null, reasons: [] },
       analyst: full.analyst, dcf_model: null, reverse_dcf: null, peers: { tickers: [], notes: [] }, risk_free_rate: null, warnings: [],
-      review: { status: "pending" }, cache: full.cache ? { hit: full.cache.hit, as_of: full.cache.as_of } : undefined, model_private: true };
+      review: { status: "pending" }, cache: full.cache ? { hit: full.cache.hit, as_of: full.cache.as_of, newsStatus: full.cache.newsStatus } : undefined, model_private: true };
   }
   const m = full.classification?.metrics ?? {};
   const scenarios = Object.fromEntries(Object.entries(full.scenarios ?? {}).map(([name, s]: [string, any]) => {
@@ -30,13 +30,14 @@ export function toPublicValuation(full: Record<string, any>): Record<string, any
   return {
     ticker: full.ticker, company_name: full.company_name ?? null, as_of: full.as_of,
     price: full.price,
-    classification: { type: full.classification?.type, rule: "", flags: full.classification?.flags ?? [], flags: full.classification?.flags ?? [], sic_description: full.classification?.sic_description ?? null,
+    classification: { type: full.classification?.type, rule: "", flags: full.classification?.flags ?? [], sic_description: full.classification?.sic_description ?? null,
       metrics: { revenue_cagr: num(m.revenue_cagr), latest_growth: num(m.latest_growth), margin_std: num(m.margin_std), years_used: num(m.years_used),
         latest_ebit: m.latest_ebit == null ? null : (m.latest_ebit > 0 ? 1 : -1) } },
     weights: { defaults: {}, normalized: full.weights?.normalized ?? {}, available_share: full.weights?.available_share ?? null, renormalization_notes: [] },
     methods: (full.methods ?? []).map((x: any) => ({ id: x.id, label: x.label, status: x.status, default_weight: x.default_weight, weight: x.weight,
       value_per_share: x.value_per_share ?? null, reason: x.status === "used" ? null : (x.status === "flagged" ? "Failed an internal sanity check, so it carries no weight." : "Not enough data for this method."),
       inputs: {}, scenarios: x.scenarios ?? {}, tv_pct: null })),
+    news_trigger_at: full.news_trigger_at ?? null,
     fair_value: full.fair_value ?? null, upside: full.upside ?? null,
     scenarios, probability_weighted_value: full.probability_weighted_value ?? null, probability_weights: full.probability_weights ?? {},
     verdict: { label: full.verdict?.label, upside: full.verdict?.upside ?? null, confidence: full.verdict?.confidence, text: full.verdict?.text ?? "" },
@@ -49,7 +50,7 @@ export function toPublicValuation(full: Record<string, any>): Record<string, any
     peers: { tickers: full.peers?.tickers ?? [], notes: [] },
     risk_free_rate: null,
     warnings: [],
-    cache: full.cache ? { hit: full.cache.hit, as_of: full.cache.as_of } : undefined,
+    cache: full.cache ? { hit: full.cache.hit, as_of: full.cache.as_of, newsStatus: full.cache.newsStatus } : undefined,
     review: full.review?.required ? { status: "approved" } : null,
     equity_risk_premium: full.equity_risk_premium ? { rate: num(full.equity_risk_premium.rate), as_of: full.equity_risk_premium.as_of ?? null } : null,
     model_private: true,

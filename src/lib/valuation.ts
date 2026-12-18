@@ -26,6 +26,7 @@ export interface DcfModel {
   model_notes: string[];
 }
 export interface ValuationResult {
+  news_trigger_at?: string | null;
   ticker: string; company_name: string | null; as_of: string;
   price: { value: number; as_of: string | null; source: string };
   classification: { type: string; rule: string; metrics: Record<string, any>; sic_description?: string | null; flags?: string[]; hysteresis?: { note: string; held: boolean } | null };
@@ -62,6 +63,8 @@ export function useValuation(ticker: string | undefined, enabled = true) {
     queryKey: ["valuation", ticker],
     enabled: Boolean(ticker) && enabled,
     staleTime: 10 * 60 * 1000,
+    refetchInterval: query => query.state.error instanceof ValuationError && query.state.error.kind === "signin" ? false : 15 * 60 * 1000,
+    refetchIntervalInBackground: false,
     retry: false,
     queryFn: async (): Promise<ValuationResult> => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -83,15 +86,18 @@ export const TYPE_LABELS: Record<string, string> = {
   cyclical: "Cyclical company", mature: "Mature company", financial: "Financial institution", reit: "Real estate investment trust (REIT)",
 };
 export const TYPE_MEANING: Record<string, string> = {
-  stable_compounder: "Steady growth and margins make cash flows predictable, so a discounted cash flow (DCF) model leads, checked against peer multiples.",
-  mature: "A settled business: we lean on a DCF and check it against peers.",
+  stable_compounder: "Peer earnings multiples lead for steady businesses. A discounted cash flow model provides a secondary check.",
+  mature: "We start with peer multiples and use DCF as a secondary check.",
   high_growth: "Five-year projections and terminal value dominate a DCF for fast growers, so forward multiples versus peers lead and the DCF is a lower-weight cross-check.",
-  unprofitable_growth: "With negative earnings or cash flow, profit-based methods don't work; we use EV/Sales only and cap confidence at Low.",
+  unprofitable_growth: "With negative earnings or cash flow, profit-based methods don't work; we prioritize peer EV/Sales and check historical multiples.",
   cyclical: "Profits swing with the cycle, so we use average (mid-cycle) margins in the DCF and EV/EBITDA on mid-cycle EBITDA.",
   financial: "For banks, debt is raw material rather than financing, so free-cash-flow DCF doesn't apply. We value it on book value (P/B) and earnings (P/E) against bank peers.",
   reit: "REITs pay out most earnings and report large non-cash depreciation, so a free-cash-flow DCF misleads. We use price to funds from operations (P/FFO) and P/B against REIT peers.",
 };
 export const METHOD_FORMULAS: Record<string, string> = {
+  relative_peers: "Peer multiples applied to matching metrics. Enterprise values are converted to equity before dividing by shares.",
+  forward_exit: "Projected second-year earnings per share times peer forward P/E, discounted one year.",
+  own_history: "The company's past multiples applied to comparable fundamentals.",
   dcf_gordon: "Value = Σ FCFₜ/(1+WACC)ᵗ + [FCF₅ × (1+g)/(WACC − g)]/(1+WACC)⁵, then + cash + investments − debt − preferred − NCI, ÷ diluted shares.",
   dcf_exit: "Same 5-year FCFs; terminal value = peer median EV/EBITDA × year-5 EBITDA, discounted 5 years, then the equity bridge ÷ diluted shares.",
   peer_comps: "Average of: peer median P/E × trailing EPS, and (peer median EV/EBITDA × EBITDA − net debt and other claims) ÷ diluted shares.",
@@ -102,7 +108,7 @@ export const METHOD_FORMULAS: Record<string, string> = {
   pe: "Peer median P/E × trailing EPS.",
   p_ffo: "Peer median price/FFO × FFO per share (FFO = net income + D&A − gains on property sales).",
 };
-export const MULTIPLE_LABELS: Record<string, string> = { pe_ttm: "P/E", forward_pe: "Forward P/E", ev_ebitda: "EV/EBITDA", ev_sales: "EV/Sales", pb: "P/B", p_ffo: "P/FFO" };
+export const MULTIPLE_LABELS: Record<string, string> = { pe_mid: "Mid-cycle P/E", ev_ebitda_mid: "Mid-cycle EV/EBITDA", p_fcf: "Trailing P/FCF", pe_ttm: "P/E", forward_pe: "Forward P/E", ev_ebitda: "EV/EBITDA", ev_sales: "EV/Sales", pb: "P/B", p_ffo: "P/FFO" };
 
 export interface BetaDetail {
   used: "blume_adjusted" | "bottom_up"; value: number; reason: string;
