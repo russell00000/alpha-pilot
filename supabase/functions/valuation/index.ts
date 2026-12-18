@@ -6,6 +6,7 @@ import { toPublicValuation } from "../_shared/valuation/public.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { boundedFetch, DataTimeoutError, TEMPORARY_DATA_MESSAGE } from "../_shared/bounded-fetch.ts";
+import { createFinnhubClient, FinnhubRateLimitError } from "../_shared/finnhub-client.ts";
 import { createTreasuryLoader, TREASURY_STALE_BUSINESS_DAYS } from "../_shared/dcf/treasury-cache.ts";
 import type { DcfData, FinancialValue } from "../_shared/dcf/math.ts";
 import { buildValuation, type PeerMetrics } from "../_shared/valuation/engine.ts";
@@ -26,12 +27,9 @@ const Body = z.object({ ticker: z.string().trim().min(1).max(15).regex(/^[A-Za-z
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status,
   headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
-const finnhub = async (path: string) => {
-  const r = await boundedFetch(`${FINNHUB}/${path}${path.includes("?") ? "&" : "?"}token=${KEY}`);
-  if (r.status === 403 || r.status === 401) { await r.body?.cancel(); return { forbidden: true as const, data: null }; }
-  if (!r.ok) { await r.body?.cancel(); throw new Error(`Finnhub ${r.status}`); }
-  return { forbidden: false as const, data: await r.json() };
-};
+// Cached, rate-limit-aware Finnhub client (module scope, so warm isolates reuse peer data between requests).
+const finnhubClient = createFinnhubClient({ key: KEY, base: FINNHUB, transport: boundedFetch });
+const finnhub = (path: string) => finnhubClient.get(path);
 const pool = async <T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>) => {
   const out: R[] = [];
   for (let i = 0; i < items.length; i += limit) out.push(...await Promise.all(items.slice(i, i + limit).map(fn)));
@@ -381,7 +379,7 @@ Deno.serve(async (req) => {
   } catch (error) {
     const status = (error as { status?: number }).status;
     if (status && status >= 400 && status < 500) return reply({ error: (error as Error).message }, status);
-    if (error instanceof Error && /\b429\b/.test(error.message)) return reply({ error: "Market data is busy right now. Try again in a minute." }, 503);
+    if (error instanceof FinnhubRateLimitError || (error instanceof Error && /\b429\b/.test(error.message))) return reply({ error: "Market data is busy right now. Try again in a minute." }, 503);
     return reply({ error: error instanceof DataTimeoutError ? TEMPORARY_DATA_MESSAGE : error instanceof Error ? error.message : "Valuation unavailable." }, 503);
   }
 });
