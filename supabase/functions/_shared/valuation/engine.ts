@@ -487,8 +487,31 @@ export function buildValuation(input: ValuationInput) {
   // The forward exit prices year-two earnings at the end of year one.
   // Reuse only an accepted method. Check this horizon independently of spot fair value.
   const exit = methods.find(m => m.id === (projection ? projectedMethod : "forward_exit") && m.status === "used" && m.weight > 0);
-  const candidate = projection && exit ? projection.exit : exit && g2 !== null && isNum(t.forward_eps) && fwdPeMult
+  const peerExit = projection && exit ? projection.exit : exit && g2 !== null && isNum(t.forward_eps) && fwdPeMult
     ? t.forward_eps * (1 + g2) * fwdPeMult.base : null;
+  // At the target date, today's next twelve months have become trailing results.
+  // Never apply a trailing multiple to year-two EBITDA or adjusted EPS.
+  const historyExit = (() => {
+    const ebitda = projection?.forecast.ebitda?.now;
+    if (!projection || projectedMethod !== "relative_peers" || !exit || !isNum(peerExit) || peerExit <= 0 ||
+        projection.basisConflict || !isNum(ebitda) || ebitda <= 0 || !shares || shares <= 0 ||
+        netClaims === null || !isNum(histCagr) || histNotComparable ||
+        !methods.some(m => m.id === "own_history" && m.status === "used")) return null;
+    const h = historyStats(input.own_history?.ev_ebitda, histYears, ranges.ev_ebitda);
+    if (!isNum(h.median)) return null;
+    const dates = h.values.map(x => Date.parse(x.period));
+    const age = (Date.parse(input.as_of) - dates[0]) / 86400000;
+    if (!Number.isFinite(age) || age < 0 || age > PROJECTED.historyMaxAgeDays ||
+        dates.some((date,i) => {
+          const gap = (dates[i-1] - date) / 86400000;
+          return i > 0 && !(gap >= PROJECTED.minDays && gap <= PROJECTED.maxDays);
+        })) return null;
+    const implied = (ebitda * h.median - netClaims) / shares;
+    if (!isNum(implied) || implied <= 0 || Math.abs(implied / peerExit - 1) > REVIEW.max_gap) return null;
+    return implied;
+  })();
+  const candidate = historyExit !== null && isNum(peerExit)
+    ? peerExit * (1 - PROJECTED.history) + historyExit * PROJECTED.history : peerExit;
   const consensus = input.analyst.targets?.mean;
   const exits=projection?.parts.map(x=>x.exit)??[];
   const coverage=input.analyst.targets;
@@ -512,6 +535,7 @@ export function buildValuation(input: ValuationInput) {
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
     engine_version: MODEL_VERSION, target_revision: TARGET_REVISION, peer_target_reason,
+    target_history_weight: historyExit!==null && peer_target_12m!==null ? PROJECTED.history : 0,
     target_peers: projection?.parts.map(x=>({label:x.label,tickers:x.tickers}))??[],
     earnings_basis_conflict:projection?.basisConflict??false,
     target_basis: projectedLabel??null, large_move:peer_target_12m!==null && Math.abs(peer_target_12m/price-1)>REVIEW.max_gap, ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,

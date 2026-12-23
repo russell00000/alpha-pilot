@@ -145,10 +145,13 @@ export function project(
     if (!Number.isFinite(own) || own <= 0) return;
     const distance = quantile(kept.map((x) => x.distance), 0.5) ?? 0;
     const reliability = 1 / Math.sqrt(1 + distance / C.matchScale);
-    const peerWeight = Math.max(C.minPeerReliance, Math.min(1, s.used.length / C.fullPeerCount) * reliability);
+    // Treat mismatch as a loss of effective observations. Previously the reliability
+    // penalty reduced the final weight directly, and eight peers implied certainty.
+    const effectiveCount = s.used.length * reliability;
+    const peerWeight = Math.max(C.minPeerReliance, effectiveCount / (effectiveCount + C.priorCount));
     const normalized = kept.map((v) => v.multiple * v.factor);
     const percentile = (q: number) => quantile(normalized, q)!;
-    Object.assign(audit[key] as object, { peerWeight, normalizedMedian: percentile(0.5) });
+    Object.assign(audit[key] as object, { peerWeight, effectiveCount, normalizedMedian: percentile(0.5) });
     // An adjusted earnings forecast above implied EBITDA is a basis conflict, not
     // proof that either feed is incorrect. Reduce exposure to the flat margin proxy.
     if (key === "ev_ebitda" && w.earnings > 0 && t?.eps && shares && t.eps.exit * shares > metric.exit) {
