@@ -734,6 +734,77 @@ export type Database = {
         }
         Relationships: []
       }
+      target_checks: {
+        Row: {
+          attempted_at: string | null
+          attempts: number
+          completed_at: string | null
+          due_at: string
+          http_status: number | null
+          lease: string | null
+          sample_date: string | null
+          sample_mean: number | null
+          status: string
+          symbol: string
+          ticket: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempted_at?: string | null
+          attempts?: number
+          completed_at?: string | null
+          due_at?: string
+          http_status?: number | null
+          lease?: string | null
+          sample_date?: string | null
+          sample_mean?: number | null
+          status?: string
+          symbol: string
+          ticket?: string | null
+        }
+        Update: {
+          attempted_at?: string | null
+          attempts?: number
+          completed_at?: string | null
+          due_at?: string
+          http_status?: number | null
+          lease?: string | null
+          sample_date?: string | null
+          sample_mean?: number | null
+          status?: string
+          symbol?: string
+          ticket?: string | null
+        }
+        Relationships: []
+      }
+      target_consensus: {
+        Row: {
+          analysts: number
+          fetched_at: string
+          high: number | null
+          low: number | null
+          mean: number
+          symbol: string
+        }
+        ComputedFields: never
+        Insert: {
+          analysts: number
+          fetched_at: string
+          high?: number | null
+          low?: number | null
+          mean: number
+          symbol: string
+        }
+        Update: {
+          analysts?: number
+          fetched_at?: string
+          high?: number | null
+          low?: number | null
+          mean?: number
+          symbol?: string
+        }
+        Relationships: []
+      }
       technicals: {
         Row: {
           avg_volume: number | null
@@ -945,6 +1016,31 @@ export type Database = {
           technical_score: number | null
           volume: number | null
           volume_score: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      target_validation: {
+        Row: {
+          analysts: number | null
+          attempted_at: string | null
+          attempts: number | null
+          comparison: string | null
+          completed_at: string | null
+          consensus: number | null
+          fetched_at: string | null
+          fundamentals_updated: string | null
+          gap_pct: number | null
+          http_status: number | null
+          quote_updated: string | null
+          sample_date: string | null
+          sample_gap_pct: number | null
+          status: string | null
+          stock_analysis: number | null
+          symbol: string | null
+          target: number | null
+          valued_at: string | null
+          version: string | null
         }
         ComputedFields: never
         Relationships: []
