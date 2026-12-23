@@ -32,6 +32,7 @@ export interface ValuationResult {
   classification: { type: string; rule: string; metrics: Record<string, any>; sic_description?: string | null; flags?: string[]; hysteresis?: { note: string; held: boolean } | null };
   weights: { defaults: Record<string, number>; normalized: Record<string, number>; available_share: number; renormalization_notes: string[] };
   methods: ValuationMethod[];
+  peer_target_12m?: number | null;
   fair_value: number | null; upside: number | null;
   scenarios: Record<ScenarioName, { value: number | null; move: number | null; probability: number; assumptions: Record<string, any> }>;
   probability_weighted_value: number | null; probability_weights: Record<ScenarioName, number>;

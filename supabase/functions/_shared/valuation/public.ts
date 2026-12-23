@@ -38,7 +38,7 @@ export function toPublicValuation(full: Record<string, any>): Record<string, any
       value_per_share: x.value_per_share ?? null, reason: x.status === "used" ? null : (x.status === "flagged" ? "Failed an internal sanity check, so it carries no weight." : "Not enough data for this method."),
       inputs: {}, scenarios: x.scenarios ?? {}, tv_pct: null })),
     news_trigger_at: full.news_trigger_at ?? null,
-    fair_value: full.fair_value ?? null, upside: full.upside ?? null,
+    peer_target_12m: num(full.peer_target_12m), fair_value: full.fair_value ?? null, upside: full.upside ?? null,
     scenarios, probability_weighted_value: full.probability_weighted_value ?? null, probability_weights: full.probability_weights ?? {},
     verdict: { label: full.verdict?.label, upside: full.verdict?.upside ?? null, confidence: full.verdict?.confidence, text: full.verdict?.text ?? "" },
     confidence: { level: full.confidence?.level, reasons: full.confidence?.reasons ?? [], metrics: {
