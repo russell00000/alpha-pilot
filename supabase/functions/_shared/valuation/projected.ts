@@ -1,4 +1,6 @@
 import { PROJECTED as C } from "./config.ts";
+import { qualityFactor } from "./relative.ts";
+import { quantile } from "./stats.ts";
 import type { CompanyType } from "./config.ts";
 import type { PeerMetrics, PeerMultipleKey, PeerStats } from "./engine.ts";
 
@@ -91,6 +93,15 @@ export function project(
     p_fcf: r.marketCap && r.cash ? r.marketCap / r.cash.now : null,
   }));
   const w = C.weights[profile];
+  let basisConflict = false;
+  const attributes = (r: (typeof rows)[number]) => ({
+    growth: r.sales ? r.sales.exit / r.sales.now - 1 : null,
+    margin: r.ebitda && r.revenue && r.revenue > 0 ? r.ebitda / r.revenue : null,
+    cash: r.fcf !== null && r.revenue && r.revenue > 0 ? r.fcf / r.revenue : null,
+  });
+  const company = attributes(t);
+  const benchmarks = new Map(peers.map((p) => [p.ticker, attributes(p)]));
+  const audit: Record<string, unknown> = {};
   const parts: {
     label: string;
     weight: number;
@@ -101,6 +112,7 @@ export function project(
     median: number;
     applied: number;
     count: number;
+    tickers: string[];
   }[] = [];
   const evBridge = input.net_claims, shares = input.diluted_shares;
   function add(label: string, key: PeerMultipleKey, metric: { now: number; exit: number } | null, weight: number) {
@@ -108,14 +120,44 @@ export function project(
     const enterprise = key !== "forward_pe" && key !== "p_fcf";
     if (enterprise && (evBridge == null || !shares || shares <= 0)) return;
     const s = stats(mult, key);
+    // Apply outlier fences before estimating differences in operating quality.
+    const observations = s.values.map((v) => {
+      const p = benchmarks.get(v.ticker)!;
+      if (!v.included || profile === "financial") return { ...v, factor: 1, distance: 0 };
+      const gaps = (["growth", "margin", "cash"] as const).flatMap((k) => {
+        const x = company[k], y = p[k];
+        return x === null || y === null ? [] : [Math.min(1, Math.abs(x - y))];
+      });
+      const distance = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : C.matchScale;
+      // For capital-light issuers, EBITDA margin is not cash conversion.
+      const factor = qualityFactor(key, company, p) ?? 1;
+      return { ...v, factor, distance };
+    });
+    const kept = observations.filter((x) => x.included);
+    audit[key] = {
+      observations,
+      missing: input.peers.filter((p) => !observations.some((x) => x.ticker === p.ticker)).map((p) => p.ticker),
+    };
     if (s.median === null || s.p25 === null || s.p75 === null) return;
     const price = (m: number, x: number) => enterprise ? (m * x - evBridge!) / shares! : m * x;
     // In thin baskets preserve part of the issuer premium or discount, symmetrically.
     const own = (enterprise ? input.price * shares! + evBridge! : input.price) / metric.now;
     if (!Number.isFinite(own) || own <= 0) return;
-    const peerWeight = Math.min(1, s.used.length / C.fullPeerCount);
+    const distance = quantile(kept.map((x) => x.distance), 0.5) ?? 0;
+    const reliability = 1 / Math.sqrt(1 + distance / C.matchScale);
+    const peerWeight = Math.max(C.minPeerReliance, Math.min(1, s.used.length / C.fullPeerCount) * reliability);
+    const normalized = kept.map((v) => v.multiple * v.factor);
+    const percentile = (q: number) => quantile(normalized, q)!;
+    Object.assign(audit[key] as object, { peerWeight, normalizedMedian: percentile(0.5) });
+    // An adjusted earnings forecast above implied EBITDA is a basis conflict, not
+    // proof that either feed is incorrect. Reduce exposure to the flat margin proxy.
+    if (key === "ev_ebitda" && w.earnings > 0 && t?.eps && shares && t.eps.exit * shares > metric.exit) {
+      weight *= C.basisConflictWeight;
+      basisConflict = true;
+      Object.assign(audit[key] as object, { basisConflict: true });
+    }
     const adjust = (m: number) => m ** peerWeight * own ** (1 - peerWeight);
-    const applied = adjust(s.median);
+    const applied = adjust(percentile(0.5));
     const base = price(applied, metric.now), exit = price(applied, metric.exit);
     if (!Number.isFinite(base + exit) || base <= 0 || exit <= 0) return;
     parts.push({
@@ -123,11 +165,12 @@ export function project(
       weight,
       base,
       exit,
-      bear: price(adjust(s.p25), metric.now),
-      bull: price(adjust(s.p75), metric.now),
+      bear: price(adjust(percentile(0.25)), metric.now),
+      bull: price(adjust(percentile(0.75)), metric.now),
       median: s.median,
       applied,
       count: s.used.length,
+      tickers: kept.map((x) => x.ticker).sort(),
     });
   }
   add("Forward EV/EBITDA", "ev_ebitda", t.ebitdaForecast, w.enterprise);
@@ -141,6 +184,9 @@ export function project(
   const value = (key: "base" | "bear" | "bull" | "exit") => parts.reduce((v, x) => v + x.weight * x[key] / sum, 0);
   return {
     profile,
+    audit,
+    basisConflict: basisConflict && parts.some((x) => x.label === "Forward P/E") &&
+      parts.some((x) => x.label === "Forward EV/EBITDA"),
     parts,
     base: value("base"),
     exit: value("exit"),

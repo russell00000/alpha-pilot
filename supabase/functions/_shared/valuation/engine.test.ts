@@ -369,6 +369,27 @@ describe("calendarized forward comparables", () => {
     expect(component[0].weight).toBeCloseTo(4/7,8);
     expect(component[0].median).toBe(10.5);
   });
+  test("a conflict between adjusted EPS and projected EBITDA reduces only the enterprise weight",()=>{
+    const v=buildValuation(baseInput({forecasts:[{...panel[0],eps1:11},...panel.slice(1)]}));
+    expect(v.earnings_basis_conflict).toBe(true);
+    const parts=v.methods.find(m=>m.id==="relative_peers")!.inputs.components as {weight:number}[];
+    expect(parts[0].weight).toBeCloseTo(0.4,8);
+    expect(parts[1].weight).toBeCloseTo(0.6,8);
+  });
+  test("uses only eligible peers per metric and records a missing forecast",()=>{
+    const extra={...row("Z"),eps1:null};
+    const v=buildValuation(baseInput({peers:[...baseInput().peers,{ticker:"Z",market_cap:1}],forecasts:[...panel,extra]}));
+    expect(v.target_peers[0].tickers).toEqual(["A","B","C","D","Z"]);
+    expect(v.target_peers[1].tickers).toEqual(["A","B","C","D"]);
+    expect(v.earnings_basis_conflict).toBe(false);
+  });
+  test("forecast mismatch reduces reliance on otherwise identical peer multiples",()=>{
+    const reliance=(forecasts:Forecast[])=>{
+      const r=buildValuation(baseInput({forecasts})).methods.find(m=>m.id==="relative_peers")!;
+      return (r.inputs.peer_audit as {forward_pe:{peerWeight:number}}).forward_pe.peerWeight;
+    };
+    expect(reliance(panel)).toBeGreaterThan(reliance([{...panel[0],sales1:750},...panel.slice(1)]));
+  });
   test("never double-count a ticker or fill a peer gap with the issuer",()=>{
     expect(buildValuation(baseInput({forecasts:[...panel.slice(0,4),panel[1],panel[0]]})).target_basis).toBeNull();
   });

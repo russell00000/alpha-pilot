@@ -367,7 +367,7 @@ export function buildValuation(input: ValuationInput) {
   const projectedLabel = projection?.parts.map(x=>x.label).join(" + ");
   if (projection) builders[projectedMethod] = {
     run: n => projection[n],
-    inputs: { profile: projection.profile, basis: projectedLabel, forecast: projection.forecast,
+    inputs: { profile: projection.profile, basis: projectedLabel, peer_audit: projection.audit, forecast: projection.forecast,
       components: projection.parts.map(x=>({...x,value:x.base,weight:x.weight/projection.parts.reduce((a,b)=>a+b.weight,0)})),
       net_claims: netClaims, diluted_shares: shares }
   };
@@ -512,6 +512,8 @@ export function buildValuation(input: ValuationInput) {
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
     engine_version: MODEL_VERSION, target_revision: TARGET_REVISION, peer_target_reason,
+    target_peers: projection?.parts.map(x=>({label:x.label,tickers:x.tickers}))??[],
+    earnings_basis_conflict:projection?.basisConflict??false,
     target_basis: projectedLabel??null, large_move:peer_target_12m!==null && Math.abs(peer_target_12m/price-1)>REVIEW.max_gap, ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
     price: { value: price, as_of: input.price_as_of, source: input.price_source },
     classification: { ...classification, sic_description: input.sic_description },

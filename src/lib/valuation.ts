@@ -32,6 +32,8 @@ export interface ValuationResult {
   classification: { type: string; rule: string; metrics: Record<string, any>; sic_description?: string | null; flags?: string[]; hysteresis?: { note: string; held: boolean } | null };
   weights: { defaults: Record<string, number>; normalized: Record<string, number>; available_share: number; renormalization_notes: string[] };
   methods: ValuationMethod[];
+  target_peers?: {label:string;tickers:string[]}[];
+  earnings_basis_conflict?: boolean;
   target_basis?: string | null;
   large_move?: boolean;
   peer_target_reason?: string | null;
