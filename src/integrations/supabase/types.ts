@@ -1047,6 +1047,10 @@ export type Database = {
       }
     }
     Functions: {
+      dispatch_target_check: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
