@@ -1,4 +1,4 @@
-import { MODEL_VERSION } from "./config.ts";
+import { MODEL_VERSION, TARGET_REVISION } from "./config.ts";
 import { ANALYST_TARGETS_UNAVAILABLE, CONFIDENCE, DEFAULT_WEIGHTS, ERP, FORWARD_EXIT, PEERS, RELATIVE, RELATIVE_METHODS, REVIEW, RISK, SCENARIOS, SCENARIO_PROBABILITIES, VERDICT,
   type CompanyType, type MethodId, type ScenarioName, type ScenarioSpec } from "./config.ts";
 import { classifyWithHysteresis, type Classification, type YearRow } from "./classify.ts";
@@ -211,6 +211,18 @@ export function buildValuation(input: ValuationInput) {
   };
   const peerMult = (key: PeerMultipleKey, regress: boolean, basis: string): Mult | null => {
     const a = adjusted(key, regress);
+    // Keep comparability screens on unmodified data. Estimate a partial repricing
+    // in log space, preserving reciprocal symmetry for premiums and discounts.
+    if (a && key === "forward_pe" && regress && useForwardPe && ownFwdPe !== null
+        && type !== "financial" && type !== "reit") {
+      const w = FORWARD_EXIT.peer_log_weight;
+      const blendPE = (multiple: number) => ownFwdPe ** (1 - w) * multiple ** w;
+      const base = blendPE(a.multiple);
+      return { bear: blendPE(a.p25), base, bull: blendPE(a.p75),
+        info: { multiple_key: key, basis, adjustment: a.basis, adjustment_note: a.reason,
+          fit: a.fit, median: a.median, adjusted_peer_pe: a.multiple, own_forward_pe: ownFwdPe,
+          peer_log_weight: w, applied_multiple: base, peers: stats[key].values } };
+    }
     return a ? { bear: a.p25, base: a.multiple, bull: a.p75, info: { multiple_key: key, basis, adjustment: a.basis, adjustment_note: a.reason, fit: a.fit, median: a.median, applied_multiple: a.multiple, peers: stats[key].values } } : null;
   };
   const apply = (mult: Mult | null, missing: string, metric: number | null, metricName: string, ev: boolean) => (name: ScenarioName) => {
@@ -231,7 +243,7 @@ export function buildValuation(input: ValuationInput) {
   const [fwdLo, fwdHi] = FORWARD_EXIT.own_vs_peer_forward_pe;
   const fwdNotComparable = fwdPeRatio !== null && (fwdPeRatio < fwdLo || fwdPeRatio > fwdHi);
   const useForwardPe = !fwdNotComparable && !midCycle && !fwdBlocked && isNum(t.forward_eps) && t.forward_eps > 0 && stats.forward_pe.median !== null;
-  const peBasis = midCycle ? (RELATIVE.cyclical_blend_current ? "cyclical blend: half mid-cycle (company mid-cycle EPS × peers' 7-year median P/E), half current (TTM EPS × peers' TTM P/E)" : "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)") : useForwardPe ? "forward on both sides (next-twelve-months EPS estimate × peers' forward P/E)"
+  const peBasis = midCycle ? (RELATIVE.cyclical_blend_current ? "cyclical blend: half mid-cycle (company mid-cycle EPS × peers' 7-year median P/E), half current (TTM EPS × peers' TTM P/E)" : "mid-cycle (company mid-cycle EPS × peers' 7-year median P/E)") : useForwardPe ? "forward on both sides (next-twelve-months EPS estimate × blended company and peer forward P/E)"
     : `trailing on both sides (company TTM EPS × peers' TTM P/E)${fwdBlocked ? `; forward EPS is ${fwdRatio!.toFixed(1)}× trailing (limit ${SANITY.forward_vs_trailing_eps_max}×), so forward P/E is not used` : fwdNotComparable ? "; forward P/E outside peer comparability band" : "; forward estimates unavailable for the company or peers"}`;
   const peMult = midCycle ? peerMult("pe_mid", false, peBasis) : peerMult(useForwardPe ? "forward_pe" : "pe_ttm", true, peBasis);
   const evMult = midCycle ? peerMult("ev_ebitda_mid", false, "mid-cycle (company mid-cycle EBITDA × peers' 7-year median EV/EBITDA)") : peerMult("ev_ebitda", true, "trailing on both sides (forward EBITDA estimates not available on current data plan)");
@@ -312,7 +324,7 @@ export function buildValuation(input: ValuationInput) {
     },
     inputs: { forward_eps: t.forward_eps, trailing_eps: t.eps_ttm, implied_growth: impliedG, own_forward_pe: ownFwdPe, peer_forward_pe_median: peerFwdPe, own_vs_peer_forward_pe: fwdPeRatio, year2_growth: g2, year2_growth_source: g2Source, year2_eps: isNum(t.forward_eps) && g2 !== null ? t.forward_eps * (1 + g2) : null,
       exit_multiple: fwdPeMult?.base ?? null, exit_multiple_info: fwdPeMult?.info ?? null, cost_of_equity: ke, risk_free_rate: rf, beta: keBeta, equity_risk_premium: erpRate,
-      formula: "value = next-twelve-months EPS × (1 + year-2 growth) × peers' forward P/E ÷ (1 + cost of equity)" },
+      formula: "value = next-twelve-months EPS × (1 + year-2 growth) × applied forward P/E ÷ (1 + cost of equity)" },
   };
 
   // Own-history multiples: the company's median fiscal-year multiple (25th–75th percentile for bear/bull) applied to current metrics.
@@ -469,10 +481,18 @@ export function buildValuation(input: ValuationInput) {
     && Math.abs(candidate / price - 1) <= REVIEW.max_gap
     && (!isNum(consensus) || consensus <= 0 || Math.abs(candidate / consensus - 1) <= REVIEW.max_gap)
     ? candidate : null;
+  const peer_target_reason = peer_target_12m !== null ? null
+    : capMismatch ? "Share count and market capitalization need reconciliation."
+    : !exit ? (type === "financial" || type === "reit" || midCycle
+      ? "This valuation uses a sector-specific method without a forward earnings target."
+      : "The forward earnings method did not qualify. Check the available peer and earnings data.")
+    : fair_value === null || !isNum(candidate) || candidate <= 0 ? "Insufficient data for a positive estimate."
+    : Math.abs(candidate / price - 1) > REVIEW.max_gap ? "The estimate exceeds the allowed move from the current price and is withheld for review."
+    : "The estimate differs too far from analyst consensus and is withheld for review.";
   const rec = input.analyst.recommendation;
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
-    engine_version: MODEL_VERSION, ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
+    engine_version: MODEL_VERSION, target_revision: TARGET_REVISION, peer_target_reason, ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
     price: { value: price, as_of: input.price_as_of, source: input.price_source },
     classification: { ...classification, sic_description: input.sic_description },
     weights: { defaults, normalized: norm.weights, available_share: norm.available_share, renormalization_notes },

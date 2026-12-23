@@ -63,9 +63,9 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
               ? fmtSignedPct(v.peer_target_12m / v.analyst.targets.mean - 1) : "—"}</strong></div>
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
-          The peer estimate applies comparable companies’ forward P/E to projected year-two earnings.
+          The estimate applies the geometric mean of the company’s forward P/E and its adjusted peer P/E to projected year-two earnings. It depends partly on today’s share price.
           Today’s fair value above blends the available valuation methods.
-          {v.peer_target_12m == null && " A peer estimate requires a supported earnings model, adequate data and passing review checks."}
+          {v.peer_target_12m == null && (" " + (v.peer_target_reason ?? "A peer estimate requires adequate data and passing review checks."))}
         </p>
         {v.analyst.targets && <p className="mt-2 text-xs text-muted-foreground">
           {v.analyst.source}{v.analyst.targets.count != null && ` · ${v.analyst.targets.count} analyst opinions`}

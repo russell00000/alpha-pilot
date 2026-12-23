@@ -1,5 +1,5 @@
 import { materialSince } from "../_shared/valuation/events.ts";
-import { MODEL_VERSION, type CompanyType } from "../_shared/valuation/config.ts";
+import { MODEL_VERSION, TARGET_REVISION, type CompanyType } from "../_shared/valuation/config.ts";
 import { curatedPeersFor } from "../_shared/valuation/curated-peers.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { toPublicValuation } from "../_shared/valuation/public.ts";
@@ -104,7 +104,7 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: MODEL_VERSION, ticker, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const inputs_hash = await sha256(JSON.stringify({ v: MODEL_VERSION, revision: TARGET_REVISION, ticker, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     let eventTime: number | null = null;
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
