@@ -14,6 +14,7 @@ const sections: { title: string; body: string[] }[] = [
     "Banks and financial firms are valued on earnings and book value instead of cash flow, and real-estate trusts on the cash their properties produce. For cyclical companies we pair average, mid-cycle profits with average, through-cycle valuations, never peak ones.",
   ] },
   { title: "How we blend them", body: [
+    "For eligible stocks, we assume half the gap between the company’s forward P/E and the adjusted peer multiple closes in logarithmic terms. This geometric mean retains part of a premium or discount. It makes the earnings valuation partly dependent on the market price. Analyst targets are checks, not inputs to that average.",
     "For mature companies and steady compounders, direct peer comparisons start at 70%, a discounted forward earnings estimate at 15% and exit-multiple DCF at 15%. We emphasize earnings for steady businesses and EV/EBITDA when net claims are high relative to EBITDA. For cyclical businesses, mid-cycle peer values start at 80% and DCF at 20%. If a method lacks reliable data, or fails one of our sanity checks, it is left out and the others share its weight. You can always see which methods were used, what each said, and how much each counted.",
   ] },
   { title: "Scenarios", body: [

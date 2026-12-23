@@ -63,7 +63,10 @@ export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, numbe
   reit: { p_ffo: 0.55, pb: 0.25, own_history: 0.2 },
 };
 /** Forward exit-multiple method. */
+// Patch revision participates in the cache key. Queue reports group the v5.2 series.
+export const TARGET_REVISION = "partial-pe-1";
 export const FORWARD_EXIT = {
+  peer_log_weight: 0.5,
   /** Analyst-implied next-year EPS growth (forward EPS ÷ trailing EPS − 1) is clamped to this range… */
   implied_growth_min: -0.3, implied_growth_max: 0.6,
   /** …then faded for the second year (year-2 growth = fade × implied growth)… */

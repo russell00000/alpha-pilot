@@ -263,8 +263,8 @@ describe("v4: peer comparables + forward exit multiple", () => {
     const m = r.methods.find(x => x.id === "forward_exit")!;
     expect(m.status).toBe("used");
     // implied growth 6/5 − 1 = 20%, faded × 0.6 = 12%; peers' forward P/E median 18; ke = 4% + 1.1 × 5% = 9.5%.
-    expect(m.value_per_share!).toBeCloseTo(6 * 1.12 * 18 / 1.095, 6);
-    expect(r.peer_target_12m).toBeCloseTo(6 * 1.12 * 18, 6);
+    expect(m.value_per_share!).toBeCloseTo(Math.sqrt(100 * 108) * 1.12 / 1.095, 6);
+    expect(r.peer_target_12m).toBeCloseTo(Math.sqrt(100 * 108) * 1.12, 6);
     expect(m.inputs.year2_growth).toBeCloseTo(0.12, 12);
     expect(m.scenarios.bear!).toBeLessThan(m.scenarios.base!); expect(m.scenarios.base!).toBeLessThan(m.scenarios.bull!);
   });
@@ -277,9 +277,9 @@ describe("v4: peer comparables + forward exit multiple", () => {
   test("stable earnings and enterprise multiples redistribute missing cash flow weight", () => {
     const r = buildValuation(fwd());
     const peers = r.methods.find(m => m.id === "relative_peers")!;
-    // forward P/E part: 6 × 18 = 108 (growth regression falls back to the median with < 6 peers).
+    // forward P/E part: geometric mean of spot 100 and 6 × 18 = 108 (growth regression falls back to the median with < 6 peers).
     // trailing parts: EV/EBITDA (13 × 80 − 50) / 10 = 99; EV/Sales and P/FCF have no peer data → dropped.
-    expect(peers.value_per_share!).toBeCloseTo((60 * 108 + 25 * 99) / 85, 6);
+    expect(peers.value_per_share!).toBeCloseTo((60 * Math.sqrt(100 * 108) + 25 * 99) / 85, 6);
   });
   test("growth beyond the clamp and missing cost of equity are handled", () => {
     const hot = buildValuation(fwd({ target: { ...baseInput().target, eps_ttm: 4, forward_eps: 9 } }));   // implied +125% → capped 60%, faded 36% → capped 25%
@@ -296,6 +296,22 @@ describe("v4: peer comparables + forward exit multiple", () => {
     const parts = inputs.components as {weight: number}[];
     expect(parts).toHaveLength(2);
     expect(parts[1].weight).toBeCloseTo(65 / 85, 9);
+  });
+  test("premiums and discounts converge symmetrically without using analyst targets", () => {
+    for (const price of [80, 150]) {
+      const r = buildValuation(fwd({price}));
+      const x = r.methods.find(m=>m.id==="forward_exit")!;
+      expect(x.inputs.exit_multiple).toBeCloseTo(Math.sqrt(price/6 * 18),8);
+      const other = buildValuation(fwd({price, analyst:{recommendation:null,source:"test",targets:{mean:500,low:null,high:null,count:10}}}));
+      expect(other.methods.find(m=>m.id==="forward_exit")!.inputs.exit_multiple).toBe(x.inputs.exit_multiple);
+      expect(other.peer_target_12m).toBeNull();
+      expect(other.peer_target_reason).toMatch(/consensus/);
+    }
+  });
+  test("price gap still blocks large forecast moves", () => {
+    const r = buildValuation(fwd({price:55}));
+    expect(r.peer_target_12m).toBeNull();
+    expect(r.peer_target_reason).toMatch(/current price/);
   });
   test("out-of-band forward multiple is excluded from both paths", () => {
     const r = buildValuation(fwd({ price: 30 }));
@@ -335,6 +351,6 @@ describe("v4: peer comparables + forward exit multiple", () => {
     const r = buildValuation(fwd({ peers: peersWithSales }));
     const peers = r.methods.find(m => m.id === "relative_peers")!;
     expect(JSON.stringify(peers.inputs)).not.toMatch(/EV\/Sales \(trailing\)/);
-    expect(peers.value_per_share!).toBeCloseTo((60 * 108 + 25 * 99) / 85, 6);   // forward P/E + EV/EBITDA only
+    expect(peers.value_per_share!).toBeCloseTo((60 * Math.sqrt(100 * 108) + 25 * 99) / 85, 6);   // forward P/E + EV/EBITDA only
   });
 });
