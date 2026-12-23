@@ -354,3 +354,51 @@ describe("v4: peer comparables + forward exit multiple", () => {
     expect(peers.value_per_share!).toBeCloseTo((60 * Math.sqrt(100 * 108) + 25 * 99) / 85, 6);   // forward P/E + EV/EBITDA only
   });
 });
+
+import { calendarize, profileFor, type Forecast } from "./projected.ts";
+describe("calendarized forward comparables", () => {
+  const row=(ticker:string):Forecast=>({ticker,price:100,marketCap:1000,ev:1050,fcf:50,
+    fy0:"2027-12-03",fy1:"2028-12-03",sales0:500,sales1:500,revenue:500,ebitda:100,eps0:5,eps1:5});
+  const panel=["TEST","A","B","C","D"].map(row);
+  test("enterprise bridge, normalized peer components and appropriate history weighting",()=>{
+    const v=buildValuation(baseInput({forecasts:panel}));
+    expect(v.target_basis).toBe("Forward EV/EBITDA + Forward P/E");
+    expect(v.weights.defaults).toMatchObject({relative_peers:0.7,dcf_exit:0.2,own_history:0.1});
+    expect(v.peer_target_12m).toBeCloseTo(100,5);
+    const component=v.methods.find(m=>m.id==="relative_peers")!.inputs.components as {weight:number;median:number}[];
+    expect(component[0].weight).toBeCloseTo(4/7,8);
+    expect(component[0].median).toBe(10.5);
+  });
+  test("never double-count a ticker or fill a peer gap with the issuer",()=>{
+    expect(buildValuation(baseInput({forecasts:[...panel.slice(0,4),panel[1],panel[0]]})).target_basis).toBeNull();
+  });
+  test("missing net claims drops enterprise leg and preserves P/E",()=>{
+    expect(buildValuation(baseInput({forecasts:panel,net_claims:null})).target_basis).toBe("Forward P/E");
+  });
+  test("fiscal interpolation and stale dates",()=>{
+    const f={...row("X"),sales1:720};
+    expect(calendarize(f,"2027-12-03")?.ebitdaForecast?.now).toBeCloseTo(144);
+    expect(calendarize(f,"2027-12-03")?.ebitdaForecast?.exit).toBeCloseTo(172.8);
+    expect(calendarize(f,"2028-01-01")).toBeNull();
+    expect(calendarize({...f,fy1:f.fy0},"2027-12-03")).toBeNull();
+  });
+  test("large moves require coverage, agreement and a defensible benchmark",()=>{
+    const fast=[{...row("TEST"),sales1:800,eps1:8},...panel.slice(1)];
+    const run=(count:number,mean:number,forecasts=fast)=>buildValuation(baseInput({forecasts,
+      analyst:{recommendation:null,source:"test",targets:{mean,low:mean-5,high:mean+5,count}}}));
+    expect(run(8,160).large_move).toBe(true);
+    expect(run(2,160).peer_target_12m).toBeNull();
+    expect(run(8,90).peer_target_12m).toBeNull();
+    expect(run(8,160,[{...fast[0],sales1:900,eps1:5},...fast.slice(1)]).peer_target_12m).toBeNull();
+  });
+  test("industry and special method routing",()=>{
+    expect(profileFor("mature",7372)).toBe("software");
+    expect(profileFor("mature",2086)).toBe("staples");
+    expect(profileFor("mature",3510)).toBe("industrial");
+    expect(profileFor("high_growth",3674)).toBe("growth");
+    expect(profileFor("financial",6021)).toBe("financial");
+    expect(profileFor("unprofitable_growth",7372)).toBe("loss");
+    expect(profileFor("cyclical",1311)).toBeNull();
+    expect(profileFor("reit",6798)).toBeNull();
+  });
+});

@@ -1,3 +1,5 @@
+import { loadEstimates } from "../_shared/estimates.ts";
+import { profileFor } from "../_shared/valuation/projected.ts";
 import { materialSince } from "../_shared/valuation/events.ts";
 import { MODEL_VERSION, TARGET_REVISION, type CompanyType } from "../_shared/valuation/config.ts";
 import { curatedPeersFor } from "../_shared/valuation/curated-peers.ts";
@@ -248,6 +250,8 @@ Deno.serve(async (req) => {
     const selection = selectPeers({ ticker, market_cap: targetCap, gross_margin: targetGrossMargin, sic }, candidates,
       override ? "override" : curatedList ? "curated" : "screen", curated?.rationale);
     let peers: PeerMetrics[] = selection.peers;
+    const forecasts = profileFor(type,sic) && peers.length>=PEERS.min_multiples
+      ? loadEstimates([ticker,...peers.map(p=>p.ticker)]).catch(()=>[]) : Promise.resolve([]);
     const peer_notes: string[] = [override ? "Peer source: user override." : curatedList ? `Peer source: curated peer set — ${curated!.rationale}.` : `Peer source: Finnhub company peers (${companyList.join(", ") || "none"}), then industry peers (${industryList.join(", ") || "none"})${megaCap ? `, then sector peers (${sectorList.slice(0, 10).join(", ") || "none"})` : ""}.`, ...selection.notes,
       ...(peerLoadFailures.length ? [`Peer metrics unavailable for: ${peerLoadFailures.join(", ")}.`] : [])];
     const peer_selection = { override: Boolean(override), source: override ? "user override" : curatedList ? "curated peer set" : "automated screen",
@@ -339,7 +343,9 @@ Deno.serve(async (req) => {
     const targets = consensus ? { mean: Number(consensus.mean), high: num(consensus.high), low: num(consensus.low), count: consensus.analysts } : !ptRes.forbidden && pos(pt?.targetMean) ? { mean: pt.targetMean, high: num(pt.targetHigh), low: num(pt.targetLow), count: num(pt.numberOfAnalysts) } : null;
 
     const as_of = new Date().toISOString();
+    const projectedRows=await forecasts;
     const result = buildValuation({
+      forecasts:projectedRows,
       previous_classification,
       ticker, company_name: financials.company_name ?? null, as_of, price, price_as_of: priceAsOf, price_source: "Finnhub quote (may be delayed)",
       sic, sic_description: financials.company_profile?.sic_description ?? null, years, diluted_shares: shares, net_claims,
@@ -359,6 +365,7 @@ Deno.serve(async (req) => {
         targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: consensus ? "Yahoo Finance targets retrieved " + consensus.fetched_at + " · Finnhub recommendations" : "Finnhub analyst data" },
       warnings,
       data_sources: [
+        ...(projectedRows.length ? [{name:"Yahoo Finance earningsTrend",used_for:"Fiscal EPS and revenue estimates, EBITDA and cash flow margins",as_of}] : []),
         { name: "SEC EDGAR companyfacts (10-K)", used_for: "Classification history, DCF inputs, equity bridge, FFO", as_of: financials.fetched_at ?? null },
         { name: "Finnhub quote", used_for: "Current price", as_of: priceAsOf },
         { name: "Finnhub basic financials", used_for: "Beta, trailing/forward multiples, peer multiples", as_of },

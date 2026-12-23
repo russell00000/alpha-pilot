@@ -32,6 +32,8 @@ export interface ValuationResult {
   classification: { type: string; rule: string; metrics: Record<string, any>; sic_description?: string | null; flags?: string[]; hysteresis?: { note: string; held: boolean } | null };
   weights: { defaults: Record<string, number>; normalized: Record<string, number>; available_share: number; renormalization_notes: string[] };
   methods: ValuationMethod[];
+  target_basis?: string | null;
+  large_move?: boolean;
   peer_target_reason?: string | null;
   peer_target_12m?: number | null;
   fair_value: number | null; upside: number | null;
@@ -105,9 +107,9 @@ export const METHOD_FORMULAS: Record<string, string> = {
   peer_comps: "Average of: peer median P/E × trailing EPS, and (peer median EV/EBITDA × EBITDA − net debt and other claims) ÷ diluted shares.",
   forward_multiples: "Average of: peer median forward P/E × forward EPS, and (peer median EV/EBITDA × EBITDA − net claims) ÷ diluted shares.",
   ev_ebitda: "(Peer median EV/EBITDA × EBITDA − net claims) ÷ diluted shares.",
-  ev_sales: "(Peer median EV/Sales × revenue − net claims) ÷ diluted shares.",
+  ev_sales: "(Applied EV/Sales × matching revenue − net claims) ÷ diluted shares.",
   pb: "Peer median price/book × book value per share.",
-  pe: "Peer median P/E × trailing EPS.",
+  pe: "Peer P/E × earnings per share, matched to the same forecast or trailing period.",
   p_ffo: "Peer median price/FFO × FFO per share (FFO = net income + D&A − gains on property sales).",
 };
 export const MULTIPLE_LABELS: Record<string, string> = { pe_mid: "Mid-cycle P/E", ev_ebitda_mid: "Mid-cycle EV/EBITDA", p_fcf: "Trailing P/FCF", pe_ttm: "P/E", forward_pe: "Forward P/E", ev_ebitda: "EV/EBITDA", ev_sales: "EV/Sales", pb: "P/B", p_ffo: "P/FFO" };
