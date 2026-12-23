@@ -264,6 +264,7 @@ describe("v4: peer comparables + forward exit multiple", () => {
     expect(m.status).toBe("used");
     // implied growth 6/5 − 1 = 20%, faded × 0.6 = 12%; peers' forward P/E median 18; ke = 4% + 1.1 × 5% = 9.5%.
     expect(m.value_per_share!).toBeCloseTo(6 * 1.12 * 18 / 1.095, 6);
+    expect(r.peer_target_12m).toBeCloseTo(6 * 1.12 * 18, 6);
     expect(m.inputs.year2_growth).toBeCloseTo(0.12, 12);
     expect(m.scenarios.bear!).toBeLessThan(m.scenarios.base!); expect(m.scenarios.base!).toBeLessThan(m.scenarios.bull!);
   });
@@ -284,6 +285,7 @@ describe("v4: peer comparables + forward exit multiple", () => {
     const hot = buildValuation(fwd({ target: { ...baseInput().target, eps_ttm: 4, forward_eps: 9 } }));   // implied +125% → capped 60%, faded 36% → capped 25%
     expect(hot.methods.find(m => m.id === "forward_exit")!.inputs.year2_growth).toBeCloseTo(0.25, 12);
     const noRf = buildValuation(fwd({ risk_free_rate: null }));
+    expect(noRf.peer_target_12m).toBeNull();
     expect(noRf.methods.find(m => m.id === "forward_exit")!.reason).toMatch(/Cost of equity unavailable/);
     expect(JSON.stringify(hot)).not.toMatch(/NaN|Infinity/);
   });

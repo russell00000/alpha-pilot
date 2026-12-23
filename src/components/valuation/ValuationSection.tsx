@@ -1,3 +1,4 @@
+import { fmtPerShare, fmtSignedPct } from "@/lib/format";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/motion/Reveal";
@@ -47,7 +48,30 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
   }
   return (
     <div className="space-y-6">
+      {v.peer_target_12m === undefined && (
+        <p role="status" className="text-sm text-muted-foreground">An earlier valuation service is responding. The 12-month peer model is pending deployment.</p>
+      )}
       <Reveal><ValuationCard v={v} /></Reveal>
+      <Card title="12-month price comparison">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div><p className="text-sm text-muted-foreground">Vantage peer estimate</p>
+            <strong>{v.peer_target_12m == null ? "Unavailable" : fmtPerShare(v.peer_target_12m)}</strong></div>
+          <div><p className="text-sm text-muted-foreground">Analyst mean</p>
+            <strong>{v.analyst.targets?.mean > 0 ? fmtPerShare(v.analyst.targets.mean) : "Unavailable"}</strong></div>
+          <div><p className="text-sm text-muted-foreground">Difference from mean</p>
+            <strong>{v.peer_target_12m != null && v.analyst.targets?.mean > 0
+              ? fmtSignedPct(v.peer_target_12m / v.analyst.targets.mean - 1) : "—"}</strong></div>
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">
+          The peer estimate applies comparable companies’ forward P/E to projected year-two earnings.
+          Today’s fair value above blends the available valuation methods.
+          {v.peer_target_12m == null && " A peer estimate requires a supported earnings model, adequate data and passing review checks."}
+        </p>
+        <a className="mt-2 inline-block text-sm underline" target="_blank" rel="noopener noreferrer"
+          href={`https://stockanalysis.com/stocks/${encodeURIComponent(v.ticker.toLowerCase().split(".").join("-"))}/forecast/`}>
+          Check {v.ticker} forecasts on Stock Analysis ↗
+        </a>
+      </Card>
       <Reveal><HowWeValued v={v} /></Reveal>
       <Reveal><ScenarioCards v={v} /></Reveal>
       <Reveal><FootballField v={v} week52={week52} /></Reveal>

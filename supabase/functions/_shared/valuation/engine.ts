@@ -459,6 +459,16 @@ export function buildValuation(input: ValuationInput) {
   const confidenceLevel = (["Low", "Medium", "High"] as const)[level];
 
   const verdictLabel = verdictFor(upside);
+  // The forward exit prices year-two earnings at the end of year one.
+  // Reuse only an accepted method. Check this horizon independently of spot fair value.
+  const exit = methods.find(m => m.id === "forward_exit" && m.status === "used" && m.weight > 0);
+  const candidate = exit && g2 !== null && isNum(t.forward_eps) && fwdPeMult
+    ? t.forward_eps * (1 + g2) * fwdPeMult.base : null;
+  const consensus = input.analyst.targets?.mean;
+  const peer_target_12m = fair_value !== null && !capMismatch && isNum(candidate) && candidate > 0
+    && Math.abs(candidate / price - 1) <= REVIEW.max_gap
+    && (!isNum(consensus) || consensus <= 0 || Math.abs(candidate / consensus - 1) <= REVIEW.max_gap)
+    ? candidate : null;
   const rec = input.analyst.recommendation;
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
@@ -466,7 +476,7 @@ export function buildValuation(input: ValuationInput) {
     price: { value: price, as_of: input.price_as_of, source: input.price_source },
     classification: { ...classification, sic_description: input.sic_description },
     weights: { defaults, normalized: norm.weights, available_share: norm.available_share, renormalization_notes },
-    methods, fair_value, upside, scenarios, probability_weighted_value, probability_weights: SCENARIO_PROBABILITIES,
+    methods, fair_value, peer_target_12m, upside, scenarios, probability_weighted_value, probability_weights: SCENARIO_PROBABILITIES,
     verdict: { label: verdictLabel, upside, confidence: confidenceLevel,
       text: verdictLabel === "Insufficient data" ? "Insufficient data" : `${verdictLabel} · ${confidenceLevel} confidence`, thresholds: VERDICT },
     confidence: { level: confidenceLevel, reasons, metrics: { data_completeness: norm.available_share, method_spread: spread, dcf_terminal_value_share: tvPct, relative_value: relativeValue, dcf_value: dcfValue, relative_vs_dcf: relVsDcf } },
