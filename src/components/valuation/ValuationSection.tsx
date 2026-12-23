@@ -67,6 +67,12 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
           Today’s fair value above blends the available valuation methods.
           {v.peer_target_12m == null && " A peer estimate requires a supported earnings model, adequate data and passing review checks."}
         </p>
+        {v.analyst.targets && <p className="mt-2 text-xs text-muted-foreground">
+          {v.analyst.source}{v.analyst.targets.count != null && ` · ${v.analyst.targets.count} analyst opinions`}
+        </p>}
+        {v.peer_target_12m != null && v.analyst.targets?.mean > 0 &&
+          Math.abs(v.peer_target_12m / v.analyst.targets.mean - 1) > 0.25 &&
+          <p className="mt-2 text-sm text-amber-500">Review the assumptions. The peer estimate differs from the analyst mean by more than 25%.</p>}
         <a className="mt-2 inline-block text-sm underline" target="_blank" rel="noopener noreferrer"
           href={`https://stockanalysis.com/stocks/${encodeURIComponent(v.ticker.toLowerCase().split(".").join("-"))}/forecast/`}>
           Check {v.ticker} forecasts on Stock Analysis ↗

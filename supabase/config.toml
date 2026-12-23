@@ -29,3 +29,6 @@ verify_jwt = false
 
 [functions.finnhub]
 verify_jwt = false
+
+[functions.validate-stock]
+verify_jwt = false

@@ -1,3 +1,4 @@
+import { consensus } from "../_shared/consensus.ts";
 import { readShard } from "../_shared/pages.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -49,6 +50,7 @@ async function getYahooCrumb(): Promise<{ crumb: string; cookie: string } | null
 }
 
 type Fundamentals = {
+  benchmark: ReturnType<typeof consensus>;
   symbol: string;
   sector: string | null;
   pe_ratio: number | null;
@@ -68,7 +70,7 @@ type Fundamentals = {
 // Fetch Yahoo quoteSummary for a single symbol. Returns null on failure.
 async function fetchOne(symbol: string, auth: { crumb: string; cookie: string }): Promise<Fundamentals | null> {
   try {
-    const modules = "financialData,summaryProfile,earningsHistory,defaultKeyStatistics,summaryDetail,cashflowStatementHistory";
+    const modules = "price,financialData,summaryProfile,earningsHistory,defaultKeyStatistics,summaryDetail,cashflowStatementHistory";
     const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol.replaceAll(".", "-"))}?modules=${modules}&crumb=${encodeURIComponent(auth.crumb)}`;
     const r = await fetch(url, {
       headers: {
@@ -180,6 +182,7 @@ async function fetchOne(symbol: string, auth: { crumb: string; cookie: string })
     return {
       symbol,
       sector,
+      benchmark: consensus(fd, result.price?.currency ?? sd.currency ?? "", currentPrice),
       pe_ratio: peRaw,
       forward_pe: fwdPe,
       eps,
@@ -402,7 +405,14 @@ Deno.serve(async (req) => {
       // Chunk upserts to keep payload small.
       const CHUNK = 200;
       for (let i = 0; i < rows.length; i += CHUNK) {
-        const slice = rows.slice(i, i + CHUNK).map((r) => ({ ...r, updated_at: new Date().toISOString() }));
+        const chunk = rows.slice(i, i + CHUNK);
+        const stamp = new Date().toISOString();
+        const quotes = chunk.flatMap(({ symbol, benchmark }) => benchmark ? [{ symbol, ...benchmark, fetched_at: stamp }] : []);
+        if (quotes.length) {
+          const saved = await supabase.from("target_consensus").upsert(quotes, { onConflict: "symbol" });
+          if (saved.error) console.error("Consensus write failed", saved.error.code);
+        }
+        const slice = chunk.map(({ benchmark: _benchmark, ...r }) => ({ ...r, updated_at: stamp }));
         const { error } = await supabase
           .from("fundamentals")
           .upsert(slice, { onConflict: "symbol" });
