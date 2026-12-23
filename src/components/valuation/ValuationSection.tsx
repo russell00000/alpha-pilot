@@ -63,10 +63,11 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
               ? fmtSignedPct(v.peer_target_12m / v.analyst.targets.mean - 1) : "—"}</strong></div>
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
-          The estimate applies the geometric mean of the company’s forward P/E and its adjusted peer P/E to projected year-two earnings. It depends partly on today’s share price.
+          {v.target_basis ? <>The 12-month estimate uses {v.target_basis}. Fiscal forecasts are aligned to the next 12 months and rolled forward one year. Smaller peer groups retain part of the company’s own multiple. </> : v.peer_target_12m != null ? "The fallback uses the geometric mean of company and adjusted peer forward P/E. " : null}
           Today’s fair value above blends the available valuation methods.
           {v.peer_target_12m == null && (" " + (v.peer_target_reason ?? "A peer estimate requires adequate data and passing review checks."))}
         </p>
+        {v.large_move && <p className="mt-2 text-sm text-amber-500">Large projected move. At least two peer methods agree, but the estimate differs from the share price by over 40%. Check the growth assumptions.</p>}
         {v.analyst.targets && <p className="mt-2 text-xs text-muted-foreground">
           {v.analyst.source}{v.analyst.targets.count != null && ` · ${v.analyst.targets.count} analyst opinions`}
         </p>}

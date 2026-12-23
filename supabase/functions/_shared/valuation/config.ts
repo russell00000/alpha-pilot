@@ -64,7 +64,7 @@ export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, numbe
 };
 /** Forward exit-multiple method. */
 // Patch revision participates in the cache key. Queue reports group the v5.2 series.
-export const TARGET_REVISION = "partial-pe-1";
+export const TARGET_REVISION = "calendar-forward-1";
 export const FORWARD_EXIT = {
   peer_log_weight: 0.5,
   /** Analyst-implied next-year EPS growth (forward EPS ÷ trailing EPS − 1) is clamped to this range… */
@@ -237,4 +237,23 @@ export const SANITY = {
   /** Two-stage (10-year) DCFs start from the 5-year revenue CAGR capped here, so a boom-era CAGR (e.g. 68%)
    *  is never compounded for a decade. */
   two_stage_max_start_growth: 0.3,
+} as const;
+
+// Shares of the projected peer basket, before removing unavailable components.
+export const PROJECTED = {
+  weights: {
+    growth: { enterprise:40, earnings:30, cash:0, sales:0 },
+    industrial: { enterprise:45, earnings:25, cash:0, sales:0 },
+    staples: { enterprise:20, earnings:50, cash:0, sales:0 },
+    software: { enterprise:0, earnings:40, cash:30, sales:0 },
+    loss: { enterprise:0, earnings:0, cash:0, sales:70 },
+    financial: { enterprise:0, earnings:30, cash:0, sales:0 },
+  },
+  peers:0.70, dcf:0.20, history:0.10,
+  minAnalysts:3, maxQuoteGap:0.10, maxAnnualRatio:3, minAnnualRatio:0.25,
+  fullPeerCount:8, corroborationGap:0.15, maxComponentGap:0.15, minCoverage:5, yearDays:365.25, minDays:330, maxDays:400, fade:0.5,
+  marginMax:1, minMargin:0.01,
+  softwareSic:[7370,7371,7372,7373,7374,7375],
+  stapleSic:[[2000,2199],[2840,2844],[5400,5499]],
+  industrialSic:[[3400,3599],[3700,3799]],
 } as const;

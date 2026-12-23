@@ -1,4 +1,5 @@
-import { MODEL_VERSION, TARGET_REVISION } from "./config.ts";
+import { project, type Forecast } from "./projected.ts";
+import { MODEL_VERSION, TARGET_REVISION, PROJECTED } from "./config.ts";
 import { ANALYST_TARGETS_UNAVAILABLE, CONFIDENCE, DEFAULT_WEIGHTS, ERP, FORWARD_EXIT, PEERS, RELATIVE, RELATIVE_METHODS, REVIEW, RISK, SCENARIOS, SCENARIO_PROBABILITIES, VERDICT,
   type CompanyType, type MethodId, type ScenarioName, type ScenarioSpec } from "./config.ts";
 import { classifyWithHysteresis, type Classification, type YearRow } from "./classify.ts";
@@ -36,6 +37,7 @@ export interface AnalystInput {
   targets_reason?: string | null; source: string;
 }
 export interface ValuationInput {
+  forecasts?: Forecast[];
   /** Stored classification from the previous valuation (hysteresis). */
   previous_classification?: CompanyType | null;
   ticker: string; company_name: string | null; as_of: string;
@@ -134,7 +136,11 @@ export function buildValuation(input: ValuationInput) {
   const warnings = [...(input.warnings ?? [])];
   const classification: Classification = classifyWithHysteresis(input.sic, input.years, input.previous_classification ?? null);
   const type: CompanyType = classification.type;
-  const defaults = DEFAULT_WEIGHTS[type];
+  const projection = project(input,type,peerStats);
+  const projectedMethod: MethodId = type==="financial"?"pe":type==="unprofitable_growth"?"ev_sales":"relative_peers";
+  const defaults:Partial<Record<MethodId,number>> = projection && projectedMethod==="relative_peers"
+    ? {relative_peers:PROJECTED.peers,dcf_exit:PROJECTED.dcf,own_history:PROJECTED.history,dcf_gordon:0}
+    : DEFAULT_WEIGHTS[type];
   const shares = fin(input.diluted_shares), netClaims = fin(input.net_claims), price = input.price;
   const t = input.target;
   const stats = Object.fromEntries((["pe_ttm", "forward_pe", "pb", "ev_ebitda", "ev_sales", "p_ffo", "ev_ebitda_mid", "pe_mid", "p_fcf"] as PeerMultipleKey[]).map(k => [k, peerStats(input.peers, k)])) as Record<PeerMultipleKey, PeerStats>;
@@ -358,6 +364,13 @@ export function buildValuation(input: ValuationInput) {
     inputs: { target_eps: epsForPe, target_eps_ttm: t.eps_ttm, eps_basis: midCycle ? "mid-cycle (lookback-average net margin × latest revenue ÷ diluted shares)" : "trailing twelve months", ...peerInputs(stats.pe_ttm) } };
   builders.p_ffo = { run: equityComp("p_ffo", fin(t.ffo_per_share), "FFO per share"), inputs: { target_ffo_per_share: t.ffo_per_share, ffo_definition: "Net income + D&A − gains on real-estate sales (audited SEC annual)", ...peerInputs(stats.p_ffo) } };
 
+  const projectedLabel = projection?.parts.map(x=>x.label).join(" + ");
+  if (projection) builders[projectedMethod] = {
+    run: n => projection[n],
+    inputs: { profile: projection.profile, basis: projectedLabel, forecast: projection.forecast,
+      components: projection.parts.map(x=>({...x,value:x.base,weight:x.weight/projection.parts.reduce((a,b)=>a+b.weight,0)})),
+      net_claims: netClaims, diluted_shares: shares }
+  };
   const methods: MethodResult[] = (Object.entries(defaults) as [MethodId, number][]).map(([id, w]) => {
     const b = builders[id]!;
     const scenarios = { bear: null, base: null, bull: null } as Record<ScenarioName, number | null>;
@@ -370,7 +383,7 @@ export function buildValuation(input: ValuationInput) {
       if (!reason && (scenarios.base as number) <= 0) reason = `Nonpositive per-share value (${(scenarios.base as number).toFixed(2)})`;
     }
     if (reason) for (const n of SCENARIO_NAMES) scenarios[n] = null;
-    return { id, label: LABELS[id], status: reason ? "dropped" : w === 0 ? "cross_check" : "used", default_weight: w, weight: 0,
+    return { id, label: id===projectedMethod && projectedLabel ? projectedLabel : LABELS[id], status: reason ? "dropped" : w === 0 ? "cross_check" : "used", default_weight: w, weight: 0,
       value_per_share: reason ? null : scenarios.base, reason, inputs: b.inputs, scenarios, tv_pct: reason || !b.tv ? null : fin(b.tv("base")) };
   });
   // Sanity checks: a failing method is flagged (weight 0) with its reason; remaining weights re-normalize.
@@ -473,12 +486,18 @@ export function buildValuation(input: ValuationInput) {
   const verdictLabel = verdictFor(upside);
   // The forward exit prices year-two earnings at the end of year one.
   // Reuse only an accepted method. Check this horizon independently of spot fair value.
-  const exit = methods.find(m => m.id === "forward_exit" && m.status === "used" && m.weight > 0);
-  const candidate = exit && g2 !== null && isNum(t.forward_eps) && fwdPeMult
+  const exit = methods.find(m => m.id === (projection ? projectedMethod : "forward_exit") && m.status === "used" && m.weight > 0);
+  const candidate = projection && exit ? projection.exit : exit && g2 !== null && isNum(t.forward_eps) && fwdPeMult
     ? t.forward_eps * (1 + g2) * fwdPeMult.base : null;
   const consensus = input.analyst.targets?.mean;
+  const exits=projection?.parts.map(x=>x.exit)??[];
+  const coverage=input.analyst.targets;
+  const corroborated=exits.length>=2 && Math.max(...exits)/Math.min(...exits)-1<=PROJECTED.maxComponentGap
+    && isNum(consensus) && consensus>0 && isNum(candidate) && (Math.abs(candidate/consensus-1)<=PROJECTED.corroborationGap ||
+      (isNum(coverage?.low)&&isNum(coverage?.high)&&candidate>=coverage.low&&candidate<=coverage.high))
+    && (input.analyst.targets?.count??0)>=PROJECTED.minCoverage;
   const peer_target_12m = fair_value !== null && !capMismatch && isNum(candidate) && candidate > 0
-    && Math.abs(candidate / price - 1) <= REVIEW.max_gap
+    && (Math.abs(candidate / price - 1) <= REVIEW.max_gap || corroborated)
     && (!isNum(consensus) || consensus <= 0 || Math.abs(candidate / consensus - 1) <= REVIEW.max_gap)
     ? candidate : null;
   const peer_target_reason = peer_target_12m !== null ? null
@@ -492,7 +511,8 @@ export function buildValuation(input: ValuationInput) {
   const rec = input.analyst.recommendation;
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
-    engine_version: MODEL_VERSION, target_revision: TARGET_REVISION, peer_target_reason, ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
+    engine_version: MODEL_VERSION, target_revision: TARGET_REVISION, peer_target_reason,
+    target_basis: projectedLabel??null, large_move:peer_target_12m!==null && Math.abs(peer_target_12m/price-1)>REVIEW.max_gap, ticker: input.ticker, company_name: input.company_name, as_of: input.as_of,
     price: { value: price, as_of: input.price_as_of, source: input.price_source },
     classification: { ...classification, sic_description: input.sic_description },
     weights: { defaults, normalized: norm.weights, available_share: norm.available_share, renormalization_notes },
