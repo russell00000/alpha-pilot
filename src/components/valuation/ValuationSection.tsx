@@ -54,7 +54,7 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
       <Reveal><ValuationCard v={v} /></Reveal>
       <Card title="12-month price comparison">
         <div className="grid gap-4 sm:grid-cols-3">
-          <div><p className="text-sm text-muted-foreground">Vantage peer estimate</p>
+          <div><p className="text-sm text-muted-foreground">Vantage estimate</p>
             <strong>{v.peer_target_12m == null ? "Unavailable" : fmtPerShare(v.peer_target_12m)}</strong></div>
           <div><p className="text-sm text-muted-foreground">Analyst mean</p>
             <strong>{v.analyst.targets?.mean > 0 ? fmtPerShare(v.analyst.targets.mean) : "Unavailable"}</strong></div>
@@ -64,6 +64,7 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
           {v.target_basis ? <>The 12-month estimate uses {v.target_basis}. Fiscal forecasts are aligned to the next 12 months and rolled forward one year. Smaller or less comparable groups retain more of the company’s own multiple, making the estimate more sensitive to the current share price. </> : v.peer_target_12m != null ? "The fallback uses the geometric mean of company and adjusted peer forward P/E. " : null}
+          {!!v.target_history_weight && <>The company’s historical EV/EBITDA applied to next year’s EBITDA contributes {Math.round(100*v.target_history_weight)}% of the target. </>}
           Today’s fair value above blends the available valuation methods.
           {v.peer_target_12m == null && (" " + (v.peer_target_reason ?? "A peer estimate requires adequate data and passing review checks."))}
         </p>

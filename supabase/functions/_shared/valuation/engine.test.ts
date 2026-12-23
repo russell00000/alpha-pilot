@@ -390,6 +390,18 @@ describe("calendarized forward comparables", () => {
     };
     expect(reliance(panel)).toBeGreaterThan(reliance([{...panel[0],sales1:750},...panel.slice(1)]));
   });
+  test("historical exit uses the EBITDA that will be trailing at the horizon",()=>{
+    const run=(periods:string[],v=12.5)=>buildValuation(baseInput({forecasts:panel,
+      own_history:{ev_ebitda:periods.map(period=>({period,v}))}}));
+    const dates=["2025-12-31","2024-12-31","2023-12-31"];
+    const r=run(dates);
+    expect(r.target_history_weight).toBe(0.1);
+    expect(r.peer_target_12m).toBeCloseTo(102,6);
+    expect(run(dates,30).target_history_weight).toBe(0);
+    expect(run(["2025-12-31","2024-12-31","2022-12-31"]).target_history_weight).toBe(0);
+    expect(run(["2021-12-31","2020-12-31","2019-12-31"]).target_history_weight).toBe(0);
+    expect(run(["2027-12-31","2026-12-31","2025-12-31"]).target_history_weight).toBe(0);
+  });
   test("never double-count a ticker or fill a peer gap with the issuer",()=>{
     expect(buildValuation(baseInput({forecasts:[...panel.slice(0,4),panel[1],panel[0]]})).target_basis).toBeNull();
   });
