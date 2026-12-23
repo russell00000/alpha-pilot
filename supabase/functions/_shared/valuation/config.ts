@@ -64,7 +64,7 @@ export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, numbe
 };
 /** Forward exit-multiple method. */
 // Patch revision participates in the cache key. Queue reports group the v5.2 series.
-export const TARGET_REVISION = "calendar-forward-1";
+export const TARGET_REVISION = "peer-fit-1";
 export const FORWARD_EXIT = {
   peer_log_weight: 0.5,
   /** Analyst-implied next-year EPS growth (forward EPS ÷ trailing EPS − 1) is clamped to this range… */
@@ -251,6 +251,8 @@ export const PROJECTED = {
   },
   peers:0.70, dcf:0.20, history:0.10,
   minAnalysts:3, maxQuoteGap:0.10, maxAnnualRatio:3, minAnnualRatio:0.25,
+  // A gap of 15 percentage points is one unit of distance; never use a negative reliability.
+  matchScale:0.15, minPeerReliance:1/3, basisConflictWeight:0.5,
   fullPeerCount:8, corroborationGap:0.15, maxComponentGap:0.15, minCoverage:5, yearDays:365.25, minDays:330, maxDays:400, fade:0.5,
   marginMax:1, minMargin:0.01,
   softwareSic:[7370,7371,7372,7373,7374,7375],

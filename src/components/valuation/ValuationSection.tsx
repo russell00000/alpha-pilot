@@ -63,10 +63,19 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
               ? fmtSignedPct(v.peer_target_12m / v.analyst.targets.mean - 1) : "—"}</strong></div>
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
-          {v.target_basis ? <>The 12-month estimate uses {v.target_basis}. Fiscal forecasts are aligned to the next 12 months and rolled forward one year. Smaller peer groups retain part of the company’s own multiple. </> : v.peer_target_12m != null ? "The fallback uses the geometric mean of company and adjusted peer forward P/E. " : null}
+          {v.target_basis ? <>The 12-month estimate uses {v.target_basis}. Fiscal forecasts are aligned to the next 12 months and rolled forward one year. Smaller or less comparable groups retain more of the company’s own multiple, making the estimate more sensitive to the current share price. </> : v.peer_target_12m != null ? "The fallback uses the geometric mean of company and adjusted peer forward P/E. " : null}
           Today’s fair value above blends the available valuation methods.
           {v.peer_target_12m == null && (" " + (v.peer_target_reason ?? "A peer estimate requires adequate data and passing review checks."))}
         </p>
+        {v.target_peers?.length > 0 && (
+          <div className="mt-3 space-y-1 border-t border-border pt-3 text-sm">
+            <p className="font-medium">Peers used after screening</p>
+            {v.target_peers.map(p=><p key={p.label} className="text-muted-foreground">
+              <span className="font-medium text-foreground">{p.label}</span> · {p.tickers.join(", ")}
+            </p>)}
+          </div>
+        )}
+        {v.earnings_basis_conflict && <p className="mt-2 text-sm text-muted-foreground">Forecast earnings imply more income than the constant-margin EBITDA estimate. The model gives EBITDA less weight because these accounting measures may differ.</p>}
         {v.large_move && <p className="mt-2 text-sm text-amber-500">Large projected move. At least two peer methods agree, but the estimate differs from the share price by over 40%. Check the growth assumptions.</p>}
         {v.analyst.targets && <p className="mt-2 text-xs text-muted-foreground">
           {v.analyst.source}{v.analyst.targets.count != null && ` · ${v.analyst.targets.count} analyst opinions`}
