@@ -4,7 +4,7 @@
 export type CompanyType = "financial" | "reit" | "stable_compounder" | "high_growth" | "unprofitable_growth" | "cyclical" | "mature";
 export type MethodId = "dcf_gordon" | "dcf_exit" | "peer_comps" | "forward_multiples" | "ev_ebitda" | "ev_sales" | "pb" | "pe" | "p_ffo" | "relative_peers" | "own_history" | "forward_exit";
 
-export const MODEL_VERSION = "valuation-v5.1";
+export const MODEL_VERSION = "valuation-v5.2";
 export const CLASSIFICATION = {
   commodity_sics: [1311, 2911] as readonly number[],
   /** Annual fiscal years used for classification metrics. */

@@ -54,16 +54,19 @@ Deno.serve(async (req) => {
   const url = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !anon || !service || !KEY) return reply({ error: "Valuation service is not configured." }, 503);
   const client = createClient(url, anon, { global: { headers: { Authorization: authorization }, fetch: boundedFetch } });
-  const { data: claims, error: authError } = await client.auth.getClaims(authorization.slice(7));
-  if (authError || !claims?.claims?.sub) return reply({ error: "Invalid or expired sign-in." }, 401);
+  const worker = authorization === "Bearer " + service && req.headers.get("x-vantage-internal") === service;
+  let isAdmin = worker;
+  if (!worker) {
+    const { data: claims, error: authError } = await client.auth.getClaims(authorization.slice(7));
+    if (authError || !claims?.claims?.sub) return reply({ error: "Invalid or expired sign-in." }, 401);
+    const internal = req.headers.get("x-vantage-internal") === service;
+    const { data: adminRole } = internal ? { data: true } : await client.rpc("has_role", { _user_id: claims.claims.sub, _role: "admin" });
+    isAdmin = adminRole === true;
+  }
   let body: unknown;
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body." }, 400); }
   const parsed = Body.safeParse(body);
   if (!parsed.success) return reply({ error: "Send a valid ticker, for example AAPL.", fields: parsed.error.flatten().fieldErrors }, 400);
-  // Full model internals only for admins (server-side has_role) or our own server-side AI callers; everyone else gets the public summary.
-  const internal = req.headers.get("x-vantage-internal") === service;
-  const { data: adminRole } = internal ? { data: true } : await client.rpc("has_role", { _user_id: claims.claims.sub, _role: "admin" });
-  const isAdmin = adminRole === true;
   if (!isAdmin && (parsed.data.refresh || parsed.data.peers)) return reply({ error: "Only admins can refresh valuations or override peers." }, 403);
   const db0 = createClient(url, service, { auth: { persistSession: false }, global: { fetch: boundedFetch } });
   // Needs-review state is applied at reply time so an admin approval takes effect without recomputing.
@@ -81,6 +84,8 @@ Deno.serve(async (req) => {
   };
   const ticker = parsed.data.ticker.toUpperCase().replace(/\./g, "-");
   const db = db0;
+  const { data: consensus } = await db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
+    .eq("symbol", ticker.replace("-", ".")).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle();
 
   try {
     const loadFinancials = async (symbol: string) => {
@@ -99,7 +104,7 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: MODEL_VERSION, ticker, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const inputs_hash = await sha256(JSON.stringify({ v: MODEL_VERSION, ticker, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     let eventTime: number | null = null;
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
@@ -331,7 +336,7 @@ Deno.serve(async (req) => {
     const recs = Array.isArray(recRes.data) ? recRes.data : [];
     const r0 = recs[0];
     const pt = ptRes.data;
-    const targets = !ptRes.forbidden && pos(pt?.targetMean) ? { mean: pt.targetMean, high: num(pt.targetHigh), low: num(pt.targetLow), count: num(pt.numberOfAnalysts) } : null;
+    const targets = consensus ? { mean: Number(consensus.mean), high: num(consensus.high), low: num(consensus.low), count: consensus.analysts } : !ptRes.forbidden && pos(pt?.targetMean) ? { mean: pt.targetMean, high: num(pt.targetHigh), low: num(pt.targetLow), count: num(pt.numberOfAnalysts) } : null;
 
     const as_of = new Date().toISOString();
     const result = buildValuation({
@@ -351,7 +356,7 @@ Deno.serve(async (req) => {
         diluted_shares: "SEC annual weighted-average diluted shares", net_claims: "SEC audited equity bridge" },
       peers, peer_notes, peer_selection, dcf, dcf_unavailable_reason, beta: rawBeta?.beta ?? pos(m.beta), volatility_1y: volatility, reported_market_cap: targetCap,
       analyst: { recommendation: r0 ? { period: r0.period, strong_buy: r0.strongBuy ?? 0, buy: r0.buy ?? 0, hold: r0.hold ?? 0, sell: r0.sell ?? 0, strong_sell: r0.strongSell ?? 0 } : null,
-        targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: "Finnhub recommendation trends" },
+        targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: consensus ? "Yahoo Finance targets retrieved " + consensus.fetched_at + " · Finnhub recommendations" : "Finnhub analyst data" },
       warnings,
       data_sources: [
         { name: "SEC EDGAR companyfacts (10-K)", used_for: "Classification history, DCF inputs, equity bridge, FFO", as_of: financials.fetched_at ?? null },

@@ -30,12 +30,12 @@ Deno.serve(async (req) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !anonKey || !serviceKey) return reply({ error: "Financial-data service is not configured." }, 503);
   const auth = createClient(url, anonKey, { global: { headers: { Authorization: authHeader }, fetch: boundedFetch } });
-  const { data: claims, error: authError } = await auth.auth.getClaims(authHeader.slice(7));
-  if (authError || !claims?.claims?.sub) return reply({ error: "Invalid or expired sign-in." }, 401);
-  // Raw SEC extraction (tags, filings) is model internals: admins or our own valuation function only.
-  const internalKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!(internalKey && req.headers.get("x-vantage-internal") === internalKey)) {
-    const { data: isAdmin } = await auth.rpc("has_role", { _user_id: claims.claims.sub, _role: "admin" });
+  // A background call must authenticate with both service credentials.
+  const internal = req.headers.get("x-vantage-internal") === serviceKey;
+  if (!(internal && authHeader === "Bearer " + serviceKey)) {
+    const { data: claims, error: authError } = await auth.auth.getClaims(authHeader.slice(7));
+    if (authError || !claims?.claims?.sub) return reply({ error: "Invalid or expired sign-in." }, 401);
+    const { data: isAdmin } = internal ? { data: true } : await auth.rpc("has_role", { _user_id: claims.claims.sub, _role: "admin" });
     if (isAdmin !== true) return reply({ error: "Company financial extraction is available to admins only." }, 403);
   }
   let body: unknown;
