@@ -531,10 +531,25 @@ export function buildValuation(input: ValuationInput) {
     : fair_value === null || !isNum(candidate) || candidate <= 0 ? "Insufficient data for a positive estimate."
     : Math.abs(candidate / price - 1) > REVIEW.max_gap ? "The estimate exceeds the allowed move from the current price and is withheld for review."
     : "The estimate differs too far from analyst consensus and is withheld for review.";
+  // Re-run selection and outlier filtering on the same forecast snapshot.
+  // Measure only the forward peer stage, before history or publication gates.
+  const sensitivity = peer_target_12m !== null && projection
+    ? [...new Set(input.peers.map(p => p.ticker))].map(ticker => {
+        const trial = project({...input, peers: input.peers.filter(p => p.ticker !== ticker)}, type, peerStats);
+        return { ticker, change: trial ? trial.exit / projection.exit - 1 : null };
+      }) : [];
   const rec = input.analyst.recommendation;
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
     engine_version: MODEL_VERSION, target_revision: TARGET_REVISION, peer_target_reason,
+    peer_omissions: sensitivity,
+    target_stability: sensitivity.length ? {
+      trials: sensitivity.length,
+      failed: sensitivity.filter(x => x.change === null).length,
+      max_change: sensitivity.reduce<number | null>((m,x) => x.change === null ? m : Math.max(m ?? 0, Math.abs(x.change)), null),
+    } : null,
+    target_steps: peer_target_12m !== null && projection && isNum(projection.unchanged) && projection.unchanged > 0
+      ? { unchanged: projection.unchanged, peers: projection.exit } : null,
     target_history_weight: historyExit!==null && peer_target_12m!==null ? PROJECTED.history : 0,
     target_peers: projection?.parts.map(x=>({label:x.label,tickers:x.tickers}))??[],
     earnings_basis_conflict:projection?.basisConflict??false,
