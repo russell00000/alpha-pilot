@@ -13,3 +13,9 @@ The stock page separates forecast growth from multiple changes and reports one-p
 Frozen December 23 replay, USD per share before history. AAPL 370.88 at unchanged multiples became 278.22 after peers. MSFT 528.06 became 541.93 and reached 592.43 without ORCL. NVDA 180.38 became 286.98 and four of six omissions eliminated the projection. AMD ranged from 510.74 to 610.96 across omissions.
 
 Reconcile MSFT trailing FCF with four aligned SEC quarters and check capex definitions. Test additional economically similar peers for thin groups. Compare cash conversion, capital intensity and growth against liquidity measures on historical, point-in-time holdouts. Evaluate realized 12-month error, coverage and stability by sector. Compare independently with dated licensed analyst data. Avoid using consensus as a fitted target or assuming a brand premium. Run bun test supabase, Deno check on valuation/index.ts, tsc and npm run build.
+
+## Superseding checkpoint for horizon-fit-3
+
+The Database panel confirmed a credit pause with only Top up available. Claude CLI returned expired OAuth. After reactivation deploy valuation and validate-stock together, then verify their revision and queue progress with scripts/validation-release.sql. Existing jobs pick up overdue symbols. Avoid resetting leases or counting prior revisions. At one dispatch per minute, 6,054 stocks require at least 101 hours rounded up. Monitor costs and rate limits before increasing throughput.
+
+Fiscal rollover now requires a quote within seven days for up to 45 days after FY0. Quote age is not analyst revision age. Verify production quoteSeconds coverage after deployment. A January scenario with simulated recent timestamps preserved all seven projections, with no new live forecasts implied. The saved universe audit found 6,054 active stocks and only 30 matching local annual forecast records. Run node scripts/stock-coverage.mjs SNAPSHOT_DIR OUTPUT.csv for the offline coverage check.

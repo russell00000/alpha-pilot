@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { MODEL_VERSION } from "../_shared/valuation/config.ts";
+import { validationStatus } from "./check.ts";
 
 // A short-lived single-use ticket is the only accepted input. Never return model data.
 Deno.serve(async req => {
@@ -25,9 +25,7 @@ Deno.serve(async req => {
     code = res.status;
     const v = await res.json();
     status = !res.ok ? (code===429 || /busy/i.test(v.error) ? "rate_limited" : "provider_error")
-      : v.engine_version!==MODEL_VERSION ? "wrong_version"
-      : v.review?.required ? "held"
-      : v.peer_target_12m == null ? "no_peer_target" : "evaluated";
+      : validationStatus(job.symbol,v);
     if(status==="evaluated"){
       const {data} = await db.from("valuations").select("ticker").eq("ticker",v.ticker).eq("as_of",v.as_of).maybeSingle();
       if(!data) status="cache_error";

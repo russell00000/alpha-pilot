@@ -6,6 +6,7 @@ import type { PeerMetrics, PeerMultipleKey, PeerStats } from "./engine.ts";
 
 export interface Forecast {
   ticker: string;
+  quoteSeconds?: number | null;
   marketCap: number | null;
   price: number;
   ev: number | null;
@@ -20,10 +21,16 @@ export interface Forecast {
   sales1: number | null;
 }
 export function calendarize(f: Forecast, asOf: string) {
-  const days = (Date.parse(f.fy0) - Date.parse(asOf)) / 86400000;
+  const now = Date.parse(asOf);
+  const days = (Date.parse(f.fy0) - Math.floor(now / 86400000) * 86400000) / 86400000;
+  // FY0 can remain in the provider feed between fiscal close and results.
+  // Only bridge a short gap with a recent quote. Quote age cannot establish
+  // when analysts last revised their estimates.
+  const quoteAge = f.quoteSeconds == null ? NaN : (now - f.quoteSeconds * 1000) / 86400000;
+  if (days < 0 && (!Number.isFinite(quoteAge) || quoteAge < 0 || quoteAge > C.maxQuoteAgeDays)) return null;
   const period = (Date.parse(f.fy1) - Date.parse(f.fy0)) / 86400000;
   if (
-    !Number.isFinite(days + period) || period < C.minDays || period > C.maxDays || days < 0 || days > C.maxDays ||
+    !Number.isFinite(days + period) || period < C.minDays || period > C.maxDays || days < -C.rolloverDays || days > C.maxDays ||
     !(f.price > 0)
   ) return null;
   const fraction = Math.min(1, days / C.yearDays);
@@ -34,6 +41,12 @@ export function calendarize(f: Forecast, asOf: string) {
     ) return null;
     // Calendarize the two reported fiscal estimates. Beyond FY1 fade the growth rate.
     const fy2 = b * (b / a) ** C.fade;
+    if (days < 0) {
+      // FY0 contributes no level after close. Use FY1 and the existing faded
+      // FY2 projection, holding the level flat beyond FY2.
+      const elapsed = -days / C.yearDays;
+      return { now: b + elapsed * (fy2 - b), exit: fy2 };
+    }
     return { now: fraction * a + (1 - fraction) * b, exit: fraction * b + (1 - fraction) * fy2 };
   }
   const sales = roll(f.sales0, f.sales1), eps = roll(f.eps0, f.eps1);
@@ -44,7 +57,7 @@ export function calendarize(f: Forecast, asOf: string) {
       ? { now: margin * sales.now, exit: margin * sales.exit }
       : null;
   }
-  return { ...f, sales, eps, ebitdaForecast: atMargin(f.ebitda), cash: atMargin(f.fcf) };
+  return { ...f, rollover: days < 0, sales, eps, ebitdaForecast: atMargin(f.ebitda), cash: atMargin(f.fcf) };
 }
 
 export function profileFor(type: CompanyType, sic: number | null) {
@@ -198,6 +211,6 @@ export function project(
     exit: value("exit"),
     bear: value("bear"),
     bull: value("bull"),
-    forecast: { eps: t.eps, sales: t.sales, ebitda: t.ebitdaForecast, fy0: t.fy0, fy1: t.fy1 },
+    forecast: { rollover: t.rollover, eps: t.eps, sales: t.sales, ebitda: t.ebitdaForecast, fy0: t.fy0, fy1: t.fy1 },
   };
 }
