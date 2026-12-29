@@ -396,6 +396,9 @@ describe("calendarized forward comparables", () => {
     const dates=["2025-12-31","2024-12-31","2023-12-31"];
     const r=run(dates);
     expect(r.target_history_weight).toBe(0.1);
+    expect(r.target_steps!.peers).toBeCloseTo(run(dates,30).peer_target_12m!,6);
+    expect(r.target_stability).toEqual({ trials: 4, failed: 4, max_change: null });
+    expect(r.target_steps!.unchanged).toBeGreaterThan(0);
     expect(r.peer_target_12m).toBeCloseTo(102,6);
     expect(run(dates,30).target_history_weight).toBe(0);
     expect(run(["2025-12-31","2024-12-31","2022-12-31"]).target_history_weight).toBe(0);

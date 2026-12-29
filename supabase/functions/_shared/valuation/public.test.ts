@@ -44,3 +44,14 @@ test("review gate: held until an approval within 10% of the fair value exists", 
   expect(heldForReview(true, 200, { status: "approved", approved_fair_value: 145 })).toBe(true);
   expect(heldForReview(false, 200, null)).toBe(false);
 });
+
+test("target steps expose only price outcomes for published targets", () => {
+  const value = { ...full, peer_target_12m: 200, target_steps: { unchanged: 190, peers: 201, private: 42 } };
+  const sensitive = { ...value, peer_omissions: [{ticker:"A"}], target_stability: {trials:5,failed:1,max_change:0.1} };
+  expect(toPublicValuation(sensitive).peer_omissions).toBeUndefined();
+  expect(toPublicValuation(sensitive).target_stability).toEqual(sensitive.target_stability);
+  expect(toPublicValuation(value).target_steps).toEqual({ unchanged: 190, peers: 201 });
+  expect(toPublicValuation({ ...value, peer_target_12m: null }).target_steps).toBeNull();
+  expect(toPublicValuation({ ...value, review: { required: true, status: "pending" } }).target_steps).toBeUndefined();
+  expect(toPublicValuation(full).target_steps).toBeNull();
+});

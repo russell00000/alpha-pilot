@@ -108,6 +108,7 @@ export function project(
     base: number;
     bear: number;
     bull: number;
+    unchanged: number;
     exit: number;
     median: number;
     applied: number;
@@ -167,6 +168,7 @@ export function project(
       label,
       weight,
       base,
+      unchanged: price(own, metric.exit),
       exit,
       bear: price(adjust(percentile(0.25)), metric.now),
       bull: price(adjust(percentile(0.75)), metric.now),
@@ -184,7 +186,7 @@ export function project(
   add("Forward EV/sales", "ev_sales", t.sales, w.sales);
   if (!parts.length) return null;
   const sum = parts.reduce((v, x) => v + x.weight, 0);
-  const value = (key: "base" | "bear" | "bull" | "exit") => parts.reduce((v, x) => v + x.weight * x[key] / sum, 0);
+  const value = (key: "base" | "bear" | "bull" | "exit" | "unchanged") => parts.reduce((v, x) => v + x.weight * x[key] / sum, 0);
   return {
     profile,
     audit,
@@ -192,6 +194,7 @@ export function project(
       parts.some((x) => x.label === "Forward EV/EBITDA"),
     parts,
     base: value("base"),
+    unchanged: value("unchanged"),
     exit: value("exit"),
     bear: value("bear"),
     bull: value("bull"),

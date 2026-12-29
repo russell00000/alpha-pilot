@@ -62,6 +62,26 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
             <strong>{v.peer_target_12m != null && v.analyst.targets?.mean > 0
               ? fmtSignedPct(v.peer_target_12m / v.analyst.targets.mean - 1) : "—"}</strong></div>
         </div>
+        {v.target_steps && v.peer_target_12m != null && (
+          <div className="mt-4 border-y border-border py-3 text-sm">
+            <h4 className="font-medium">What drives the 12-month target?</h4>
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              <div>Current price <strong>{fmtPerShare(v.price.value)}</strong></div>
+              <div>Forecast at today’s multiples <strong>{fmtPerShare(v.target_steps.unchanged)}</strong></div>
+              <div>After peer adjustment <strong>{fmtPerShare(v.target_steps.peers)}</strong></div>
+            </div>
+            <p className="mt-2 text-muted-foreground">
+              Forecasts alone imply {fmtSignedPct(v.target_steps.unchanged / v.price.value - 1)} at unchanged multiples.
+              {" "}Peer comparisons then change that estimate by {fmtSignedPct(v.target_steps.peers / v.target_steps.unchanged - 1)}.
+              {!!v.target_history_weight && <> Including company history brings the target to {fmtPerShare(v.peer_target_12m)}.</>}
+            </p>
+            {v.target_stability && <p className="mt-2">
+              <strong>Peer sensitivity</strong> · Removing one company at a time left
+              {" "}{v.target_stability.failed} of {v.target_stability.trials} trials without a peer estimate.
+              {v.target_stability.max_change != null && <> The largest move among remaining estimates was {(100 * v.target_stability.max_change).toFixed(1)}% before history.</>}
+            </p>}
+          </div>
+        )}
         <p className="mt-3 text-sm text-muted-foreground">
           {v.target_basis ? <>The 12-month estimate uses {v.target_basis}. Fiscal forecasts are aligned to the next 12 months and rolled forward one year. Smaller or less comparable groups retain more of the company’s own multiple, making the estimate more sensitive to the current share price. </> : v.peer_target_12m != null ? "The fallback uses the geometric mean of company and adjusted peer forward P/E. " : null}
           {!!v.target_history_weight && <>The company’s historical EV/EBITDA applied to next year’s EBITDA contributes {Math.round(100*v.target_history_weight)}% of the target. </>}
