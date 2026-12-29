@@ -36,6 +36,7 @@ export async function loadEstimates(symbols: string[]): Promise<Forecast[]> {
       out.push({
         ticker,
         price,
+        quoteSeconds: n(v.price.regularMarketTime),
         ev: n(v.defaultKeyStatistics?.enterpriseValue),
         revenue: n(fd.totalRevenue),
         ebitda: n(fd.ebitda),

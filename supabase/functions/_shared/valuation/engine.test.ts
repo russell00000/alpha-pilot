@@ -418,6 +418,21 @@ describe("calendarized forward comparables", () => {
     expect(calendarize(f,"2028-01-01")).toBeNull();
     expect(calendarize({...f,fy1:f.fy0},"2027-12-03")).toBeNull();
   });
+  test("fiscal close uses UTC dates and a bounded, quote-checked rollover",()=>{
+    const asOf="2027-12-04T15:00:00Z";
+    const f={...row("X"),sales1:720,quoteSeconds:Date.parse(asOf)/1000};
+    const close=calendarize(f,"2027-12-03T23:59:59Z")!;
+    expect(close.rollover).toBe(false);
+    expect(close.sales!.now).toBe(720);
+    const next=calendarize(f,asOf)!;
+    expect(next.rollover).toBe(true);
+    expect(next.sales!.now).toBeCloseTo(720+144/365.25,6);
+    expect(next.sales!.exit).toBeCloseTo(close.sales!.exit,6);
+    expect(calendarize({...f,quoteSeconds:f.quoteSeconds+1},asOf)).toBeNull();
+    expect(calendarize(f,"2027-12-12")).toBeNull();
+    expect(calendarize({...f,quoteSeconds:Date.parse("2028-01-18")/1000},"2028-01-18")).toBeNull();
+    expect(calendarize({...f,sales1:null},asOf)?.sales).toBeNull();
+  });
   test("large moves require coverage, agreement and a defensible benchmark",()=>{
     const fast=[{...row("TEST"),sales1:800,eps1:8},...panel.slice(1)];
     const run=(count:number,mean:number,forecasts=fast)=>buildValuation(baseInput({forecasts,
