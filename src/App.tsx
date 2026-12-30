@@ -3,6 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { RouteAnnouncer } from "./components/RouteAnnouncer";
 import { Suspense, lazy } from "react";
 /* Landing experience stays in the initial bundle. */
 import Root from "./pages/Root";
@@ -73,6 +74,7 @@ const AppShell = () => {
   return (
     <MotionSystem>
       <ErrorBoundary>
+        <RouteAnnouncer />
         <PageTransition>
           <Suspense fallback={<RouteFallback />}>
             <Routes location={location}>
