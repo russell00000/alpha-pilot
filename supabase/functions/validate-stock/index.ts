@@ -19,13 +19,14 @@ Deno.serve(async req => {
   try {
     const res = await fetch(url+"/functions/v1/valuation",{
       method:"POST",redirect:"error",signal:AbortSignal.timeout(95000),
-      headers:{Authorization:"Bearer "+key,"x-vantage-internal":key,"Content-Type":"application/json"},
-      body:JSON.stringify({ticker:job.symbol,refresh:job.priority_run === true})
+      headers:{Authorization:"Bearer "+key,"x-vantage-internal":key,"x-validation-run":"scheduled","Content-Type":"application/json"},
+      body:JSON.stringify({ticker:job.symbol,refresh:true})
     });
     code = res.status;
     // Some gateways return plain text or HTML on throttling. Keep the HTTP status.
     const v = await res.json().catch(() => null);
-    status = !res.ok ? (code===429 || /busy/i.test(v?.error) ? "rate_limited" : "provider_error")
+    status = !res.ok && v?.error==="validation_budget_wait" ? "budget_wait"
+      : !res.ok ? (code===429 || /busy/i.test(v?.error) ? "rate_limited" : "provider_error")
       : v ? validationStatus(job.symbol,v) : "provider_error";
     if(status==="evaluated"){
       const {data} = await db.from("valuations").select("ticker").eq("ticker",v.ticker).eq("as_of",v.as_of).maybeSingle();
@@ -33,8 +34,10 @@ Deno.serve(async req => {
     }
   } catch { /* retry without logging service credentials */ }
   const failed = !["held","no_peer_target","evaluated"].includes(status);
+  // Start again before 24h to leave slack for news, retries and provider pauses.
+  const delay = status==="budget_wait" ? 120000 : failed ? 3600000 : 22*3600000;
   const write = await db.from("target_checks").update({status,http_status:code,lease:null,
-    completed_at:new Date().toISOString(),due_at:new Date(Date.now()+(failed?6:24)*3600000).toISOString()
+    completed_at:new Date().toISOString(),due_at:new Date(Date.now()+delay).toISOString()
   }).eq("symbol",job.symbol).eq("lease",lease);
   return stop(write.error ? 503 : 204);
 });
