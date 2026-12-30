@@ -141,11 +141,14 @@ export function project(
     const observations = s.values.map((v) => {
       const p = benchmarks.get(v.ticker)!;
       if (!v.included || profile === "financial") return { ...v, factor: 1, distance: 0 };
-      const gaps = (["growth", "margin", "cash"] as const).flatMap((k) => {
+      const gaps = (["growth", "margin", "cash"] as const).map((k) => {
         const x = company[k], y = p[k];
-        return x === null || y === null ? [] : [Math.min(1, Math.abs(x - y))];
+        // For peer confidence only, charge an unknown gap the same penalty
+        // as the maximum observed distance. This does not impute a margin
+        // or change quality factors. Removing data cannot improve a match.
+        return x === null || y === null ? 1 : Math.min(1, Math.abs(x - y));
       });
-      const distance = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : C.matchScale;
+      const distance = gaps.reduce((a, b) => a + b, 0) / gaps.length;
       // For capital-light issuers, EBITDA margin is not cash conversion.
       const factor = qualityFactor(key, company, p) ?? 1;
       return { ...v, factor, distance };
