@@ -398,6 +398,18 @@ describe("calendarized forward comparables", () => {
     };
     expect(reliance(panel)).toBeGreaterThan(reliance([{...panel[0],sales1:750},...panel.slice(1)]));
   });
+  test("missing operating data never creates a stronger P/E match",()=>{
+    const weight=(forecasts:Forecast[])=>{
+      const m=buildValuation(baseInput({forecasts})).methods.find(m=>m.id==="relative_peers")!;
+      return (m.inputs.peer_audit as {forward_pe:{peerWeight:number}}).forward_pe.peerWeight;
+    };
+    const company={...panel[0],ebitda:250,fcf:250};
+    const full=panel.slice(1).map(f=>({...f,ebitda:50,fcf:50}));
+    const sparse=full.map(f=>({...f,ebitda:null,fcf:null}));
+    expect(weight([company,...full])).toBeGreaterThan(1/3);
+    expect(weight([company,...sparse])).toBeLessThan(weight([company,...full]));
+    expect(weight([company,...sparse])).toBeLessThan(weight([company,...panel.slice(1)]));
+  });
   test("historical exit uses the EBITDA that will be trailing at the horizon",()=>{
     const run=(periods:string[],v=12.5)=>buildValuation(baseInput({forecasts:panel,
       own_history:{ev_ebitda:periods.map(period=>({period,v}))}}));

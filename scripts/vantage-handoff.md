@@ -23,3 +23,11 @@ Fiscal rollover now requires a quote within seven days for up to 45 days after F
 ## Peer sensitivity correction
 
 The December 23 NVDA snapshot had four eligible peers among six candidates. Removing any eligible peer eliminated the estimate. Earlier counts included two no-op trials. Adding TXN, ADI and NXPI avoided all failures but raised the pre-history estimate from $287.07 to $320.95, further from the frozen $231.21 benchmark. Keep the original basket pending broader testing. Only diagnostic counts change. Retain horizon-fit-3 for price comparisons and verify the new omission counts on fresh calculations.
+
+## January 3, 2027 release instructions (supersedes prior revision)
+
+The tested backend revision is horizon-fit-4. Missing growth or margins now carry the maximum gap for confidence only. Seven complete replay prices stayed unchanged. No purchases or auto top-up.
+
+After the Pro renewal is visible, wake the database in More → Database. Check target-audit and target-enroll cron status and recent leases. Verify tested main is synced, deploy valuation and validate-stock together and confirm a fresh internal response has the new target_revision. Record the exact UTC timestamp at which both functions were deployed. Bind that same timestamp as $1 in scripts/start-validation.sql and scripts/validation-release.sql (for a SQL editor substitute a quoted ISO timestamp). Run the first through an authorized write-capable operator. The second is read-only. Do not reset attempts, clear leases or invoke the dispatcher in a loop. Confirm a new completed check and increasing attempted counts before claiming the pass started. Allow at least 4.2 days for 6,054 stocks at one per minute. Report actual active counts and both benchmark denominators. A later user refresh can supersede a validation snapshot, which the report marks unverified. No benchmark means no accuracy conclusion.
+
+The offline test scripts/test-validation-release.mjs uses PGlite with stubbed network and cron. Run from the project root in an environment with @electric-sql/pglite available.

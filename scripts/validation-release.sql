@@ -1,8 +1,14 @@
 -- Read-only post-deployment audit. Count stale revisions separately even when
 -- the base engine identifier has not changed. Run with the operator account.
+-- Bind $1 to the same deployment timestamp used in start-validation.sql.
 with release as (
   select q.symbol, q.status,
-    case when v.result->>'target_revision' is distinct from 'horizon-fit-3' then 'missing_or_previous_revision'
+    case when q.attempted_at is null or q.attempted_at < $1::timestamptz then 'awaiting_new_pass'
+      when q.status in ('dispatched','running') then q.status
+      when q.completed_at is null or q.completed_at < q.attempted_at then 'unfinished'
+      when q.status not in ('held','no_peer_target','evaluated') then q.status
+      when v.as_of is null or v.as_of < $1::timestamptz or v.as_of > q.completed_at
+        or v.result->>'target_revision' is distinct from 'horizon-fit-4' then 'unverified_snapshot'
       when q.status is distinct from 'evaluated' then coalesce(q.status,'queued')
       when q.target is null then 'expired_or_held'
       else q.comparison end as outcome,
