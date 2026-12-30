@@ -1,0 +1,95 @@
+// Offline scenario using real listing metadata, synthetic peer lists and news.
+// Usage from repo: node scripts/heavy-replay.mjs SNAPSHOT_DIRECTORY
+import fs from 'node:fs'
+import path from 'node:path'
+const read = name => JSON.parse(fs.readFileSync(path.join(process.argv[2],name+'.json'),'utf8'))
+const index = rows => new Map(rows.map(r=>[r.symbol,r]))
+const sic=read("industries2"), f=index(read("fundamentals")), prices=index(read("technicals"))
+const stocks=read("securities_universe").filter(s=>s.is_active&&s.asset_type==="stock").map(s=>{
+  const key=s.symbol, sector=f.get(key)?.sector??'~'
+  return {key,sector,cap:prices.get(key)?.market_cap??0,industry:sic[key.replaceAll('.','-')]?.[1]??sector}
+})
+const bySize=(a,b)=>b.cap-a.cap||a.key.localeCompare(b.key)
+function groups(field){
+  const out=new Map()
+  for(const s of [...stocks].sort(bySize)){
+    if(!out.has(s[field]))out.set(s[field],[])
+    out.get(s[field]).push(s)
+  }
+  return out
+}
+const industries=groups("industry"), sectors=groups("sector")
+for(const s of stocks){
+  // Approximate a screening panel with size neighbours, filling thin groups
+  // from the wider sector. Do not use this synthetic panel for valuations.
+  const near=g=>{
+    const i=g.indexOf(s)
+    return g.slice(Math.max(0,i-16),i+17).sort((a,b)=>Math.abs(a.cap-s.cap)-Math.abs(b.cap-s.cap))
+  }
+  s.peers=[...new Set([...near(industries.get(s.industry)),...near(sectors.get(s.sector))])].filter(p=>p!==s).slice(0,16)
+}
+const bySector=(a,b)=>a.sector.localeCompare(b.sector)||bySize(a,b)
+function simulate(order,peerCount,delay,missRate,warm){
+  const rosters=new Set(),retryAt=new Map(),invalidated=new Map()
+  const queue=[...stocks].sort(order), cache=[new Map(),new Map(),new Map()]
+  const caps=[48,30,30], used=[0,0,0], ledger=[], ready=[], done=new Set()
+  let news=0, waits=0, start=11, finish=null, newsIndex=0
+  // Empty pricing caches, no stored consensus, no curated overrides. News
+  // demand is continuous. Failed routine jobs rejoin the end of the queue.
+  // News counts successful extra checks only. No latency guarantee is inferred.
+  for(let t=0;t<86400;t+=9){
+    while(ledger.length&&ledger[0].t<=t-61)ledger.shift().cost.forEach((n,i)=>used[i]-=n)
+    while(ready.length&&ready[0].t<=t){
+      const run=ready.shift()
+      for(const [i,id] of run.writes) if((invalidated.get(id)??-1)<=run.t-delay) cache[i].set(id,run.t-delay)
+      if(run.ok){
+        if(run.priority)news++
+        else done.add(run.stock.key)
+      }
+      if(!finish&&done.size===stocks.length)finish=run.t
+    }
+    if(finish)break
+    if(ready.length>=3||used[0]>40||used[1]>25||used[2]>25)continue
+    if(start>=11 && (used[0]>32||used[1]>22||used[2]>21))continue
+    const priority=start>=6 && used[0]<=32 && used[1]<=22 && used[2]<=21
+    if(!priority&&(!queue.length||(retryAt.get(queue[0].key)??0)>t))continue
+    start=priority?0:start+1
+    const stock=priority?stocks[(newsIndex++*113)%stocks.length]:queue.shift()
+    if(priority){
+      for(const store of cache)store.delete(stock.key)
+      invalidated.set(stock.key,t)
+      rosters.delete(stock.key)
+    }
+    const peers=stock.peers.slice(0,peerCount)
+    const cost=[0,0,0], writes=[]
+    let ok=true
+    for(let i=0;i<3;i++){
+      const reused=!priority && (rosters.has(stock.key)||(stock.rank%100<warm&&!invalidated.has(stock.key)))
+      const base=[reused?4:stock.cap>200e9?7:6,1,2][i]
+      const panel=peers.slice(0,[16,7,7][i])
+      const cold=panel.filter(p=>(cache[i].get(p.key)??-Infinity)<=t-21600)
+      const left=caps[i]-used[i]
+      cost[i]=Math.min(left,base+cold.length)
+      if(i===0 && cost[i]>=base)rosters.add(stock.key)
+      if(cost[i]>=base)writes.push([i,stock.key])
+      for(const p of cold.slice(0,Math.max(0,left-base))){
+        if(missRate===0||((start*37+p.key.charCodeAt(0)*23+i*11)%100)>=missRate)writes.push([i,p.key])
+      }
+      if(cost[i]<base+cold.length){
+        // Estimates are flushed as a batch only after the whole call succeeds.
+        if(i===1)while(writes.at(-1)?.[0]===1)writes.pop()
+        ok=false;waits++
+        if(!priority){queue.push(stock);retryAt.set(stock.key,t+delay+120)}
+        break
+      }
+    }
+    cost.forEach((v,i)=>used[i]+=v)
+    ledger.push({t,cost})
+    ready.push({t:t+delay,writes,priority,stock,ok})
+  }
+  return [done.size,news,waits,finish?(finish/3600).toFixed(2):'>24']
+}
+stocks.forEach((s,i)=>s.rank=i)
+console.log('order,rosters_pct,peers,seconds,uncached_pct,routine,news,budget_deferrals,hours')
+for(const warm of [0,65])for(const n of [4,6,14])for(const [seconds,miss] of [[9,0],[18,10],[30,20]])for(const [name,order] of [['symbol',(a,b)=>a.key.localeCompare(b.key)],['sector',bySector]])
+  console.log([name,warm,n,seconds,miss,...simulate(order,n,seconds,miss,warm)].join(','))

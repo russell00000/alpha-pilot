@@ -14,3 +14,10 @@ test("after a denied claim the worker cannot spend more budget",async()=>{
   await expect(reserve("estimates")).rejects.toBeInstanceOf(BudgetWait);
   expect(claims).toBe(2);
 });
+test("news invalidates snapshots started before the event was recorded",()=>{
+  const now=Date.parse("2026-12-30T12:00:00Z");
+  const event="2026-12-30T11:00:00Z";
+  expect(freshInput("2026-12-30T10:59:59Z",now,event)).toBe(false);
+  expect(freshInput(event,now,event)).toBe(false);
+  expect(freshInput("2026-12-30T11:00:01Z",now,event)).toBe(true);
+});

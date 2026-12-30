@@ -13,9 +13,11 @@ requests use existing server credentials.
 
 The original one-minute dispatcher is superseded by target_priority, then
 optionally by scripts/enable-daily-validation.sql after the budget migration
-and worker verification. The daily mode starts at most one job every 11 seconds
-and allows three jobs in flight. Six routine slots out of seven remain available
-under news pressure. Successful jobs are due again after 22 hours. Local budget
+and worker verification. The daily mode starts at most one job every 9 seconds
+and allows three jobs in flight. News gets a priority slot after six routine starts under normal budgets.
+When capacity is low, after eleven routine starts the queue waits for enough
+room to start a priority check. Stocks due in the same hour are grouped by
+sector and size to share peer data. Successful jobs are due again after 22 hours. Local budget
 deferrals retry after two minutes and failures after one hour. Provider throttling
 pauses starts for two minutes and slows them for the next hour. No completion
 deadline is guaranteed. Use scripts/daily-coverage.sql to measure stored results.
