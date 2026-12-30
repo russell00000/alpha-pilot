@@ -76,9 +76,13 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
               {!!v.target_history_weight && <> Including company history brings the target to {fmtPerShare(v.peer_target_12m)}.</>}
             </p>
             {v.target_stability && <p className="mt-2">
-              <strong>Peer sensitivity</strong> · Removing one company at a time left
-              {" "}{v.target_stability.failed} of {v.target_stability.trials} trials without a peer estimate.
-              {v.target_stability.max_change != null && <> The largest move among remaining estimates was {(100 * v.target_stability.max_change).toFixed(1)}% before history.</>}
+              <strong>Peer sensitivity</strong> · We removed one eligible peer at a time and reran the peer estimate, before blending in company history.
+              {" "}{v.target_stability.failed === v.target_stability.trials
+                ? <>All {v.target_stability.trials} trials failed to produce a peer estimate. Every eligible peer is essential, so this estimate is fragile.</>
+                : v.target_stability.failed > 0
+                  ? <>{v.target_stability.failed} of {v.target_stability.trials} trials failed to produce a peer estimate.</>
+                  : <>All {v.target_stability.trials} trials still produced a peer estimate.</>}
+              {v.target_stability.max_change != null && <> The largest move among valid trials was {(100 * v.target_stability.max_change).toFixed(1)}%.</>}
             </p>}
           </div>
         )}
