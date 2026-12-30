@@ -1,3 +1,4 @@
+import { materialSignals } from "../_shared/valuation/events.ts";
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
@@ -86,6 +87,22 @@ serve(async (req) => {
 
     const merged: any[] = [];
     for (const list of responses) if (Array.isArray(list)) merged.push(...list);
+
+    // Best-effort queue hint on feed refresh only. The public request body
+    // never supplies symbols and the RPC is restricted to the service role.
+    const signals = materialSignals(merged, Date.now());
+    const base = Deno.env.get("SUPABASE_URL"), secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (signals.length && base && secret) {
+      try {
+        const result = await fetch(base + "/rest/v1/rpc/record_target_news", {
+          method: "POST", redirect: "error", signal: AbortSignal.timeout(2000),
+          headers: { apikey: secret, Authorization: "Bearer " + secret, "Content-Type": "application/json" },
+          body: JSON.stringify({ events: signals }),
+        });
+        if (!result.ok) console.warn("News queue unavailable", result.status);
+        await result.body?.cancel();
+      } catch { console.warn("News queue update failed"); }
+    }
 
     // Dedupe by URL and by normalized headline.
     const seenUrls = new Set<string>();

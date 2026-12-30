@@ -13,19 +13,20 @@ Deno.serve(async req => {
   const lease = crypto.randomUUID();
   const {data: job,error} = await db.from("target_checks").update({ticket:null,lease,status:"running"})
     .eq("ticket",ticket).eq("status","dispatched").gt("due_at",new Date().toISOString())
-    .select("symbol").maybeSingle();
+    .select("symbol,priority_run").maybeSingle();
   if (error || !job) return stop(error ? 503 : 401);
   let status = "transport_error", code = 0;
   try {
     const res = await fetch(url+"/functions/v1/valuation",{
       method:"POST",redirect:"error",signal:AbortSignal.timeout(95000),
       headers:{Authorization:"Bearer "+key,"x-vantage-internal":key,"Content-Type":"application/json"},
-      body:JSON.stringify({ticker:job.symbol})
+      body:JSON.stringify({ticker:job.symbol,refresh:job.priority_run === true})
     });
     code = res.status;
-    const v = await res.json();
-    status = !res.ok ? (code===429 || /busy/i.test(v.error) ? "rate_limited" : "provider_error")
-      : validationStatus(job.symbol,v);
+    // Some gateways return plain text or HTML on throttling. Keep the HTTP status.
+    const v = await res.json().catch(() => null);
+    status = !res.ok ? (code===429 || /busy/i.test(v?.error) ? "rate_limited" : "provider_error")
+      : v ? validationStatus(job.symbol,v) : "provider_error";
     if(status==="evaluated"){
       const {data} = await db.from("valuations").select("ticker").eq("ticker",v.ticker).eq("as_of",v.as_of).maybeSingle();
       if(!data) status="cache_error";

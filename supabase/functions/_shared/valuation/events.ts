@@ -12,3 +12,20 @@ export function materialSince(rows: unknown, ticker: string, since: number, now:
   }
   return latest;
 }
+
+// Only issuer tags from the upstream feed can schedule work. Never infer
+// symbols from prose, accept browser-supplied stories, or store article text.
+export function materialSignals(rows: unknown, now: number) {
+  const latest = new Map<string, number>();
+  if (!Array.isArray(rows)) return [];
+  for (const row of rows) {
+    if (typeof row?.related !== "string" || row.related.length > 256) continue;
+    for (const raw of row.related.toUpperCase().split(",")) {
+      const symbol = raw.trim().replaceAll(".", "-");
+      if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(symbol) || symbol.length > 15) continue;
+      const time = materialSince([row], symbol, latest.get(symbol) ?? now - 86400000, now);
+      if (time !== null) latest.set(symbol, time);
+    }
+  }
+  return [...latest].map(([symbol, time]) => ({symbol, event_at:new Date(time).toISOString()}));
+}
