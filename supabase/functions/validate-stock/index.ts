@@ -19,7 +19,7 @@ Deno.serve(async req => {
   try {
     const res = await fetch(url+"/functions/v1/valuation",{
       method:"POST",redirect:"error",signal:AbortSignal.timeout(95000),
-      headers:{Authorization:"Bearer "+key,"x-vantage-internal":key,"x-validation-run":"scheduled","Content-Type":"application/json"},
+      headers:{Authorization:"Bearer "+key,"x-vantage-internal":key,"x-validation-run":"scheduled","x-material-refresh":job.priority_run?"1":"0","Content-Type":"application/json"},
       body:JSON.stringify({ticker:job.symbol,refresh:true})
     });
     code = res.status;

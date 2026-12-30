@@ -1,4 +1,5 @@
-import { budgetGuard, BudgetWait, freshInput } from "../_shared/validation-budget.ts";
+import { reusableRoster } from "../_shared/peer-roster.ts";
+import { afterEvent, budgetGuard, BudgetWait, freshInput } from "../_shared/validation-budget.ts";
 import { loadEstimates } from "../_shared/estimates.ts";
 import { profileFor } from "../_shared/valuation/projected.ts";
 import { materialSince } from "../_shared/valuation/events.ts";
@@ -87,6 +88,7 @@ Deno.serve(async (req) => {
   };
   const ticker = parsed.data.ticker.toUpperCase().replace(/\./g, "-");
   const db = db0;
+  const startedAt = new Date().toISOString();
   const scheduled = worker && req.headers.get("x-validation-run") === "scheduled";
   const reserve = budgetGuard(async provider => {
     const { data, error } = await db.rpc("claim_validation_call",{provider});
@@ -170,7 +172,7 @@ Deno.serve(async (req) => {
     const monthly = async (symbol: string): Promise<{t:number;c:number}[] | null> => {
       if (scheduled && symbol!==ticker) {
         const cached = cachedInputs.get(symbol);
-        if (Array.isArray(cached?.monthly) && freshInput(cached.monthly_at,Date.now())) return cached.monthly;
+        if (Array.isArray(cached?.monthly) && freshInput(cached.monthly_at,Date.now(),cached.invalidated_at)) return cached.monthly;
       }
       if (scheduled) await reserve("chart");
       const r = await boundedFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${BETA.interval}&range=${BETA.lookback_years}y`, { headers: { "User-Agent": "Mozilla/5.0" } });
@@ -179,7 +181,7 @@ Deno.serve(async (req) => {
       const ts: number[] = res?.timestamp ?? [], c = res?.indicators?.adjclose?.[0]?.adjclose ?? res?.indicators?.quote?.[0]?.close ?? [];
       const series = ts.map((t, i) => ({ t, c: c[i] })).filter(p => isNum(p.c));
       if (scheduled && series.length) await db.from("validation_inputs").upsert({
-        ticker:symbol,monthly:series,monthly_at:new Date().toISOString(),
+        ticker:symbol,monthly:series,monthly_at:startedAt,
       });
       return series;
     };
@@ -211,9 +213,9 @@ Deno.serve(async (req) => {
       if (c) return { rate: Number(c.rate), as_of: c.as_of as string, source: c.source as string, fallback: false, stale_cache: true };
       return null;
     };
-    const [metricRes, recRes, ptRes, peersRes, volatility, treasury, erpLoaded] = await Promise.all([
+    const [metricRes, recRes, ptRes, volatility, treasury, erpLoaded] = await Promise.all([
       finnhub(`stock/metric?symbol=${ticker}&metric=all`), finnhub(`stock/recommendation?symbol=${ticker}`),
-      finnhub(`stock/price-target?symbol=${ticker}`), finnhub(`stock/peers?symbol=${ticker}`),
+      consensus ? { data: null, forbidden: false } : finnhub(`stock/price-target?symbol=${ticker}`),
       yahooChart().catch(e => { if (e instanceof DataTimeoutError || e instanceof BudgetWait || e instanceof FinnhubRateLimitError) throw e; return null; }),
       treasuryLoader().catch(e => { if (e instanceof DataTimeoutError || e instanceof BudgetWait || e instanceof FinnhubRateLimitError) throw e; return null; }),
       loadErp().catch(() => null),
@@ -237,16 +239,41 @@ Deno.serve(async (req) => {
     const curatedList = curated?.peers?.length ? clean(curated.peers.map((s: string) => s.toUpperCase().replace(/\./g, "-"))) : null;
     const fixedList = override ?? curatedList;
     const financialTarget = isFinancialSic(sic);
-    const companyList = fixedList ?? clean(peersRes.data);
-    const industryList = fixedList ? [] : clean((await finnhub(`stock/peers?symbol=${ticker}&grouping=industry`)).data).filter(s => !companyList.includes(s));
-    // Mega caps rarely have same-size companies in their sub-industry, so the sector list adds other large companies to screen.
     const megaCap = isNum(targetCap) && targetCap > PEERS.mega_cap_threshold;
-    const sectorList = fixedList || !megaCap || financialTarget ? [] : clean((await finnhub(`stock/peers?symbol=${ticker}&grouping=sector`)).data).filter(s => !companyList.includes(s) && !industryList.includes(s));
+    const sectorScreen = megaCap && !financialTarget;
+    const priority = scheduled && req.headers.get("x-material-refresh")==="1";
+    const prior = scheduled && !fixedList && !priority
+      ? (await db.from("validation_inputs").select("roster,roster_at,invalidated_at").eq("ticker",ticker).maybeSingle()).data : null;
+    const priorRoster: unknown = prior?.roster;
+    let companyList: string[], industryList: string[], sectorList: string[];
+    if (fixedList) {
+      companyList=fixedList;
+      industryList=[];
+      sectorList=[];
+    } else if (afterEvent(prior?.roster_at,prior?.invalidated_at) && reusableRoster(priorRoster,prior?.roster_at,Date.now(),sic,sectorScreen,priority)) {
+      companyList=priorRoster.company;
+      industryList=priorRoster.industry;
+      sectorList=priorRoster.sector;
+    } else {
+      const loadGroup = (suffix:string)=>finnhub(`stock/peers?symbol=${ticker}${suffix}`);
+      const [company,industry,sector]=await Promise.all([
+        loadGroup(""),loadGroup("&grouping=industry"),sectorScreen?loadGroup("&grouping=sector"):null,
+      ]);
+      companyList=clean(company.data);
+      industryList=clean(industry.data).filter(s=>!companyList.includes(s));
+      sectorList=clean(sector?.data).filter(s=>!companyList.includes(s)&&!industryList.includes(s));
+      const roster={sic,sectorScreen,company:companyList.slice(0,10),industry:industryList.slice(0,6),sector:sectorList.slice(0,10)};
+      const at=startedAt;
+      if (scheduled && !company.forbidden && !industry.forbidden && !sector?.forbidden &&
+          reusableRoster(roster,at,Date.now(),sic,sectorScreen,false)) {
+        await db.from("validation_inputs").upsert({ticker,roster,roster_at:at});
+      }
+    }
     const symbols = [...new Set([...companyList.slice(0,10),...industryList.slice(0,6),...sectorList.slice(0,10)])];
     const snapshots = scheduled && symbols.length
       ? (await db.from("validation_inputs").select("*").in("ticker",[...symbols,BETA.market_index])).data ?? [] : [];
     const cachedInputs = new Map(snapshots.map(row=>[row.ticker as string,row] as const));
-    const observed = new Date().toISOString();
+    const observed = startedAt;
     const peerData = (symbol:string, source:PeerCandidate["source"], data:typeof metricRes.data):PeerCandidate => {
         const pm = data?.metric ?? {};
         return { ticker: symbol, source, market_cap: isNum(pm.marketCapitalization) ? pm.marketCapitalization * 1e6 : null,
@@ -260,7 +287,7 @@ Deno.serve(async (req) => {
     const loadPeer = (source: PeerCandidate["source"]) => async (symbol: string): Promise<PeerCandidate | null> => {
       try {
         const cached = cachedInputs.get(symbol);
-        if (cached?.peer && freshInput(cached.peer_at,Date.now())) return {...cached.peer,ticker:symbol,source};
+        if (cached?.peer && freshInput(cached.peer_at,Date.now(),cached.invalidated_at)) return {...cached.peer,ticker:symbol,source};
         const r = await finnhub(`stock/metric?symbol=${symbol}&metric=all`);
         const peer = peerData(symbol,source,r.data);
         if (scheduled && r.data?.metric && Object.keys(r.data.metric).length)
@@ -293,7 +320,7 @@ Deno.serve(async (req) => {
       if (!scheduled) return loadEstimates(names).catch(()=>[]);
       const reusable = names.slice(1).flatMap(name=>{
         const row=cachedInputs.get(name);
-        return row?.forecast?.ticker===name && freshInput(row.forecast_at,Date.now()) ? [row.forecast] : [];
+        return row?.forecast?.ticker===name && freshInput(row.forecast_at,Date.now(),row.invalidated_at) ? [row.forecast] : [];
       });
       // Always fetch the subject afresh, even when it was recently used as a peer.
       const fetched = await loadEstimates(names.filter(name=>!reusable.some(f=>f.ticker===name)),()=>reserve("estimates"));

@@ -11,7 +11,10 @@ export function budgetGuard(claim:(feed: Feed)=>Promise<boolean>) {
     }
   };
 }
-export function freshInput(stamp: string | null, now: number) {
+export function afterEvent(stamp: string | null, invalidated?: string | null) {
+  return invalidated == null || (stamp !== null && Date.parse(stamp)>Date.parse(invalidated));
+}
+export function freshInput(stamp: string | null, now: number, invalidated?: string | null) {
   const age = stamp ? now-Date.parse(stamp) : NaN;
-  return age >= 0 && age < 6*3600000;
+  return afterEvent(stamp,invalidated) && age >= 0 && age < 6*3600000;
 }

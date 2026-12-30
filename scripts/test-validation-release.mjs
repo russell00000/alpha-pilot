@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 const db=new PGlite()
 await db.exec(`create role anon;create role authenticated;create role service_role;
 create table securities_universe(symbol text primary key,is_active boolean,asset_type text);
-create table technicals(symbol text,updated_at timestamptz);
-create table fundamentals(symbol text,updated_at timestamptz);
+create table technicals(symbol text,market_cap numeric,updated_at timestamptz);
+create table fundamentals(symbol text,sector text,updated_at timestamptz);
 create table valuations(ticker text primary key,as_of timestamptz,result jsonb);
 create schema net;create schema cron;
 create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns int language sql as 'select 1';
