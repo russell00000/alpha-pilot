@@ -1,6 +1,12 @@
 import { BETA } from "./config.ts";
 import { isNum, median } from "./stats.ts";
 
+// Apply the same leverage gate before fetching a price history and when
+// constructing the final beta. A debt-free company (zero) remains eligible.
+export function usableLeverage(value: unknown): value is number {
+  return isNum(value) && value >= 0;
+}
+
 export interface RawBeta { beta: number; standard_error: number; r_squared: number; observations: number }
 export interface PeerBetaInput { ticker: string; beta: number | null; debt_to_equity: number | null; beta_source?: string }
 export interface BetaSelection {
@@ -45,9 +51,9 @@ export function selectBeta(input: { raw: RawBeta | null; raw_source: string; fal
   const t = BETA.marginal_tax_rate, [lo, hi] = BETA.raw_range;
   const rawValue = input.raw?.beta ?? (isNum(input.fallback_raw) ? input.fallback_raw : null);
   const adjusted = isNum(rawValue) ? blume(rawValue) : null;
-  const usable = input.peers.filter(p => isNum(p.beta) && p.beta > 0 && isNum(p.debt_to_equity) && p.debt_to_equity >= 0);
+  const usable = input.peers.filter(p => isNum(p.beta) && p.beta > 0 && usableLeverage(p.debt_to_equity));
   let bottom_up: BetaSelection["bottom_up"] = null, bottom_up_unavailable_reason: string | null = null;
-  if (!isNum(input.company_debt_to_equity) || input.company_debt_to_equity < 0) bottom_up_unavailable_reason = "Company market debt-to-equity unavailable";
+  if (!usableLeverage(input.company_debt_to_equity)) bottom_up_unavailable_reason = "Company market debt-to-equity unavailable";
   else if (usable.length < BETA.min_peers) bottom_up_unavailable_reason = `Only ${usable.length} peers with beta and debt-to-equity (need ${BETA.min_peers})`;
   else {
     const peers = usable.map(p => ({ ticker: p.ticker, levered_beta: p.beta!, debt_to_equity: p.debt_to_equity!, unlevered_beta: unlever(p.beta!, p.debt_to_equity!, t), beta_source: p.beta_source }));

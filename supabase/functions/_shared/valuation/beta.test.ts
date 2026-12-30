@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blume, regressBeta, relever, selectBeta, unlever } from "./beta.ts";
+import { blume, regressBeta, relever, selectBeta, usableLeverage, unlever } from "./beta.ts";
 
 const raw = (beta: number, se = 0.1) => ({ beta, standard_error: se, r_squared: 0.5, observations: 60 });
 const peers = [{ ticker: "A", beta: 1.2, debt_to_equity: 0.1 }, { ticker: "B", beta: 1.5, debt_to_equity: 0 }, { ticker: "C", beta: 1.0, debt_to_equity: 0.5 }];
@@ -27,4 +27,18 @@ describe("beta", () => {
     const s = selectBeta({ raw: raw(2.37), raw_source: "x", peers: peers.slice(0, 2), company_debt_to_equity: 0 })!;
     expect(s.used).toBe("blume_adjusted"); expect(s.reason).toContain("bottom-up unavailable");
   });
+});
+
+test("skipping unavailable leverage preserves both beta methods and diagnostics",()=>{
+  const candidates=[...peers,...[null,-1,NaN,Infinity].map((debt_to_equity,i)=>
+    ({ticker:"X"+i,beta:1.75,debt_to_equity}))];
+  expect(candidates.filter(p=>usableLeverage(p.debt_to_equity))).toEqual(peers);
+  for(const company_debt_to_equity of [null,-1,0,0.25]){
+    for(const estimate of [null,raw(1.2),raw(1.2,1.5)]){
+      const params={raw:estimate,raw_source:"replay",company_debt_to_equity};
+      const eligible=usableLeverage(company_debt_to_equity)
+        ? candidates.filter(p=>usableLeverage(p.debt_to_equity)) : [];
+      expect(selectBeta({...params,peers:eligible})).toEqual(selectBeta({...params,peers:candidates}));
+    }
+  }
 });
