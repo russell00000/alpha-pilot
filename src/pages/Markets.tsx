@@ -831,6 +831,7 @@ const Markets = () => {
             {searchQuery && (
               <button
                 onClick={clearSearch}
+                aria-label="Clear search"
                 className="absolute right-[6.5rem] top-1/2 z-10 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="w-4 h-4" />

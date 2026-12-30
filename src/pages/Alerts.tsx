@@ -233,7 +233,7 @@ const Alerts = () => {
             <div className="space-y-2">
               <Label htmlFor="condition">Condition</Label>
               <Select value={condition} onValueChange={(v: "above" | "below") => setCondition(v)}>
-                <SelectTrigger className="bg-secondary/30 border-border/50">
+                <SelectTrigger id="condition" className="bg-secondary/30 border-border/50">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -258,6 +258,7 @@ const Alerts = () => {
               <Input
                 id="email"
                 type="email"
+                autoComplete="email"
                 placeholder="your@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -302,6 +303,9 @@ const Alerts = () => {
                     <Switch
                       checked={alert.enabled}
                       onCheckedChange={() => handleToggleAlert(alert.id)}
+                      /* One per row, and the state alone ("switch, on") says
+                         nothing about which alert it belongs to. */
+                      aria-label={`Alert for ${alert.symbol} ${alert.condition === "above" ? "above" : "below"} $${alert.price.toFixed(2)}`}
                     />
                     <div>
                       <p className="font-medium text-foreground">
@@ -314,6 +318,10 @@ const Alerts = () => {
                     variant="ghost"
                     size="icon"
                     onClick={() => handleDeleteAlert(alert.id)}
+                    /* One of these per row, all identical to a screen reader
+                       without the symbol and threshold: "button, button,
+                       button", each of them destructive. */
+                    aria-label={`Delete alert for ${alert.symbol} ${alert.condition === "above" ? "above" : "below"} $${alert.price.toFixed(2)}`}
                     className="text-destructive hover:bg-destructive/10"
                   >
                     <Trash2 className="w-4 h-4" />
