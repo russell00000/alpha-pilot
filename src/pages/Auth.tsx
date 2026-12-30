@@ -68,7 +68,7 @@ const Auth = () => {
           description: "You have successfully signed in.",
         });
       } else {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
@@ -76,10 +76,25 @@ const Auth = () => {
           },
         });
         if (error) throw error;
-        toast({
-          title: "Account created!",
-          description: "You can now start your investment assessment.",
-        });
+        // With email confirmation on, signUp returns no session: the account
+        // is not usable until the link is clicked, and onAuthStateChange never
+        // fires, so nothing redirects. Telling the reader they can start would
+        // leave them waiting on a page that is never going to move.
+        if (data.session) {
+          toast({
+            title: "Account created!",
+            description: "You can now start your investment assessment.",
+          });
+        } else {
+          // identities === [] is how Supabase reports an address that is
+          // already registered without confirming that to a stranger. The
+          // same message is the right one either way, and it keeps that
+          // promise rather than revealing who has an account.
+          toast({
+            title: "Check your email",
+            description: `We sent a confirmation link to ${email}. Open it to finish setting up your account.`,
+          });
+        }
       }
     } catch (error: any) {
       let message = error.message;
@@ -124,6 +139,7 @@ const Auth = () => {
                   <Input
                     id="email"
                     type="email"
+                    autoComplete="email"
                     placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -140,6 +156,7 @@ const Auth = () => {
                   <Input
                     id="password"
                     type={showPassword ? "text" : "password"}
+                    autoComplete={isLogin ? "current-password" : "new-password"}
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -149,6 +166,7 @@ const Auth = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
