@@ -8,13 +8,14 @@ type Estimate = { avg?: Field; numberOfAnalysts?: Field };
 const n = (x?: Field) => typeof x?.raw === "number" && Number.isFinite(x.raw) ? x.raw : null;
 const avg = (e?: Estimate) => (n(e?.numberOfAnalysts) ?? 0) >= PROJECTED.minAnalysts ? n(e?.avg) : null;
 
-export async function loadEstimates(symbols: string[]): Promise<Forecast[]> {
+export async function loadEstimates(symbols: string[], beforeRequest?: () => Promise<void>): Promise<Forecast[]> {
   const auth = await getYahooCrumb();
   if (!auth) return [];
   const signal = AbortSignal.timeout(8500);
   let throttled = false;
   const out: Forecast[] = [];
   async function one(ticker: string) {
+    await beforeRequest?.();
     try {
       const url = new URL(
         "https://query2.finance.yahoo.com/v10/finance/quoteSummary/" +
@@ -54,5 +55,6 @@ export async function loadEstimates(symbols: string[]): Promise<Forecast[]> {
   for (let i = 0; i < symbols.length && !signal.aborted && !throttled; i += 3) {
     await Promise.all(symbols.slice(i, i + 3).map(one));
   }
+  if (beforeRequest && throttled) throw new Error("Estimates 429 or access denied");
   return out;
 }

@@ -1,3 +1,4 @@
+import { budgetGuard, BudgetWait, freshInput } from "../_shared/validation-budget.ts";
 import { loadEstimates } from "../_shared/estimates.ts";
 import { profileFor } from "../_shared/valuation/projected.ts";
 import { materialSince } from "../_shared/valuation/events.ts";
@@ -31,7 +32,7 @@ const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body)
 
 // Cached, rate-limit-aware Finnhub client (module scope, so warm isolates reuse peer data between requests).
 const finnhubClient = createFinnhubClient({ key: KEY, base: FINNHUB, transport: boundedFetch });
-const finnhub = (path: string) => finnhubClient.get(path);
+
 const pool = async <T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>) => {
   const out: R[] = [];
   for (let i = 0; i < items.length; i += limit) out.push(...await Promise.all(items.slice(i, i + limit).map(fn)));
@@ -86,6 +87,19 @@ Deno.serve(async (req) => {
   };
   const ticker = parsed.data.ticker.toUpperCase().replace(/\./g, "-");
   const db = db0;
+  const scheduled = worker && req.headers.get("x-validation-run") === "scheduled";
+  const reserve = budgetGuard(async provider => {
+    const { data, error } = await db.rpc("claim_validation_call",{provider});
+    return !error && data === true;
+  });
+  const market = scheduled ? createFinnhubClient({
+    key: KEY, base: FINNHUB, maxRetries: 0,
+    transport: async (input,init) => {
+      await reserve("market");
+      return boundedFetch(input,init);
+    },
+  }) : finnhubClient;
+  const finnhub = (path: string) => market.get(path);
   const { data: consensus } = await db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
     .eq("symbol", ticker.replace("-", ".")).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle();
 
@@ -145,22 +159,32 @@ Deno.serve(async (req) => {
 
     // Target market metrics, analyst data, peers, volatility and Treasury in parallel.
     const yahooChart = async () => {
+      if (scheduled) await reserve("chart");
       const r = await boundedFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1y`, { headers: { "User-Agent": "Mozilla/5.0" } });
-      if (!r.ok) { await r.body?.cancel(); return null; }
+      if (!r.ok) { await r.body?.cancel(); if (scheduled && r.status===429) throw new FinnhubRateLimitError(); return null; }
       const j = await r.json();
       const closes = (j?.chart?.result?.[0]?.indicators?.quote?.[0]?.close ?? []).filter(isNum);
       return closes.length > 30 ? annualizedVolatility(closes) : null;
     };
     // Monthly closes for the raw beta regression (5y monthly vs S&P 500).
-    const monthly = async (symbol: string) => {
+    const monthly = async (symbol: string): Promise<{t:number;c:number}[] | null> => {
+      if (scheduled && symbol!==ticker) {
+        const cached = cachedInputs.get(symbol);
+        if (Array.isArray(cached?.monthly) && freshInput(cached.monthly_at,Date.now())) return cached.monthly;
+      }
+      if (scheduled) await reserve("chart");
       const r = await boundedFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${BETA.interval}&range=${BETA.lookback_years}y`, { headers: { "User-Agent": "Mozilla/5.0" } });
-      if (!r.ok) { await r.body?.cancel(); return null; }
+      if (!r.ok) { await r.body?.cancel(); if (scheduled && r.status===429) throw new FinnhubRateLimitError(); return null; }
       const res = (await r.json())?.chart?.result?.[0];
       const ts: number[] = res?.timestamp ?? [], c = res?.indicators?.adjclose?.[0]?.adjclose ?? res?.indicators?.quote?.[0]?.close ?? [];
-      return ts.map((t, i) => ({ t, c: c[i] })).filter(p => isNum(p.c));
+      const series = ts.map((t, i) => ({ t, c: c[i] })).filter(p => isNum(p.c));
+      if (scheduled && series.length) await db.from("validation_inputs").upsert({
+        ticker:symbol,monthly:series,monthly_at:new Date().toISOString(),
+      });
+      return series;
     };
-    const soft = <T,>(p: Promise<T>) => p.catch(e => { if (e instanceof DataTimeoutError) throw e; return null; });
-    const marketMonthlyP = soft(monthly(BETA.market_index));
+    const soft = <T,>(p: Promise<T>) => p.catch(e => { if (e instanceof DataTimeoutError || e instanceof BudgetWait || e instanceof FinnhubRateLimitError) throw e; return null; });
+
     const betaFor = async (symbol: string) => {
       const [s, mk] = await Promise.all([soft(monthly(symbol)), marketMonthlyP]);
       if (!s || !mk) return null;
@@ -190,8 +214,8 @@ Deno.serve(async (req) => {
     const [metricRes, recRes, ptRes, peersRes, volatility, treasury, erpLoaded] = await Promise.all([
       finnhub(`stock/metric?symbol=${ticker}&metric=all`), finnhub(`stock/recommendation?symbol=${ticker}`),
       finnhub(`stock/price-target?symbol=${ticker}`), finnhub(`stock/peers?symbol=${ticker}`),
-      yahooChart().catch(e => { if (e instanceof DataTimeoutError) throw e; return null; }),
-      treasuryLoader().catch(e => { if (e instanceof DataTimeoutError) throw e; return null; }),
+      yahooChart().catch(e => { if (e instanceof DataTimeoutError || e instanceof BudgetWait || e instanceof FinnhubRateLimitError) throw e; return null; }),
+      treasuryLoader().catch(e => { if (e instanceof DataTimeoutError || e instanceof BudgetWait || e instanceof FinnhubRateLimitError) throw e; return null; }),
       loadErp().catch(() => null),
     ]);
     const erp = erpLoaded ?? { rate: ERP.fallback, as_of: null, source: "Flat fallback (implied ERP unavailable)", fallback: true, stale_cache: false };
@@ -218,18 +242,31 @@ Deno.serve(async (req) => {
     // Mega caps rarely have same-size companies in their sub-industry, so the sector list adds other large companies to screen.
     const megaCap = isNum(targetCap) && targetCap > PEERS.mega_cap_threshold;
     const sectorList = fixedList || !megaCap || financialTarget ? [] : clean((await finnhub(`stock/peers?symbol=${ticker}&grouping=sector`)).data).filter(s => !companyList.includes(s) && !industryList.includes(s));
-    const loadPeer = (source: PeerCandidate["source"]) => async (symbol: string): Promise<PeerCandidate | null> => {
-      try {
-        const r = await finnhub(`stock/metric?symbol=${symbol}&metric=all`);
-        const pm = r.data?.metric ?? {};
+    const symbols = [...new Set([...companyList.slice(0,10),...industryList.slice(0,6),...sectorList.slice(0,10)])];
+    const snapshots = scheduled && symbols.length
+      ? (await db.from("validation_inputs").select("*").in("ticker",[...symbols,BETA.market_index])).data ?? [] : [];
+    const cachedInputs = new Map(snapshots.map(row=>[row.ticker as string,row] as const));
+    const observed = new Date().toISOString();
+    const peerData = (symbol:string, source:PeerCandidate["source"], data:typeof metricRes.data):PeerCandidate => {
+        const pm = data?.metric ?? {};
         return { ticker: symbol, source, market_cap: isNum(pm.marketCapitalization) ? pm.marketCapitalization * 1e6 : null,
           gross_margin: isNum(pm.grossMarginTTM) ? pm.grossMarginTTM / 100 : isNum(pm.grossMarginAnnual) ? pm.grossMarginAnnual / 100 : null,
           pe_ttm: num(pm.peTTM), forward_pe: num(pm.forwardPE), pb: num(pm.pb ?? pm.pbQuarterly), ev_ebitda: num(pm.evEbitdaTTM), ev_sales: num(pm.evRevenueTTM), p_ffo: null, p_fcf: num(pm.pfcfShareTTM), enterprise_value: isNum(pm.enterpriseValue) ? pm.enterpriseValue * 1e6 : null,
           revenue_growth: pct(pm.revenueGrowthTTMYoy), ebit_margin: pct(pm.operatingMarginTTM),
-          ev_ebitda_mid: seriesMedian(series(r.data?.series?.annual, "evEbitda"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.ev_ebitda),
-          pe_mid: seriesMedian(series(r.data?.series?.annual, "pe"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.pe_ttm),
+          ev_ebitda_mid: seriesMedian(series(data?.series?.annual, "evEbitda"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.ev_ebitda),
+          pe_mid: seriesMedian(series(data?.series?.annual, "pe"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.pe_ttm),
           finnhub_beta: num(pm.beta), debt_to_equity_market: isNum(pm["totalDebt/totalEquityAnnual"]) && pos(pm.pb) ? pm["totalDebt/totalEquityAnnual"] / pm.pb : null };
-      } catch (e) { if (e instanceof DataTimeoutError || (worker && e instanceof FinnhubRateLimitError)) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
+    };
+    const loadPeer = (source: PeerCandidate["source"]) => async (symbol: string): Promise<PeerCandidate | null> => {
+      try {
+        const cached = cachedInputs.get(symbol);
+        if (cached?.peer && freshInput(cached.peer_at,Date.now())) return {...cached.peer,ticker:symbol,source};
+        const r = await finnhub(`stock/metric?symbol=${symbol}&metric=all`);
+        const peer = peerData(symbol,source,r.data);
+        if (scheduled && r.data?.metric && Object.keys(r.data.metric).length)
+          await db.from("validation_inputs").upsert({ticker:symbol,peer,peer_at:observed});
+        return peer;
+      } catch (e) { if (e instanceof BudgetWait || e instanceof DataTimeoutError || (scheduled && e instanceof FinnhubRateLimitError)) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
     };
     const peerLoadFailures: string[] = [];
     const candidates = [
@@ -250,8 +287,24 @@ Deno.serve(async (req) => {
     const selection = selectPeers({ ticker, market_cap: targetCap, gross_margin: targetGrossMargin, sic }, candidates,
       override ? "override" : curatedList ? "curated" : "screen", curated?.rationale);
     let peers: PeerMetrics[] = selection.peers;
-    const forecasts = profileFor(type,sic) && peers.length>=PEERS.min_multiples
-      ? loadEstimates([ticker,...peers.map(p=>p.ticker)]).catch(()=>[]) : Promise.resolve([]);
+    const getForecasts = async () => {
+      if (!profileFor(type,sic) || peers.length<PEERS.min_multiples) return [];
+      const names = [ticker,...peers.map(p=>p.ticker)];
+      if (!scheduled) return loadEstimates(names).catch(()=>[]);
+      const reusable = names.slice(1).flatMap(name=>{
+        const row=cachedInputs.get(name);
+        return row?.forecast?.ticker===name && freshInput(row.forecast_at,Date.now()) ? [row.forecast] : [];
+      });
+      // Always fetch the subject afresh, even when it was recently used as a peer.
+      const fetched = await loadEstimates(names.filter(name=>!reusable.some(f=>f.ticker===name)),()=>reserve("estimates"));
+      if (fetched.length) await db.from("validation_inputs").upsert(fetched.map(forecast=>({
+        ticker:forecast.ticker,forecast,forecast_at:observed,
+      })));
+      return [...fetched,...reusable];
+    };
+    if (scheduled && Object.keys(m).length)
+      await db.from("validation_inputs").upsert({ticker,peer:peerData(ticker,"company",metricRes.data),peer_at:observed});
+    const forecasts = getForecasts().then(data=>({data,error:null}),error=>({data:[],error}));
     const peer_notes: string[] = [override ? "Peer source: user override." : curatedList ? `Peer source: curated peer set — ${curated!.rationale}.` : `Peer source: Finnhub company peers (${companyList.join(", ") || "none"}), then industry peers (${industryList.join(", ") || "none"})${megaCap ? `, then sector peers (${sectorList.slice(0, 10).join(", ") || "none"})` : ""}.`, ...selection.notes,
       ...(peerLoadFailures.length ? [`Peer metrics unavailable for: ${peerLoadFailures.join(", ")}.`] : [])];
     const peer_selection = { override: Boolean(override), source: override ? "user override" : curatedList ? "curated peer set" : "automated screen",
@@ -280,7 +333,7 @@ Deno.serve(async (req) => {
           const [f, q] = await Promise.all([loadFinancials(p.ticker), finnhub(`quote?symbol=${p.ticker}`)]);
           const x = ffo(f), c = pos(q.data?.c);
           if (x && c && x.ffo > 0) p.p_ffo = c * x.shares / x.ffo; else peer_notes.push(`Peer ${p.ticker}: FFO or price unavailable for P/FFO.`);
-        } catch (e) { if (e instanceof DataTimeoutError || (worker && e instanceof FinnhubRateLimitError)) throw e; peer_notes.push(`Peer ${p.ticker}: ${(e as Error).message}`); }
+        } catch (e) { if (e instanceof BudgetWait || e instanceof DataTimeoutError || (scheduled && e instanceof FinnhubRateLimitError)) throw e; peer_notes.push(`Peer ${p.ticker}: ${(e as Error).message}`); }
         return p;
       });
       peers = reitPeers;
@@ -321,6 +374,7 @@ Deno.serve(async (req) => {
     const own_history = { pe: peSeries, ev_ebitda: series(annual, "evEbitda"), ev_sales: series(annual, "evRevenue"), pb: series(annual, "pb"), p_ffo: pffoSeries };
     // Beta: Blume-adjusted raw regression beta by default; bottom-up peer beta when the raw beta is noisy or extreme.
     const rawSource = `Yahoo Finance ${BETA.lookback_years}y monthly adjusted closes vs S&P 500 (${BETA.market_index}), OLS regression`;
+    const marketMonthlyP = soft(monthly(BETA.market_index));
     const [rawBeta, peerBetas] = await Promise.all([betaFor(ticker), pool(peers.slice(0, 8), 4, async (p) => {
       const r = await betaFor(p.ticker);
       return { ticker: p.ticker, beta: r?.beta ?? p.finnhub_beta ?? null, beta_source: r ? `${BETA.lookback_years}y monthly regression` : "Finnhub basic financials (lookback not disclosed)", debt_to_equity: p.debt_to_equity_market ?? null };
@@ -343,7 +397,8 @@ Deno.serve(async (req) => {
     const targets = consensus ? { mean: Number(consensus.mean), high: num(consensus.high), low: num(consensus.low), count: consensus.analysts } : !ptRes.forbidden && pos(pt?.targetMean) ? { mean: pt.targetMean, high: num(pt.targetHigh), low: num(pt.targetLow), count: num(pt.numberOfAnalysts) } : null;
 
     const as_of = new Date().toISOString();
-    const projectedRows=await forecasts;
+    const {data:projectedRows,error:forecastError}=await forecasts;
+    if (forecastError) throw forecastError;
     const result = buildValuation({
       forecasts:projectedRows,
       previous_classification,
@@ -389,6 +444,7 @@ Deno.serve(async (req) => {
     if (writeError) console.error("valuation cache write failed", writeError.message);
     return reply(await shape({ ...full, cache: { hit: false, as_of, inputs_hash } }));
   } catch (error) {
+    if (error instanceof BudgetWait) return reply({error:"validation_budget_wait"},503);
     const status = (error as { status?: number }).status;
     if (status && status >= 400 && status < 500) return reply({ error: (error as Error).message }, status);
     if (error instanceof FinnhubRateLimitError || (error instanceof Error && /\b429\b/.test(error.message))) return reply({ error: "Market data is busy right now. Try again in a minute." }, 503);

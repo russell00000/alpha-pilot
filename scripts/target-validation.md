@@ -11,10 +11,14 @@ or pg_net request headers. Dashboard reads must use an authorized backend.
 User requests still require a signed-in session. Internal valuation and SEC
 requests use existing server credentials.
 
-One eligible listing per minute means about 4.2 days for 6,054 listings
-at best. New stocks enroll daily. First attempts precede repeats. Slow jobs,
-provider backoff and retries can lengthen the cycle. Failed jobs become
-eligible after six hours, others after 24 hours. Visits can refresh sooner.
+The original one-minute dispatcher is superseded by target_priority, then
+optionally by scripts/enable-daily-validation.sql after the budget migration
+and worker verification. The daily mode starts at most one job every 11 seconds
+and allows three jobs in flight. Six routine slots out of seven remain available
+under news pressure. Successful jobs are due again after 22 hours. Local budget
+deferrals retry after two minutes and failures after one hour. Provider throttling
+pauses starts for two minutes and slows them for the next hour. No completion
+deadline is guaranteed. Use scripts/daily-coverage.sql to measure stored results.
 
 Yahoo Finance analyst observations expire after 48 hours from retrieval.
 They need a USD listing and at least three analyst opinions. Retrieval

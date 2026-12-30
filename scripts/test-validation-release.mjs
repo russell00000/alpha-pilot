@@ -38,4 +38,6 @@ assert.equal(+(await q(report)).find(x=>x.outcome==='unverified_snapshot').secur
 console.log("Queue, lease, timestamp, revision and benchmark checks passed")
 const {testNewsPriority}=await import("./test-news-priority.mjs")
 await testNewsPriority(db,fs,assert)
+const {testDaily}=await import("./test-daily-budget.mjs")
+await testDaily(db,fs,assert)
 await db.close()
