@@ -24,3 +24,9 @@ dist-ssr
 *.sw?
 public/intro/raw/
 media-src/intro/*-clean.mp4
+
+# Local env overrides. .env itself is committed and holds only the public,
+# VITE_-prefixed client config; anything secret belongs in a .local file or
+# in Supabase function secrets, never in a tracked file.
+.env.local
+.env.*.local
