@@ -369,6 +369,14 @@ describe("calendarized forward comparables", () => {
     expect(component[0].weight).toBeCloseTo(4/7,8);
     expect(component[0].median).toBe(10.5);
   });
+  test("missing forecasts and impossible multiples cannot inflate peer stability",()=>{
+    const peers=[...baseInput().peers, ...["EMPTY","IMPOSSIBLE"].map(ticker=>({ticker,market_cap:1000}))];
+    const forecasts=[...panel,{...row("IMPOSSIBLE"),price:1e6,ev:1e10}];
+    const r=buildValuation(baseInput({peers,forecasts}));
+    expect(r.peer_omissions.map(x=>x.ticker)).toEqual(["A","B","C","D"]);
+    expect(r.target_stability).toEqual({trials:4,failed:4,max_change:null});
+    expect(r.peer_target_12m).toBeCloseTo(100,5);
+  });
   test("a conflict between adjusted EPS and projected EBITDA reduces only the enterprise weight",()=>{
     const v=buildValuation(baseInput({forecasts:[{...panel[0],eps1:11},...panel.slice(1)]}));
     expect(v.earnings_basis_conflict).toBe(true);

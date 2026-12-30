@@ -114,6 +114,7 @@ export function project(
   });
   const company = attributes(t);
   const benchmarks = new Map(peers.map((p) => [p.ticker, attributes(p)]));
+  const trialPeers = new Set<string>();
   const audit: Record<string, unknown> = {};
   const parts: {
     label: string;
@@ -134,6 +135,8 @@ export function project(
     const enterprise = key !== "forward_pe" && key !== "p_fcf";
     if (enterprise && (evBridge == null || !shares || shares <= 0)) return;
     const s = stats(mult, key);
+    // Outliers still influence the fences. Missing or impossible values do not.
+    for (const v of s.values) if (v.eligible ?? v.included) trialPeers.add(v.ticker);
     // Apply outlier fences before estimating differences in operating quality.
     const observations = s.values.map((v) => {
       const p = benchmarks.get(v.ticker)!;
@@ -202,6 +205,7 @@ export function project(
   const value = (key: "base" | "bear" | "bull" | "exit" | "unchanged") => parts.reduce((v, x) => v + x.weight * x[key] / sum, 0);
   return {
     profile,
+    trialPeers: [...trialPeers].sort(),
     audit,
     basisConflict: basisConflict && parts.some((x) => x.label === "Forward P/E") &&
       parts.some((x) => x.label === "Forward EV/EBITDA"),
