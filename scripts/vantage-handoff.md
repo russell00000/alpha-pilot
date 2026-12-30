@@ -26,7 +26,7 @@ The December 23 NVDA snapshot had four eligible peers among six candidates. Remo
 
 ## January 3, 2027 release instructions (supersedes prior revision)
 
-The tested backend revision is horizon-fit-4. Missing growth or margins now carry the maximum gap for confidence only. Seven complete replay prices stayed unchanged. No purchases or auto top-up.
+The tested backend revision is horizon-fit-5. Missing growth or margins now carry the maximum gap for confidence only. Seven complete replay prices stayed unchanged. No purchases or auto top-up.
 
 After the Pro renewal is visible, wake the database in More → Database. Check target-audit and target-enroll cron status and recent leases. Verify tested main is synced, deploy valuation and validate-stock together and confirm a fresh internal response has the new target_revision. Record the exact UTC timestamp at which both functions were deployed. Bind that same timestamp as $1 in scripts/start-validation.sql and scripts/validation-release.sql (for a SQL editor substitute a quoted ISO timestamp). Run the first through an authorized write-capable operator. The second is read-only. Do not reset attempts, clear leases or invoke the dispatcher in a loop. Confirm a new completed check and increasing attempted counts before claiming the pass started. Allow at least 4.2 days for 6,054 stocks at one per minute. Report actual active counts and both benchmark denominators. A later user refresh can supersede a validation snapshot, which the report marks unverified. No benchmark means no accuracy conclusion.
 
@@ -59,3 +59,9 @@ Remaining work: model real 30s+ latencies, cache misses and deferred news retrie
 The worker can reuse an independent USD analyst benchmark from the subject's own forecast response when stored consensus is unavailable or news triggers a priority run. Reject mismatched share classes, invalid ranges and fewer than three analysts. Keep Finnhub fallback. Compare stored benchmark availability and retrieval times before considering pacing changes.
 
 Keep nine seconds as default. For a hypothetical eight-second scenario run node scripts/heavy-replay.mjs .. 8 50. The final argument is the assumed percent of stocks avoiding a separate target fetch. At 65% peer list reuse, 30-second jobs and 20% misses, 6,054 stocks and 931 extra news checks finished in 23.65h. Empty lists yielded 5,862 stocks. This is a sensitivity test only. Do not shorten production intervals solely from the simulation. Measure upstream budget headroom, daily coverage and actual service times. The duplicate start guard tolerates small scheduler jitter.
+
+## Retry and price freshness checkpoint
+
+Use horizon-fit-5 for rollout and reporting. Known forward quote timestamps must be within seven days and never in the future even before year-end. Missing timestamps still block rollover. Report pre-news calculations as pending even if written after the event. Verify the saved valuation exists for held and unavailable outcomes as well as priced stocks.
+
+The heavy replay now retries deferred news and reports remaining events. Eight seconds and 50% hypothetical benchmark reuse with 65% list reuse gave 23.61h, 933 extra successful news checks, 49 news retries and zero pending. With no list reuse the same scenario completed 5828 routine stocks in 24h. These are simulation results. Keep nine seconds for initial verification and test real sustained loads before changing cadence. Claude OAuth still expired.

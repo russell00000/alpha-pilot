@@ -28,7 +28,7 @@ Deno.serve(async req => {
     status = !res.ok && v?.error==="validation_budget_wait" ? "budget_wait"
       : !res.ok ? (code===429 || /busy/i.test(v?.error) ? "rate_limited" : "provider_error")
       : v ? validationStatus(job.symbol,v) : "provider_error";
-    if(status==="evaluated"){
+    if(["evaluated","held","no_peer_target"].includes(status)){
       const {data} = await db.from("valuations").select("ticker").eq("ticker",v.ticker).eq("as_of",v.as_of).maybeSingle();
       if(!data) status="cache_error";
     }

@@ -46,5 +46,19 @@ export async function testDaily(db,fs,assert){
   assert.equal(+coverage.active,6054)
   assert.equal(+coverage.refreshed_24h,0)
   assert.equal(+coverage.overdue_or_missing,6054)
+  await db.exec(`update target_checks set status='evaluated',attempted_at=null,completed_at=null,
+    material_at=null,priority_run=false,due_at=now()+interval '1 day',ticket=null,lease=null;
+    update target_checks set material_at=now()-interval '10 minutes' where symbol='MSFT';
+    update target_checks set priority_run=true,status='budget_wait',attempted_at=now()-interval '5 minutes',
+      material_at=now()-interval '6 minutes',due_at=now()-interval '1 minute' where symbol='AMD';
+    update target_checks set attempted_at=now()-interval '2 minutes' where symbol in ('T1','T2','T3','T4','T5','T6');`)
+  assert.deepEqual(await tick(),[{symbol:"AMD",priority_run:true}])
+  await db.exec(`update valuations set as_of=now(), result=jsonb_build_object(
+    'engine_version','valuation-v5.2','target_revision','horizon-fit-5',
+    'calculation_started_at',now()-interval '8 minutes') where ticker='AMD'`)
+  const pending=async()=>Number((await query(fs.readFileSync("scripts/daily-coverage.sql","utf8")))[0].pending_events)
+  assert.equal(await pending(),2)
+  await db.exec(`update valuations set result=result||jsonb_build_object('calculation_started_at',now()-interval '1 minute') where ticker='AMD'`)
+  assert.equal(await pending(),1)
   console.log("Rolling budgets, three-job limit, priority share and throttle pause passed")
 }

@@ -8,7 +8,7 @@ with release as (
       when q.completed_at is null or q.completed_at < q.attempted_at then 'unfinished'
       when q.status not in ('held','no_peer_target','evaluated') then q.status
       when v.as_of is null or v.as_of < $1::timestamptz or v.as_of > q.completed_at
-        or v.result->>'target_revision' is distinct from 'horizon-fit-4' then 'unverified_snapshot'
+        or v.result->>'target_revision' is distinct from 'horizon-fit-5' then 'unverified_snapshot'
       when q.status is distinct from 'evaluated' then coalesce(q.status,'queued')
       when q.target is null then 'expired_or_held'
       else q.comparison end as outcome,

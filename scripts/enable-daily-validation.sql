@@ -36,7 +36,12 @@ begin
   where s.is_active and s.asset_type='stock' and (q.due_at<=now() or p.fresh)
     and not (q.status in ('running','dispatched') and q.due_at>now())
   order by case when last_priority then q.due_at<=now() else p.fresh end desc,
-     case when not coalesce(last_priority,false) and p.fresh then q.material_at end desc nulls last,
+     -- Keep a budget-deferred news check ahead of new arrivals in its
+     -- priority slot. Break ties by the oldest material event.
+     case when not last_priority and p.fresh then
+       case when q.priority_run and q.status='budget_wait' then 0 else 1 end
+     end asc nulls last,
+     case when not last_priority and p.fresh then q.material_at end asc nulls last,
      -- Keep older deadlines first. Within a cohort process comparable stocks
      -- together so their candidate inputs can be shared across isolates.
      date_trunc('hour',q.due_at), (q.sample_mean is not null) desc,

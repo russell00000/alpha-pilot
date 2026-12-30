@@ -480,7 +480,7 @@ Deno.serve(async (req) => {
         { name: "Finnhub annual metric series", used_for: "Own-history multiples and peers' through-cycle multiples", as_of },
       ],
     });
-    const full = { ...result, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };
+    const full = { ...result, calculation_started_at: startedAt, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };
     const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: full });
     if (result.review.required) {
       const { data: prior } = await db.from("valuation_reviews").select("status,approved_fair_value").eq("ticker", ticker).maybeSingle();
