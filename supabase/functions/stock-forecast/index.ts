@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { guard } from "../_shared/guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -427,7 +428,11 @@ async function buildForecast(symbol: string) {
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  const gate = guard(req, { perMinute: 30, burst: 15 });
+  if (gate.reject) return gate.reject;
+  /* Shadows the module-level constant so every reply below echoes the
+     caller's origin only when the allow-list permits it. */
+  const corsHeaders = gate.cors;
   try {
     const url = new URL(req.url);
     let symbol = url.searchParams.get("symbol");

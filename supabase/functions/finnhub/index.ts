@@ -174,7 +174,12 @@ Deno.serve(async (req) => {
     console.error("finnhub error:", error);
     return new Response(
       JSON.stringify({ data: [], error: error instanceof Error ? error.message : "unknown error" }),
-      { status: error instanceof DataTimeoutError ? 503 : 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      /* A non-timeout failure used to answer 200 with { data: [], error }, which
+         made every outage indistinguishable from "the market returned nothing"
+         to supabase-js (it only populates `error` on a non-2xx), to the
+         callers, and to the function logs' status metrics. The body still
+         carries data: [] so every caller degrades exactly as before. */
+      { status: error instanceof DataTimeoutError ? 503 : 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }
 });
