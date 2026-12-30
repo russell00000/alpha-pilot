@@ -54,6 +54,24 @@ const Header = () => {
 
   return (
     <>
+    {/* First focusable element on every route. Each page renders its own
+        <main>, so the target is resolved on activation rather than needing an
+        id added to sixteen separate pages. */}
+    <a
+      href="#main-content"
+      onClick={(event) => {
+        const main = document.querySelector("main");
+        if (!main) return;
+        event.preventDefault();
+        if (!main.id) main.id = "main-content";
+        main.setAttribute("tabindex", "-1");
+        main.focus();
+        main.scrollIntoView();
+      }}
+      className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[300] focus:rounded-full focus:border focus:border-white/20 focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:text-foreground"
+    >
+      Skip to content
+    </a>
     <header className="sticky top-0 z-50 w-full border-b border-white/[0.06] !bg-black/70">
       <div className="r-page relative flex h-16 items-stretch justify-between">
         <div className="flex items-center gap-8 h-full">
