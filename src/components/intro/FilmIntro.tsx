@@ -22,6 +22,12 @@ export function shouldShowIntro() {
 
 export default function FilmIntro({ onDone }: { onDone: () => void }) {
   const [stage, setStage] = useState<Stage>("welcome");
+  // The desktop film is 9.4 MB. preload="auto" fetched all of it the moment
+  // this overlay mounted -- before the reader had chosen between "Step inside"
+  // and "Skip to homepage" -- so everyone who skipped paid for it anyway. Both
+  // files are faststart (moov ahead of mdat), so playback streams and does not
+  // need the whole file buffered first.
+  const [warm, setWarm] = useState(false);
   const film = useRef<HTMLVideoElement>(null);
   const timers = useRef<number[]>([]);
   const small = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
@@ -44,6 +50,7 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
   const start = useCallback(() => {
     if (stage !== "welcome") return;
     const v = film.current; if (!v) return arrive();
+    setWarm(true);
     setStage("film");
     v.currentTime = 0;
     void v.play().catch(() => arrive());
@@ -81,7 +88,7 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
         src={INTRO.film.poster} alt="" aria-hidden="true" decoding="async" fetchPriority="high" />
       <video ref={film} className={cn("absolute inset-0 h-full w-full object-cover", playing ? "opacity-100" : "opacity-0")}
         style={{ objectPosition: `${INTRO.film.focusX * 100}% 50%` }}
-        src={src} muted playsInline preload="auto" aria-hidden="true" onEnded={finishFilm} />
+        src={src} muted playsInline preload={warm ? "auto" : "metadata"} aria-hidden="true" onEnded={finishFilm} />
 
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.45) 0%, transparent 26%, transparent 45%, rgba(0,0,0,0.82) 100%)" }} />
 
@@ -90,7 +97,8 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
         <TypeMono text="Welcome to Vantage" className="!text-white/80" ms={300} />
         <DisplayTitle as="h1" xl before="Every stock has a price. " accent="Few know its worth" after="." className="r-reveal mt-5 max-w-[52rem]" style={delay(200)} />
         <div className="r-reveal mt-8 flex flex-wrap items-center gap-3" style={delay(450)}>
-          <Pill onClick={start}>Step inside</Pill>
+          {/* Hover or keyboard focus is enough intent to start buffering. */}
+          <Pill onClick={start} onPointerEnter={() => setWarm(true)} onFocus={() => setWarm(true)}>Step inside</Pill>
           <Pill variant="glass" onClick={arrive}>Skip to homepage</Pill>
         </div>
       </div>
