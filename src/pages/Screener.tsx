@@ -272,10 +272,10 @@ const Screener = () => {
           {showFilters && (
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="lg:col-span-2">
-                <label className="text-[10px] uppercase tracking-wider text-muted-foreground">Search</label>
+                <label htmlFor="screener-search" className="text-[10px] uppercase tracking-wider text-muted-foreground">Search</label>
                 <div className="relative mt-1">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ticker or company name..." className="pl-9 h-10" />
+                  <Input id="screener-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ticker or company name..." className="pl-9 h-10" />
                 </div>
               </div>
 
@@ -330,29 +330,29 @@ const Screener = () => {
               </div>
 
               <div>
-                <label className="text-[10px] uppercase tracking-wider text-muted-foreground">Price ($)</label>
-                <div className="flex gap-2 mt-1">
-                  <Input value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Min" className="h-10" inputMode="decimal" />
-                  <Input value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Max" className="h-10" inputMode="decimal" />
+                <span id="screener-price-label" className="text-[10px] uppercase tracking-wider text-muted-foreground">Price ($)</span>
+                <div role="group" aria-labelledby="screener-price-label" className="flex gap-2 mt-1">
+                  <Input aria-label="Minimum price" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Min" className="h-10" inputMode="decimal" />
+                  <Input aria-label="Maximum price" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Max" className="h-10" inputMode="decimal" />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] uppercase tracking-wider text-muted-foreground">Change % (Today)</label>
-                <div className="flex gap-2 mt-1">
-                  <Input value={minChange} onChange={(e) => setMinChange(e.target.value)} placeholder="Min" className="h-10" inputMode="decimal" />
-                  <Input value={maxChange} onChange={(e) => setMaxChange(e.target.value)} placeholder="Max" className="h-10" inputMode="decimal" />
+                <span id="screener-change-label" className="text-[10px] uppercase tracking-wider text-muted-foreground">Change % (Today)</span>
+                <div role="group" aria-labelledby="screener-change-label" className="flex gap-2 mt-1">
+                  <Input aria-label="Minimum change percent today" value={minChange} onChange={(e) => setMinChange(e.target.value)} placeholder="Min" className="h-10" inputMode="decimal" />
+                  <Input aria-label="Maximum change percent today" value={maxChange} onChange={(e) => setMaxChange(e.target.value)} placeholder="Max" className="h-10" inputMode="decimal" />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] uppercase tracking-wider text-muted-foreground">Max P/E</label>
-                <Input value={maxPE} onChange={(e) => setMaxPE(e.target.value)} placeholder="e.g. 25" className="mt-1 h-10" inputMode="decimal" />
+                <label htmlFor="screener-max-pe" className="text-[10px] uppercase tracking-wider text-muted-foreground">Max P/E</label>
+                <Input id="screener-max-pe" value={maxPE} onChange={(e) => setMaxPE(e.target.value)} placeholder="e.g. 25" className="mt-1 h-10" inputMode="decimal" />
               </div>
 
               <div>
-                <label className="text-[10px] uppercase tracking-wider text-muted-foreground">Min Dividend %</label>
-                <Input value={minDivYield} onChange={(e) => setMinDivYield(e.target.value)} placeholder="e.g. 2" className="mt-1 h-10" inputMode="decimal" />
+                <label htmlFor="screener-min-div" className="text-[10px] uppercase tracking-wider text-muted-foreground">Min Dividend %</label>
+                <Input id="screener-min-div" value={minDivYield} onChange={(e) => setMinDivYield(e.target.value)} placeholder="e.g. 2" className="mt-1 h-10" inputMode="decimal" />
               </div>
             </div>
           )}

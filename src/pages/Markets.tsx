@@ -808,6 +808,7 @@ const Markets = () => {
             <Search className="pointer-events-none absolute left-5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               ref={searchInputRef}
+              aria-label="Search stocks, ETFs and crypto"
               placeholder="Search any stock, ETF, or crypto (e.g., AAPL, TSLA, BTC)..."
               value={searchQuery}
               onChange={(e) => {
