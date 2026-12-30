@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fragment+Mono&family=Instrument+Serif:ital@0;1&display=swap');
+/* Fonts are linked from index.html, not imported here: an @import inside
+   this sheet is undiscoverable until the sheet itself has downloaded and
+   parsed, which delays the request and flashes a fallback face. */
 
 @tailwind base;
 @tailwind components;
