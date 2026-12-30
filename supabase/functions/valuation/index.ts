@@ -16,7 +16,7 @@ import type { DcfData, FinancialValue } from "../_shared/dcf/math.ts";
 import { buildValuation, type PeerMetrics } from "../_shared/valuation/engine.ts";
 import { classifyWithHysteresis, type YearRow } from "../_shared/valuation/classify.ts";
 import { createDcfRunner, midCycleMargin } from "../_shared/valuation/dcf-runner.ts";
-import { alignCloses, regressBeta, selectBeta } from "../_shared/valuation/beta.ts";
+import { alignCloses, regressBeta, selectBeta, usableLeverage } from "../_shared/valuation/beta.ts";
 import { ANALYST_TARGETS_UNAVAILABLE, BETA, ERP, PEERS, RELATIVE, REVIEW, SANITY } from "../_shared/valuation/config.ts";
 import { seriesMedian, type SeriesPoint } from "../_shared/valuation/relative.ts";
 import { parseDamodaranErp } from "../_shared/valuation/erp.ts";
@@ -401,12 +401,16 @@ Deno.serve(async (req) => {
     const own_history = { pe: peSeries, ev_ebitda: series(annual, "evEbitda"), ev_sales: series(annual, "evRevenue"), pb: series(annual, "pb"), p_ffo: pffoSeries };
     // Beta: Blume-adjusted raw regression beta by default; bottom-up peer beta when the raw beta is noisy or extreme.
     const rawSource = `Yahoo Finance ${BETA.lookback_years}y monthly adjusted closes vs S&P 500 (${BETA.market_index}), OLS regression`;
+    const companyDe = parts && isNum(parts.debt) && isNum(targetCap) && targetCap > 0 ? parts.debt / targetCap : null;
+    // Preserve the original eight-name window. Later peers must not move
+    // into it just because an earlier one is missing leverage.
+    const betaPeers = usableLeverage(companyDe)
+      ? peers.slice(0,8).filter(p=>usableLeverage(p.debt_to_equity_market)) : [];
     const marketMonthlyP = soft(monthly(BETA.market_index));
-    const [rawBeta, peerBetas] = await Promise.all([betaFor(ticker), pool(peers.slice(0, 8), 4, async (p) => {
+    const [rawBeta, peerBetas] = await Promise.all([betaFor(ticker), pool(betaPeers, 4, async (p) => {
       const r = await betaFor(p.ticker);
       return { ticker: p.ticker, beta: r?.beta ?? p.finnhub_beta ?? null, beta_source: r ? `${BETA.lookback_years}y monthly regression` : "Finnhub basic financials (lookback not disclosed)", debt_to_equity: p.debt_to_equity_market ?? null };
     })]);
-    const companyDe = parts && isNum(parts.debt) && isNum(targetCap) && targetCap > 0 ? parts.debt / targetCap : null;
     const beta_detail = selectBeta({ raw: rawBeta, raw_source: rawBeta ? rawSource : "Finnhub basic financials beta (fallback; lookback not disclosed)", fallback_raw: pos(m.beta), peers: peerBetas, company_debt_to_equity: companyDe });
     const beta = beta_detail?.value ?? null;
     let dcf = null, dcf_unavailable_reason: string | null = null;
