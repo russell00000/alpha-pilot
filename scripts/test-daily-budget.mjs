@@ -27,7 +27,7 @@ export async function testDaily(db,fs,assert){
   await db.exec("delete from validation_calls")
   assert.equal((await tick())[0].priority_run,true)
   await db.exec("insert into fundamentals(symbol,sector) values ('T51','Energy'),('T52','Energy'),('T54','Healthcare'); insert into technicals(symbol,market_cap) values('T51',100),('T52',200),('T54',300)")
-  const advance=()=>db.exec("update target_checks set attempted_at=attempted_at-interval '8.75 seconds' where attempted_at is not null")
+  const advance=()=>db.exec("update target_checks set attempted_at=attempted_at-interval '7.9 seconds' where attempted_at is not null")
   await advance()
   assert.equal((await tick())[1].priority_run,false)
   await advance()

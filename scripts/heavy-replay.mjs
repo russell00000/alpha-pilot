@@ -2,6 +2,9 @@
 // Usage from repo: node scripts/heavy-replay.mjs SNAPSHOT_DIRECTORY
 import fs from 'node:fs'
 import path from 'node:path'
+// Optional sensitivity inputs. The percentage is hypothetical, not measured.
+const tick=Number(process.argv[3]??9),paired=Number(process.argv[4]??0)
+if(![8,9].includes(tick)||!(paired>=0&&paired<=100))throw Error("Expected 8 or 9 seconds and 0 to 100 percent")
 const read = name => JSON.parse(fs.readFileSync(path.join(process.argv[2],name+'.json'),'utf8'))
 const index = rows => new Map(rows.map(r=>[r.symbol,r]))
 const sic=read("industries2"), f=index(read("fundamentals")), prices=index(read("technicals"))
@@ -34,10 +37,10 @@ function simulate(order,peerCount,delay,missRate,warm){
   const queue=[...stocks].sort(order), cache=[new Map(),new Map(),new Map()]
   const caps=[48,30,30], used=[0,0,0], ledger=[], ready=[], done=new Set()
   let news=0, waits=0, start=11, finish=null, newsIndex=0
-  // Empty pricing caches, no stored consensus, no curated overrides. News
+  // Empty pricing caches and no curated overrides. News
   // demand is continuous. Failed routine jobs rejoin the end of the queue.
   // News counts successful extra checks only. No latency guarantee is inferred.
-  for(let t=0;t<86400;t+=9){
+  for(let t=0;t<86400;t+=tick){
     while(ledger.length&&ledger[0].t<=t-61)ledger.shift().cost.forEach((n,i)=>used[i]-=n)
     while(ready.length&&ready[0].t<=t){
       const run=ready.shift()
@@ -65,7 +68,8 @@ function simulate(order,peerCount,delay,missRate,warm){
     let ok=true
     for(let i=0;i<3;i++){
       const reused=!priority && (rosters.has(stock.key)||(stock.rank%100<warm&&!invalidated.has(stock.key)))
-      const base=[reused?4:stock.cap>200e9?7:6,1,2][i]
+      const benchmarkHit=(stock.rank*37+17)%100<paired
+      const base=[(reused?4:stock.cap>200e9?7:6)-(benchmarkHit?1:0),1,2][i]
       const panel=peers.slice(0,[16,7,7][i])
       const cold=panel.filter(p=>(cache[i].get(p.key)??-Infinity)<=t-21600)
       const left=caps[i]-used[i]
@@ -90,6 +94,6 @@ function simulate(order,peerCount,delay,missRate,warm){
   return [done.size,news,waits,finish?(finish/3600).toFixed(2):'>24']
 }
 stocks.forEach((s,i)=>s.rank=i)
-console.log('order,rosters_pct,peers,seconds,uncached_pct,routine,news,budget_deferrals,hours')
+console.log('tick_seconds,paired_pct,order,rosters_pct,peers,seconds,uncached_pct,routine,news,budget_deferrals,hours')
 for(const warm of [0,65])for(const n of [4,6,14])for(const [seconds,miss] of [[9,0],[18,10],[30,20]])for(const [name,order] of [['symbol',(a,b)=>a.key.localeCompare(b.key)],['sector',bySector]])
-  console.log([name,warm,n,seconds,miss,...simulate(order,n,seconds,miss,warm)].join(','))
+  console.log([tick,paired,name,warm,n,seconds,miss,...simulate(order,n,seconds,miss,warm)].join(','))
