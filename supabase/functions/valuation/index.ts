@@ -229,7 +229,7 @@ Deno.serve(async (req) => {
           ev_ebitda_mid: seriesMedian(series(r.data?.series?.annual, "evEbitda"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.ev_ebitda),
           pe_mid: seriesMedian(series(r.data?.series?.annual, "pe"), RELATIVE.cyclical_history_years, SANITY.multiple_ranges.pe_ttm),
           finnhub_beta: num(pm.beta), debt_to_equity_market: isNum(pm["totalDebt/totalEquityAnnual"]) && pos(pm.pb) ? pm["totalDebt/totalEquityAnnual"] / pm.pb : null };
-      } catch (e) { if (e instanceof DataTimeoutError) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
+      } catch (e) { if (e instanceof DataTimeoutError || (worker && e instanceof FinnhubRateLimitError)) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
     };
     const peerLoadFailures: string[] = [];
     const candidates = [
@@ -280,7 +280,7 @@ Deno.serve(async (req) => {
           const [f, q] = await Promise.all([loadFinancials(p.ticker), finnhub(`quote?symbol=${p.ticker}`)]);
           const x = ffo(f), c = pos(q.data?.c);
           if (x && c && x.ffo > 0) p.p_ffo = c * x.shares / x.ffo; else peer_notes.push(`Peer ${p.ticker}: FFO or price unavailable for P/FFO.`);
-        } catch (e) { if (e instanceof DataTimeoutError) throw e; peer_notes.push(`Peer ${p.ticker}: ${(e as Error).message}`); }
+        } catch (e) { if (e instanceof DataTimeoutError || (worker && e instanceof FinnhubRateLimitError)) throw e; peer_notes.push(`Peer ${p.ticker}: ${(e as Error).message}`); }
         return p;
       });
       peers = reitPeers;
