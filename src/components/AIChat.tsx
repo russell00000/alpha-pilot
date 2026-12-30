@@ -1,10 +1,16 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import { Send, Bot, User, Sparkles, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { ForecastChart, type ForecastData } from "./ForecastChart";
+import type { ForecastData } from "./ForecastChart";
+
+// recharts and its d3 helpers are ~320 KB and this panel renders on the
+// homepage, so a static import put the whole charting stack in the entry
+// chunk for a chart that only appears once the assistant returns forecast
+// data. The type import above is erased at compile time and costs nothing.
+const ForecastChart = lazy(() => import("./ForecastChart").then((m) => ({ default: m.ForecastChart })));
 
 interface Message {
   role: "user" | "assistant";
@@ -124,9 +130,11 @@ const AIChat = ({ onResetSize }: AIChatProps) => {
               <p className="text-sm leading-snug whitespace-pre-line">{message.content}</p>
               {message.forecasts && message.forecasts.length > 0 && (
                 <div className="space-y-3 mt-3">
-                  {message.forecasts.map((f) => (
-                    <ForecastChart key={f.symbol} forecast={f} />
-                  ))}
+                  <Suspense fallback={<div className="h-48 animate-pulse rounded-lg bg-foreground/[0.04]" />}>
+                    {message.forecasts.map((f) => (
+                      <ForecastChart key={f.symbol} forecast={f} />
+                    ))}
+                  </Suspense>
                 </div>
               )}
             </div>
