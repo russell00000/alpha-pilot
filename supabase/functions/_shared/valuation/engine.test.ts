@@ -438,10 +438,19 @@ describe("calendarized forward comparables", () => {
     expect(calendarize(f,"2028-01-01")).toBeNull();
     expect(calendarize({...f,fy1:f.fy0},"2027-12-03")).toBeNull();
   });
+  test("forward multiples reject stale and future prices during the fiscal year",()=>{
+    const asOf="2027-05-12T15:00:00Z";
+    const quoteSeconds=Date.parse(asOf)/1000;
+    const priced=(age:number)=>calendarize({...row("TEST"),quoteSeconds:quoteSeconds-age},asOf);
+    expect(priced(7*86400)).not.toBeNull();
+    expect(priced(7*86400+1)).toBeNull();
+    expect(priced(-1)).toBeNull();
+    expect(priced(NaN)).toBeNull();
+  });
   test("fiscal close uses UTC dates and a bounded, quote-checked rollover",()=>{
     const asOf="2027-12-04T15:00:00Z";
     const f={...row("X"),sales1:720,quoteSeconds:Date.parse(asOf)/1000};
-    const close=calendarize(f,"2027-12-03T23:59:59Z")!;
+    const close=calendarize({...f,quoteSeconds:Date.parse("2027-12-03T21:00:00Z")/1000},"2027-12-03T23:59:59Z")!;
     expect(close.rollover).toBe(false);
     expect(close.sales!.now).toBe(720);
     const next=calendarize(f,asOf)!;

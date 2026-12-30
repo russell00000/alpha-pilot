@@ -27,7 +27,11 @@ export function calendarize(f: Forecast, asOf: string) {
   // Only bridge a short gap with a recent quote. Quote age cannot establish
   // when analysts last revised their estimates.
   const quoteAge = f.quoteSeconds == null ? NaN : (now - f.quoteSeconds * 1000) / 86400000;
-  if (days < 0 && (!Number.isFinite(quoteAge) || quoteAge < 0 || quoteAge > C.maxQuoteAgeDays)) return null;
+  // Reject known stale or future prices before computing any peer multiple.
+  // Missing timestamps still block rollover. Legacy panels without a timestamp
+  // remain usable during the open fiscal year.
+  if (days < 0 && f.quoteSeconds == null) return null;
+  if (f.quoteSeconds != null && (!Number.isFinite(quoteAge) || quoteAge < 0 || quoteAge > C.maxQuoteAgeDays)) return null;
   const period = (Date.parse(f.fy1) - Date.parse(f.fy0)) / 86400000;
   if (
     !Number.isFinite(days + period) || period < C.minDays || period > C.maxDays || days < -C.rolloverDays || days > C.maxDays ||

@@ -36,9 +36,11 @@ function simulate(order,peerCount,delay,missRate,warm){
   const rosters=new Set(),retryAt=new Map(),invalidated=new Map()
   const queue=[...stocks].sort(order), cache=[new Map(),new Map(),new Map()]
   const caps=[48,30,30], used=[0,0,0], ledger=[], ready=[], done=new Set()
-  let news=0, waits=0, start=11, finish=null, newsIndex=0
+  const newsRetries=[]
+  let retried=0,news=0, waits=0, start=11, finish=null, newsIndex=0
   // Empty pricing caches and no curated overrides. News
-  // demand is continuous. Failed routine jobs rejoin the end of the queue.
+  // demand is continuous. Retry deferred news before generating new demand.
+  // Routine jobs rejoin the end of the queue. Keep both counts separate.
   // News counts successful extra checks only. No latency guarantee is inferred.
   for(let t=0;t<86400;t+=tick){
     while(ledger.length&&ledger[0].t<=t-61)ledger.shift().cost.forEach((n,i)=>used[i]-=n)
@@ -57,8 +59,10 @@ function simulate(order,peerCount,delay,missRate,warm){
     const priority=start>=6 && used[0]<=32 && used[1]<=22 && used[2]<=21
     if(!priority&&(!queue.length||(retryAt.get(queue[0].key)??0)>t))continue
     start=priority?0:start+1
-    const stock=priority?stocks[(newsIndex++*113)%stocks.length]:queue.shift()
-    if(priority){
+    const retry=priority && newsRetries.length && newsRetries[0].due<=t ? newsRetries.shift() : null
+    const stock=priority?(retry?.stock??stocks[(newsIndex++*113)%stocks.length]):queue.shift()
+    if(retry)retried++
+    if(priority&&!retry){
       for(const store of cache)store.delete(stock.key)
       invalidated.set(stock.key,t)
       rosters.delete(stock.key)
@@ -83,7 +87,8 @@ function simulate(order,peerCount,delay,missRate,warm){
         // Estimates are flushed as a batch only after the whole call succeeds.
         if(i===1)while(writes.at(-1)?.[0]===1)writes.pop()
         ok=false;waits++
-        if(!priority){queue.push(stock);retryAt.set(stock.key,t+delay+120)}
+        if(priority)newsRetries.push({stock,due:t+delay+120})
+        else {queue.push(stock);retryAt.set(stock.key,t+delay+120)}
         break
       }
     }
@@ -91,9 +96,11 @@ function simulate(order,peerCount,delay,missRate,warm){
     ledger.push({t,cost})
     ready.push({t:t+delay,writes,priority,stock,ok})
   }
-  return [done.size,news,waits,finish?(finish/3600).toFixed(2):'>24']
+  const pending=newsRetries.length+ready.filter(r=>r.priority&&r.ok).length
+  if(newsIndex!==news+pending)throw Error("News event accounting mismatch")
+  return [done.size,news,waits,retried,pending,finish?(finish/3600).toFixed(2):'>24']
 }
 stocks.forEach((s,i)=>s.rank=i)
-console.log('tick_seconds,paired_pct,order,rosters_pct,peers,seconds,uncached_pct,routine,news,budget_deferrals,hours')
+console.log('tick_seconds,paired_pct,order,rosters_pct,peers,seconds,uncached_pct,routine,news,budget_deferrals,news_retries,pending_news,hours')
 for(const warm of [0,65])for(const n of [4,6,14])for(const [seconds,miss] of [[9,0],[18,10],[30,20]])for(const [name,order] of [['symbol',(a,b)=>a.key.localeCompare(b.key)],['sector',bySector]])
   console.log([tick,paired,name,warm,n,seconds,miss,...simulate(order,n,seconds,miss,warm)].join(','))
