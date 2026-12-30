@@ -109,7 +109,11 @@ const Header = () => {
           >
             <Link to="/alerts" aria-label="Price alerts">
               <Bell className="w-4 h-4 text-muted-foreground" />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-primary" />
+              {/* The unread dot that used to sit here was hardcoded: there is no
+                  unread state anywhere in the app to drive it, so it was lit for
+                  every reader on every page, pointing at a page that holds
+                  nothing across a reload (see #22). Restore it when alerts are
+                  real, bound to actual unread state. */}
             </Link>
           </Button>
           
