@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import CountUp from "@/components/motion/CountUp";
+import { startVisiblePolling } from '@/hooks/usePolling';
 
 interface IndexQuote {
   key: string;
@@ -35,11 +36,10 @@ const IndicesBar = () => {
       }
     };
 
-    load();
-    const id = setInterval(load, 30000);
+    const stopPolling = startVisiblePolling(load, 30000);
     return () => {
       cancelled = true;
-      clearInterval(id);
+      stopPolling();
     };
   }, []);
 

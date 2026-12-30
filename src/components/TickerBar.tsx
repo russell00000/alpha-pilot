@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { startVisiblePolling } from "@/hooks/usePolling";
 
 const STOCKS = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "TSLA", "META"];
 const CRYPTO = ["AVAX", "LINK", "DOGE"];
@@ -90,11 +91,12 @@ const TickerBar = memo(
         paint([...stocks, ...crypto]);
       };
 
-      tick();
-      const id = window.setInterval(tick, POLL_MS);
+      /* Visibility-aware: paused in a hidden tab, de-duplicated against an
+         in-flight call, refreshed on return and on reconnect. */
+      const stopPolling = startVisiblePolling(tick, POLL_MS);
       return () => {
         alive = false;
-        window.clearInterval(id);
+        stopPolling();
         timers.forEach(window.clearTimeout);
       };
     }, []);

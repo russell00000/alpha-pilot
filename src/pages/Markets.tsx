@@ -20,6 +20,7 @@ import { useWatchlist } from "@/hooks/useWatchlist";
 import Reveal from "@/components/motion/Reveal";
 import { useMarketVerdicts } from "@/hooks/useMarketVerdicts";
 import { fmtSignedPct } from "@/lib/format";
+import usePolling from '@/hooks/usePolling';
 
 const prefetchStockPage = () => { void import("@/pages/Stock"); };
 
@@ -225,13 +226,8 @@ const Markets = () => {
     }
   }, [mergePriceCache]);
 
-  useEffect(() => {
-    // Fetch data in background - don't block UI with loading state
-    fetchMarketData();
-
-    const interval = setInterval(fetchMarketData, 60000);
-    return () => clearInterval(interval);
-  }, [fetchMarketData]);
+  // Background refresh, paused while the tab is hidden; never blocks the UI.
+  usePolling(fetchMarketData, 60000);
 
   // Only load additional prices if not already loaded from "type: all"
   useEffect(() => {

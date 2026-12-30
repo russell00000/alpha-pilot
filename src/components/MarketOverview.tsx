@@ -4,6 +4,7 @@ import { SectionLabel, Unavailable } from "@/components/home/SectionLabel";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import usePolling from '@/hooks/usePolling';
 
 interface MarketData {
   symbol: string;
@@ -53,11 +54,7 @@ const MarketOverview = () => {
     }
   }, [toast]);
 
-  useEffect(() => {
-    fetchMarketData();
-    const interval = setInterval(() => fetchMarketData(), 60000);
-    return () => clearInterval(interval);
-  }, [fetchMarketData]);
+  usePolling(() => fetchMarketData(), 60000);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
