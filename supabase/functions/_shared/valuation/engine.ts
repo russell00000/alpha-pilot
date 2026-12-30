@@ -74,7 +74,7 @@ const LABELS: Record<MethodId, string> = {
 const SCENARIO_NAMES: ScenarioName[] = ["bear", "base", "bull"];
 const fin = (v: unknown): number | null => isNum(v) ? v : null;
 
-export interface PeerStats { key: PeerMultipleKey; values: { ticker: string; multiple: number; included: boolean; reason: string | null }[]; used: number[]; median: number | null; p25: number | null; p75: number | null }
+export interface PeerStats { key: PeerMultipleKey; values: { ticker: string; multiple: number; included: boolean; eligible?: boolean; reason: string | null }[]; used: number[]; median: number | null; p25: number | null; p75: number | null }
 /** Positive finite multiples, Tukey 1.5×IQR outlier removal, median not mean. */
 export function peerStats(peers: PeerMetrics[], key: PeerMultipleKey): PeerStats {
   const raw = peers.flatMap(p => { const m = p[key]; return isNum(m) ? [{ ticker: p.ticker, multiple: m }] : []; });
@@ -88,7 +88,7 @@ export function peerStats(peers: PeerMetrics[], key: PeerMultipleKey): PeerStats
   }
   const values = raw.map(r => {
     const reason = r.multiple <= 0 ? "Nonpositive multiple" : implausible(r.multiple) ? `Implausible ${key} ${r.multiple.toFixed(1)}× (plausible ${range![0]}–${range![1]}×), excluded before outlier removal` : r.multiple < lo || r.multiple > hi ? `Outlier outside ${PEERS.iqr_k}× IQR fences` : null;
-    return { ...r, included: reason === null, reason };
+    return { ...r, included: reason === null, eligible: r.multiple > 0 && !implausible(r.multiple), reason };
   });
   const used = values.filter(v => v.included).map(v => v.multiple);
   const ok = used.length >= PEERS.min_multiples;
@@ -534,7 +534,7 @@ export function buildValuation(input: ValuationInput) {
   // Re-run selection and outlier filtering on the same forecast snapshot.
   // Measure only the forward peer stage, before history or publication gates.
   const sensitivity = peer_target_12m !== null && projection
-    ? [...new Set(input.peers.map(p => p.ticker))].map(ticker => {
+    ? projection.trialPeers.map(ticker => {
         const trial = project({...input, peers: input.peers.filter(p => p.ticker !== ticker)}, type, peerStats);
         return { ticker, change: trial ? trial.exit / projection.exit - 1 : null };
       }) : [];
