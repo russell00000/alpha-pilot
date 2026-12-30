@@ -102,8 +102,9 @@ Deno.serve(async (req) => {
     },
   }) : finnhubClient;
   const finnhub = (path: string) => market.get(path);
-  const { data: consensus } = await db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
-    .eq("symbol", ticker.replace("-", ".")).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle();
+  const listingSymbol=scheduled ? parsed.data.ticker.toUpperCase() : ticker.replace("-", ".");
+  let { data: consensus } = await db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
+    .eq("symbol",listingSymbol).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle();
 
   try {
     const loadFinancials = async (symbol: string) => {
@@ -122,7 +123,8 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: MODEL_VERSION, revision: TARGET_REVISION, ticker, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const makeHash = () => sha256(JSON.stringify({ v: MODEL_VERSION, revision: TARGET_REVISION, ticker, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    let inputs_hash = await makeHash();
     let eventTime: number | null = null;
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
@@ -213,9 +215,8 @@ Deno.serve(async (req) => {
       if (c) return { rate: Number(c.rate), as_of: c.as_of as string, source: c.source as string, fallback: false, stale_cache: true };
       return null;
     };
-    const [metricRes, recRes, ptRes, volatility, treasury, erpLoaded] = await Promise.all([
+    const [metricRes, recRes, volatility, treasury, erpLoaded] = await Promise.all([
       finnhub(`stock/metric?symbol=${ticker}&metric=all`), finnhub(`stock/recommendation?symbol=${ticker}`),
-      consensus ? { data: null, forbidden: false } : finnhub(`stock/price-target?symbol=${ticker}`),
       yahooChart().catch(e => { if (e instanceof DataTimeoutError || e instanceof BudgetWait || e instanceof FinnhubRateLimitError) throw e; return null; }),
       treasuryLoader().catch(e => { if (e instanceof DataTimeoutError || e instanceof BudgetWait || e instanceof FinnhubRateLimitError) throw e; return null; }),
       loadErp().catch(() => null),
@@ -314,6 +315,7 @@ Deno.serve(async (req) => {
     const selection = selectPeers({ ticker, market_cap: targetCap, gross_margin: targetGrossMargin, sic }, candidates,
       override ? "override" : curatedList ? "curated" : "screen", curated?.rationale);
     let peers: PeerMetrics[] = selection.peers;
+    const benchmark: { value?: {mean:number;low:number|null;high:number|null;analysts:number} } = {};
     const getForecasts = async () => {
       if (!profileFor(type,sic) || peers.length<PEERS.min_multiples) return [];
       const names = [ticker,...peers.map(p=>p.ticker)];
@@ -323,7 +325,8 @@ Deno.serve(async (req) => {
         return row?.forecast?.ticker===name && freshInput(row.forecast_at,Date.now(),row.invalidated_at) ? [row.forecast] : [];
       });
       // Always fetch the subject afresh, even when it was recently used as a peer.
-      const fetched = await loadEstimates(names.filter(name=>!reusable.some(f=>f.ticker===name)),()=>reserve("estimates"));
+      const fetched = await loadEstimates(names.filter(name=>!reusable.some(f=>f.ticker===name)),()=>reserve("estimates"),
+        (symbol,value)=>{ if (symbol===ticker) benchmark.value=value; });
       if (fetched.length) await db.from("validation_inputs").upsert(fetched.map(forecast=>({
         ticker:forecast.ticker,forecast,forecast_at:observed,
       })));
@@ -424,12 +427,25 @@ Deno.serve(async (req) => {
 
     const recs = Array.isArray(recRes.data) ? recRes.data : [];
     const r0 = recs[0];
+    const {data:projectedRows,error:forecastError}=await forecasts;
+    if (forecastError) throw forecastError;
+    const as_of = new Date().toISOString();
+    // The scheduled forecast already returned the issuer's independent analyst
+    // comparison. Persist it separately from all financial model inputs.
+    if (scheduled && benchmark.value && (!consensus || priority)) {
+      const symbol=listingSymbol;
+      const saved=await db.from("target_consensus").upsert({
+        symbol,...benchmark.value,fetched_at:as_of,
+      },{onConflict:"symbol"}).select("mean,low,high,analysts,fetched_at").maybeSingle();
+      if (saved.data) {
+        consensus=saved.data;
+        inputs_hash=await makeHash();
+      } else warnings.push("Forecast benchmark could not be saved.");
+    }
+    const ptRes = consensus ? {data:null,forbidden:false} : await finnhub(`stock/price-target?symbol=${ticker}`);
     const pt = ptRes.data;
     const targets = consensus ? { mean: Number(consensus.mean), high: num(consensus.high), low: num(consensus.low), count: consensus.analysts } : !ptRes.forbidden && pos(pt?.targetMean) ? { mean: pt.targetMean, high: num(pt.targetHigh), low: num(pt.targetLow), count: num(pt.numberOfAnalysts) } : null;
 
-    const as_of = new Date().toISOString();
-    const {data:projectedRows,error:forecastError}=await forecasts;
-    if (forecastError) throw forecastError;
     const result = buildValuation({
       forecasts:projectedRows,
       previous_classification,

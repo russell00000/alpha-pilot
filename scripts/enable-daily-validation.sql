@@ -12,7 +12,7 @@ begin
     or (select count(*) from public.validation_calls where feed='estimates' and requested>now()-interval '61 seconds')>25
     or (select count(*) from public.validation_calls where feed='chart' and requested>now()-interval '61 seconds')>25
     then return; end if;
-  if exists(select 1 from public.target_checks where attempted_at>now()-interval '8 seconds'
+  if exists(select 1 from public.target_checks where attempted_at>now()-interval '7.5 seconds'
         or (status='rate_limited' and completed_at>now()-interval '2 minutes')) then return; end if;
   if exists(select 1 from public.target_checks where status='rate_limited' and completed_at>now()-interval '1 hour')
     and exists(select 1 from public.target_checks where attempted_at>now()-interval '59 seconds') then return; end if;

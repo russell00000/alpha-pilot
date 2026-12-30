@@ -10,3 +10,13 @@ test("reject thin, reversed and non-USD data",()=>{
   expect(consensus({...fd,targetHighPrice:{raw:90}},"USD",110)).toBeNull();
   expect(consensus({...fd,targetMeanPrice:{raw:NaN}},"USD",110)).toBeNull();
 });
+
+import { matchedConsensus } from "./consensus.ts";
+test("forecast benchmark checks listing, share class, currency and coverage",()=>{
+  const quote={symbol:"BRK-B",currency:"USD"};
+  expect(matchedConsensus("BRK.B",quote,fd,110)?.mean).toBe(120);
+  expect(matchedConsensus("BRK.A",quote,fd,110)).toBeNull();
+  expect(matchedConsensus("BRK.B",{...quote,currency:"EUR"},fd,110)).toBeNull();
+  expect(matchedConsensus("BRK.B",quote,{...fd,numberOfAnalystOpinions:{raw:1}},110)).toBeNull();
+  expect(matchedConsensus("BRK.B",quote,{...fd,targetLowPrice:{raw:160}},110)).toBeNull();
+});
