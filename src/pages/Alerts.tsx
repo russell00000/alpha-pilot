@@ -6,7 +6,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import Header from "@/components/Header";
 import { top100Stocks, topETFs, topMutualFunds } from "@/data/top-stocks";
 import { SearchSuggestions } from "@/components/SearchSuggestions";
 import { useSymbolSearch } from "@/hooks/useSymbolSearch";
@@ -151,15 +150,14 @@ const Alerts = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background relative overflow-hidden">
+    <div className="relative overflow-hidden">
       {/* Decorative gradient blobs */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-primary/10 blur-3xl animate-pulse" />
         <div className="absolute top-1/3 -right-32 w-96 h-96 rounded-full bg-accent/10 blur-3xl animate-pulse" style={{ animationDelay: "1s" }} />
       </div>
 
-      <Header />
-      <main className="container mx-auto px-4 py-8 max-w-4xl relative">
+      <main className="r-page py-8 max-w-4xl relative">
         {/* Hero */}
         <div className="flex items-center gap-4 mb-6">
           <div className="relative p-3.5 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/20 shadow-lg shadow-primary/10">
@@ -168,7 +166,7 @@ const Alerts = () => {
             <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary" />
           </div>
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-gradient">Price Alerts</h1>
+            <h1 className="r-page-title">Price Alerts</h1>
             <p className="text-muted-foreground">Never miss a move — get notified the instant prices hit your targets</p>
           </div>
         </div>

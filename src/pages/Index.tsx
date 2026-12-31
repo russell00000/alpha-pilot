@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState } from "react";
-import Header from "@/components/Header";
 import QuickActions from "@/components/QuickActions";
 import MarketOverview from "@/components/MarketOverview";
 import AIChat from "@/components/AIChat";
@@ -40,9 +39,8 @@ const Index = () => {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-background">
+    <div className="relative">
       {intro && <FilmIntro onDone={() => setIntro(false)} />}
-      <Header />
       <div className="r-film-chrome relative z-40"><TickerBar /></div>
 
       <main className="relative">

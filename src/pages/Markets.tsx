@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import SparklineChart from "@/components/SparklineChart";
-import Header from "@/components/Header";
 import { useToast } from "@/hooks/use-toast";
 import { top100Stocks, topETFs, topMutualFunds } from "@/data/top-stocks";
 import { SearchSuggestions } from "@/components/SearchSuggestions";
@@ -787,9 +786,8 @@ const Markets = () => {
 
 
   return (
-    <div className="min-h-screen bg-background relative">
+    <div className="relative">
 
-      <Header />
       
       <main
         data-scene="analytics"

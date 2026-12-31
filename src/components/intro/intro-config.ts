@@ -11,9 +11,16 @@ export const INTRO = {
     desktop: "/intro/film-1600.mp4",
     mobile: "/intro/film-960.mp4",
     poster: "/intro/door-poster.webp",
-    messageMs: 3200,               // the message rests on the final frame
-    settleMs: 1500,                // edges darken before the homepage arrives
-    fadeMs: 1400,                  // the intro overlay fades as the homepage blends in
+    /* Timing. The whole sequence used to run 18.3s: a 12.2s film, then 6.1s of
+       post-roll in which nothing moved. The dead beat was the worst of it -- the
+       film stopped, and only then did the message begin. So the message now fades
+       up over the last messageLeadMs of the film, while the camera is still moving,
+       and only holds briefly after it ends. */
+    playbackRate: 1.12,            // a uniform scale, so the retimed cruise keeps its shape
+    messageLeadMs: 2000,           // the message rises this long before the film ends
+    messageMs: 1400,               // ...and holds only this long after it
+    settleMs: 900,                 // edges darken before the homepage arrives
+    fadeMs: 900,                   // the intro overlay fades as the homepage blends in
     settleShade: SHADE,            // the homepage hero uses the same shading, so the hand-off is invisible
     focusX: 0.62,                  // horizontal crop focus when the frame is cropped (keeps the door in view on phones)
   },

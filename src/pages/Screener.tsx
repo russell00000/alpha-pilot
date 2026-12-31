@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Filter, Loader2, RefreshCw, Search, SlidersHorizontal, TrendingDown, TrendingUp, X } from "lucide-react";
-import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -223,18 +222,17 @@ const Screener = () => {
 
 
   return (
-    <div className="min-h-screen bg-background relative">
+    <div className="relative">
       <div className="fixed inset-0 pointer-events-none opacity-[0.16]" style={{ filter: "brightness(1.2) saturate(0.3) contrast(0.9)", backgroundImage: `url(${financeBg})`, backgroundSize: "cover", backgroundPosition: "center", backgroundRepeat: "no-repeat" }} />
       <div className="fixed inset-0 pointer-events-none bg-background/90" />
 
-      <Header />
 
-      <main className="container mx-auto px-4 py-8 relative">
+      <main className="r-page py-8 relative">
         {/* Hero */}
         <div className="rounded-2xl bg-background/50 backdrop-blur-sm border border-border/20 p-6 md:p-8 mb-6">
           <div className="flex items-center gap-3 mb-2">
             <Filter className="w-6 h-6 text-primary" />
-            <h1 className="text-2xl md:text-3xl font-bold text-foreground">Stock Screener</h1>
+            <h1 className="r-page-title">Stock Screener</h1>
           </div>
           <p className="text-sm md:text-base text-muted-foreground">
             The full US-listed universe — filter by sector, size and price. Verdicts and upside come from our valuation engine and appear once a ticker has been valued.

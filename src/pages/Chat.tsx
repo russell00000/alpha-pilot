@@ -25,7 +25,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import Header from "@/components/Header";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import financeBg from "@/assets/finance-bg.webp";
@@ -485,14 +484,13 @@ const Chat = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col relative">
+    <div className="flex flex-col relative">
       {/* Finance background */}
       <div className="fixed inset-0 pointer-events-none opacity-[0.16]" style={{ filter: "brightness(1.2) saturate(0.3) contrast(0.9)", backgroundImage: `url(${financeBg})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }} />
       <div className="fixed inset-0 pointer-events-none bg-background/90" />
 
-      <Header />
       
-      <main data-scene="insights" className="flex-1 container mx-auto px-4 py-6 flex gap-4 max-w-6xl relative">
+      <main data-scene="insights" className="flex-1 r-page py-6 flex gap-4 max-w-6xl relative">
         {/* Thread sidebar */}
         <aside className="hidden md:flex w-64 flex-col rounded-2xl bg-background/50 backdrop-blur-sm border border-border/20 p-3 max-h-[calc(100vh-120px)]">
           <Button
@@ -548,7 +546,7 @@ const Chat = () => {
               <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-background" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-foreground" style={{ textShadow: '0 1px 20px rgba(0,0,0,0.5)' }}>
+              <h1 className="r-page-title" style={{ textShadow: '0 1px 20px rgba(0,0,0,0.5)' }}>
                 Vantage Copilot
               </h1>
               <p className="text-sm text-muted-foreground">

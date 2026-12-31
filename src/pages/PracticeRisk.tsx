@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { usePracticeTrading } from "@/hooks/usePracticeTrading";
 import { useAuth } from "@/hooks/useAuth";
@@ -223,299 +222,296 @@ const PracticeRisk = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      <main className="container px-4 md:px-6 py-8">
-        <Button variant="ghost" size="sm" className="mb-4 gap-2" onClick={() => navigate("/practice")}>
-          <ArrowLeft className="h-4 w-4" /> Back to Practice
-        </Button>
+    <main className="r-page py-8">
+      <Button variant="ghost" size="sm" className="mb-4 gap-2" onClick={() => navigate("/practice")}>
+        <ArrowLeft className="h-4 w-4" /> Back to Practice
+      </Button>
 
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
-            <ShieldAlert className="h-8 w-8 text-primary" />
-            Volatility & Risk Analysis
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Portfolio risk metrics, stress tests and correlation analysis
+      <div className="mb-8">
+        <h1 className="r-page-title flex items-center gap-3">
+          <ShieldAlert className="h-8 w-8 text-primary" />
+          Volatility & Risk Analysis
+        </h1>
+        <p className="text-muted-foreground text-sm mt-1">
+          Portfolio risk metrics, stress tests and correlation analysis
+        </p>
+      </div>
+
+      {/* ========== SECTION 1: KEY QUANTITATIVE METRICS ========== */}
+      <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
+        <Activity className="h-4 w-4" /> Quantitative Risk Metrics
+      </h2>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-8">
+        {/* Daily Movement Range */}
+        <div className="rounded-xl border border-border/60 bg-card p-5">
+          <div className="flex items-center gap-2 mb-2">
+            <TrendingDown className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground uppercase tracking-wide">Avg Daily Range</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-lg font-bold text-green-500">{loading ? "—" : `+$${dailyMoveAmt.toFixed(2)}`}</span>
+            <span className="text-muted-foreground text-sm">to</span>
+            <span className="text-lg font-bold text-red-500">{loading ? "—" : `-$${dailyMoveAmt.toFixed(2)}`}</span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">Expected daily movement (±{dailyMovePct.toFixed(2)}%)</p>
+        </div>
+
+        {/* Beta vs S&P 500 */}
+        <div className="rounded-xl border border-border/60 bg-card p-5">
+          <div className="flex items-center gap-2 mb-2">
+            <BarChart3 className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground uppercase tracking-wide">Beta (β) vs S&P 500</span>
+          </div>
+          <p className={`text-2xl font-bold ${portfolioBeta > 1.5 ? "text-red-400" : portfolioBeta > 1.0 ? "text-amber-400" : "text-green-400"}`}>
+            {loading ? "—" : portfolioBeta.toFixed(2)}
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            {portfolioBeta > 1.5
+              ? `${(portfolioBeta * 100 - 100).toFixed(0)}% more volatile than S&P 500`
+              : portfolioBeta > 1.0
+              ? `${(portfolioBeta * 100 - 100).toFixed(0)}% above S&P 500 volatility`
+              : portfolioBeta > 0.5
+              ? `${(100 - portfolioBeta * 100).toFixed(0)}% less volatile than S&P 500`
+              : `${(100 - portfolioBeta * 100).toFixed(0)}% less volatile — very defensive`}
           </p>
         </div>
 
-        {/* ========== SECTION 1: KEY QUANTITATIVE METRICS ========== */}
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Activity className="h-4 w-4" /> Quantitative Risk Metrics
-        </h2>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-8">
-          {/* Daily Movement Range */}
-          <div className="rounded-xl border border-border/60 bg-card p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingDown className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground uppercase tracking-wide">Avg Daily Range</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-lg font-bold text-green-500">{loading ? "—" : `+$${dailyMoveAmt.toFixed(2)}`}</span>
-              <span className="text-muted-foreground text-sm">to</span>
-              <span className="text-lg font-bold text-red-500">{loading ? "—" : `-$${dailyMoveAmt.toFixed(2)}`}</span>
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Expected daily movement (±{dailyMovePct.toFixed(2)}%)</p>
-          </div>
-
-          {/* Beta vs S&P 500 */}
-          <div className="rounded-xl border border-border/60 bg-card p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <BarChart3 className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground uppercase tracking-wide">Beta (β) vs S&P 500</span>
-            </div>
-            <p className={`text-2xl font-bold ${portfolioBeta > 1.5 ? "text-red-400" : portfolioBeta > 1.0 ? "text-amber-400" : "text-green-400"}`}>
-              {loading ? "—" : portfolioBeta.toFixed(2)}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              {portfolioBeta > 1.5
-                ? `${(portfolioBeta * 100 - 100).toFixed(0)}% more volatile than S&P 500`
-                : portfolioBeta > 1.0
-                ? `${(portfolioBeta * 100 - 100).toFixed(0)}% above S&P 500 volatility`
-                : portfolioBeta > 0.5
-                ? `${(100 - portfolioBeta * 100).toFixed(0)}% less volatile than S&P 500`
-                : `${(100 - portfolioBeta * 100).toFixed(0)}% less volatile — very defensive`}
-            </p>
-          </div>
-
-          {/* Std Dev */}
-          <div className="rounded-xl border border-border/60 bg-card p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <Activity className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground uppercase tracking-wide">Std Deviation</span>
-            </div>
-            <p className="text-2xl font-bold text-foreground">
-              {loading ? "—" : `${portfolioStdDev.toFixed(2)}%`}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">Daily · Annualized: {annualizedStdDev.toFixed(1)}%</p>
-          </div>
-
-          {/* Sharpe Ratio */}
-          <div className="rounded-xl border border-border/60 bg-card p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <Target className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground uppercase tracking-wide">Sharpe Ratio</span>
-            </div>
-            <p className={`text-2xl font-bold ${sharpeRatio > 1 ? "text-green-400" : sharpeRatio > 0 ? "text-amber-400" : "text-red-400"}`}>
-              {loading ? "—" : sharpeRatio.toFixed(2)}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              {sharpeRatio > 2 ? "Excellent risk-adjusted return" : sharpeRatio > 1 ? "Good risk-adjusted return" : sharpeRatio > 0 ? "Below optimal risk/return" : "Negative — underperforming risk-free"}
-            </p>
-          </div>
-        </div>
-
-        {/* ========== SECTION 2: PORTFOLIO STRUCTURE ========== */}
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Layers className="h-4 w-4" /> Portfolio Structure & Diversification
-        </h2>
-        <div className="grid gap-4 md:grid-cols-3 mb-8">
-          {/* Overall Risk */}
-          <div className="rounded-xl border border-border/60 bg-card p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <ShieldAlert className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground uppercase tracking-wide">Overall Risk Level</span>
-            </div>
-            <p className={`text-2xl font-bold ${riskColor(overallRisk)}`}>{loading ? "—" : overallRisk}</p>
-            <p className="text-xs text-muted-foreground mt-1">Based on portfolio standard deviation</p>
-          </div>
-
-          {/* Concentration */}
-          <div className="rounded-xl border border-border/60 bg-card p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <PieChart className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground uppercase tracking-wide">Concentration (HHI)</span>
-            </div>
-            <p className={`text-2xl font-bold ${riskColor(concentrationRisk)}`}>
-              {loading ? "—" : `${(normalizedHHI * 100).toFixed(0)}%`}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">Max position: {maxWeight.toFixed(1)}% · {concentrationRisk} risk</p>
-          </div>
-
-          {/* Diversification Score */}
-          <div className="rounded-xl border border-border/60 bg-card p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <Shield className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground uppercase tracking-wide">Diversification Score</span>
-            </div>
-            <p className="text-2xl font-bold text-foreground">{loading ? "—" : `${diversificationScore}/100`}</p>
-            <Progress value={diversificationScore} className="mt-2 h-1.5" />
-            <p className="text-xs text-muted-foreground mt-1">{numHoldings} holding{numHoldings !== 1 ? "s" : ""} · {cashWeight.toFixed(1)}% cash</p>
-          </div>
-        </div>
-
-        {/* Asset Class Breakdown */}
-        {Object.keys(assetClassWeights).length > 0 && (
-          <div className="rounded-xl border border-border/60 bg-card p-5 mb-8">
-            <h3 className="text-sm font-semibold text-foreground mb-4">Asset Class Correlation Exposure</h3>
-            <div className="flex gap-1 h-4 rounded-full overflow-hidden mb-4">
-              {Object.entries(assetClassWeights)
-                .sort((a, b) => b[1] - a[1])
-                .map(([cls, weight]) => (
-                  <div
-                    key={cls}
-                    className={`${classColors[cls] || "bg-gray-500"} transition-all`}
-                    style={{ width: `${weight}%` }}
-                    title={`${cls}: ${weight.toFixed(1)}%`}
-                  />
-                ))}
-            </div>
-            <div className="flex flex-wrap gap-3">
-              {Object.entries(assetClassWeights)
-                .sort((a, b) => b[1] - a[1])
-                .map(([cls, weight]) => (
-                  <div key={cls} className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <div className={`w-2.5 h-2.5 rounded-full ${classColors[cls] || "bg-gray-500"}`} />
-                    <span>{cls}: {weight.toFixed(1)}%</span>
-                  </div>
-                ))}
-            </div>
-            {Object.keys(assetClassWeights).filter(k => k !== "Cash").length <= 1 && numHoldings > 0 && (
-              <div className="mt-3 flex items-center gap-2 text-xs text-amber-500 bg-amber-500/10 px-3 py-2 rounded-lg">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>Low cross-asset diversification — consider adding different asset classes to reduce correlation risk</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ========== SECTION 3: STRESS TESTING ========== */}
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
-          <Zap className="h-4 w-4" /> Stress Testing & Scenario Analysis
-        </h2>
-        <div className="grid gap-4 md:grid-cols-2 mb-8">
-          {stressResults.map(scenario => (
-            <div key={scenario.name} className="rounded-xl border border-border/60 bg-card p-5">
-              <div className="flex items-center justify-between mb-2">
-                <p className="font-semibold text-foreground text-sm">{scenario.name}</p>
-                <span className={`text-xs font-semibold px-2 py-1 rounded-md ${
-                  Math.abs(scenario.lossPercent) > 15 ? "bg-red-500/10 text-red-500" :
-                  Math.abs(scenario.lossPercent) > 8 ? "bg-amber-500/10 text-amber-500" :
-                  "bg-green-500/10 text-green-500"
-                }`}>
-                  {scenario.lossPercent.toFixed(1)}%
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mb-3">{scenario.description}</p>
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">Estimated portfolio impact</span>
-                <span className="text-sm font-bold text-red-400">
-                  {loading ? "—" : `-$${Math.abs(scenario.portfolioLoss).toFixed(2)}`}
-                </span>
-              </div>
-              <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full bg-red-500/60 rounded-full transition-all"
-                  style={{ width: `${Math.min(Math.abs(scenario.lossPercent), 100)}%` }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* ========== SECTION 4: PER-SECURITY BREAKDOWN ========== */}
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
-          <TrendingUp className="h-4 w-4" /> Per-Security Risk Breakdown
-        </h2>
-
-        {stockRiskData.length === 0 ? (
-          <div className="rounded-xl border border-border/60 bg-card p-8 text-center">
-            <p className="text-muted-foreground text-sm">No holdings to analyze. Buy some securities first!</p>
-          </div>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 mb-6">
-            {stockRiskData.map((stock) => {
-              const vol = getVolatility(stock.symbol, stock.dailyChangePct);
-              const beta = getBeta(stock.symbol);
-              const stockVolRisk = vol > 3.5 ? "High" : vol > 1.8 ? "Medium" : "Low";
-              const gainLoss = (stock.currentPrice - stock.avgCost) * stock.quantity;
-              const gainLossPct = stock.avgCost > 0 ? ((stock.currentPrice - stock.avgCost) / stock.avgCost) * 100 : 0;
-              const positionVaR = (stock.quantity * stock.currentPrice) * vol / 100;
-
-              return (
-                <div
-                  key={stock.symbol}
-                  className="rounded-xl border border-border/60 bg-card p-5 hover:bg-muted/10 cursor-pointer transition-colors"
-                  onClick={() => navigate(`/stock/${stock.symbol}`)}
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={`https://assets.parqet.com/logos/symbol/${stock.symbol}`}
-                        alt=""
-                        className="w-8 h-8 rounded-full bg-muted/50"
-                        onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                      />
-                      <div>
-                        <p className="font-semibold text-foreground">{stock.symbol}</p>
-                        <p className="text-xs text-muted-foreground">{stock.name}</p>
-                      </div>
-                    </div>
-                    <span className={`text-xs font-semibold px-2 py-1 rounded-md ${riskBg(stockVolRisk)} ${riskColor(stockVolRisk)}`}>
-                      {stockVolRisk}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-3 text-sm mb-3">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Beta</p>
-                      <p className={`font-medium ${beta > 1.5 ? "text-red-400" : beta > 1 ? "text-amber-400" : "text-green-400"}`}>{beta.toFixed(2)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Volatility</p>
-                      <p className="font-medium text-foreground">{vol.toFixed(1)}%</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Daily Range</p>
-                      <p className="font-medium text-foreground">±${positionVaR.toFixed(2)}</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-3 text-sm">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Weight</p>
-                      <p className="font-medium text-foreground">{stock.weight.toFixed(1)}%</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Value</p>
-                      <p className="font-medium text-foreground">${(stock.quantity * stock.currentPrice).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">P&L</p>
-                      <p className={`font-medium ${gainLoss >= 0 ? "text-green-500" : "text-red-500"}`}>
-                        {gainLoss >= 0 ? "+" : ""}{gainLossPct.toFixed(2)}%
-                      </p>
-                    </div>
-                  </div>
-
-                  {stock.weight > 40 && (
-                    <div className="mt-3 flex items-center gap-2 text-xs text-amber-500 bg-amber-500/10 px-3 py-2 rounded-lg">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      <span>High concentration — consider rebalancing</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Cash position */}
+        {/* Std Dev */}
         <div className="rounded-xl border border-border/60 bg-card p-5">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-lg font-bold text-primary">$</div>
-            <div className="flex-1">
-              <p className="font-medium text-foreground">Cash Reserve</p>
-              <p className="text-xs text-muted-foreground">
-                ${cashBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })} · {cashWeight.toFixed(1)}% of portfolio — Acts as natural hedge & liquidity buffer
-              </p>
-            </div>
-            <span className="text-xs font-semibold px-2 py-1 rounded-md bg-green-500/10 text-green-500">No Risk</span>
+          <div className="flex items-center gap-2 mb-2">
+            <Activity className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground uppercase tracking-wide">Std Deviation</span>
           </div>
+          <p className="text-2xl font-bold text-foreground">
+            {loading ? "—" : `${portfolioStdDev.toFixed(2)}%`}
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">Daily · Annualized: {annualizedStdDev.toFixed(1)}%</p>
         </div>
-      </main>
-    </div>
+
+        {/* Sharpe Ratio */}
+        <div className="rounded-xl border border-border/60 bg-card p-5">
+          <div className="flex items-center gap-2 mb-2">
+            <Target className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground uppercase tracking-wide">Sharpe Ratio</span>
+          </div>
+          <p className={`text-2xl font-bold ${sharpeRatio > 1 ? "text-green-400" : sharpeRatio > 0 ? "text-amber-400" : "text-red-400"}`}>
+            {loading ? "—" : sharpeRatio.toFixed(2)}
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            {sharpeRatio > 2 ? "Excellent risk-adjusted return" : sharpeRatio > 1 ? "Good risk-adjusted return" : sharpeRatio > 0 ? "Below optimal risk/return" : "Negative — underperforming risk-free"}
+          </p>
+        </div>
+      </div>
+
+      {/* ========== SECTION 2: PORTFOLIO STRUCTURE ========== */}
+      <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
+        <Layers className="h-4 w-4" /> Portfolio Structure & Diversification
+      </h2>
+      <div className="grid gap-4 md:grid-cols-3 mb-8">
+        {/* Overall Risk */}
+        <div className="rounded-xl border border-border/60 bg-card p-5">
+          <div className="flex items-center gap-2 mb-2">
+            <ShieldAlert className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground uppercase tracking-wide">Overall Risk Level</span>
+          </div>
+          <p className={`text-2xl font-bold ${riskColor(overallRisk)}`}>{loading ? "—" : overallRisk}</p>
+          <p className="text-xs text-muted-foreground mt-1">Based on portfolio standard deviation</p>
+        </div>
+
+        {/* Concentration */}
+        <div className="rounded-xl border border-border/60 bg-card p-5">
+          <div className="flex items-center gap-2 mb-2">
+            <PieChart className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground uppercase tracking-wide">Concentration (HHI)</span>
+          </div>
+          <p className={`text-2xl font-bold ${riskColor(concentrationRisk)}`}>
+            {loading ? "—" : `${(normalizedHHI * 100).toFixed(0)}%`}
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">Max position: {maxWeight.toFixed(1)}% · {concentrationRisk} risk</p>
+        </div>
+
+        {/* Diversification Score */}
+        <div className="rounded-xl border border-border/60 bg-card p-5">
+          <div className="flex items-center gap-2 mb-2">
+            <Shield className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground uppercase tracking-wide">Diversification Score</span>
+          </div>
+          <p className="text-2xl font-bold text-foreground">{loading ? "—" : `${diversificationScore}/100`}</p>
+          <Progress value={diversificationScore} className="mt-2 h-1.5" />
+          <p className="text-xs text-muted-foreground mt-1">{numHoldings} holding{numHoldings !== 1 ? "s" : ""} · {cashWeight.toFixed(1)}% cash</p>
+        </div>
+      </div>
+
+      {/* Asset Class Breakdown */}
+      {Object.keys(assetClassWeights).length > 0 && (
+        <div className="rounded-xl border border-border/60 bg-card p-5 mb-8">
+          <h3 className="text-sm font-semibold text-foreground mb-4">Asset Class Correlation Exposure</h3>
+          <div className="flex gap-1 h-4 rounded-full overflow-hidden mb-4">
+            {Object.entries(assetClassWeights)
+              .sort((a, b) => b[1] - a[1])
+              .map(([cls, weight]) => (
+                <div
+                  key={cls}
+                  className={`${classColors[cls] || "bg-gray-500"} transition-all`}
+                  style={{ width: `${weight}%` }}
+                  title={`${cls}: ${weight.toFixed(1)}%`}
+                />
+              ))}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {Object.entries(assetClassWeights)
+              .sort((a, b) => b[1] - a[1])
+              .map(([cls, weight]) => (
+                <div key={cls} className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <div className={`w-2.5 h-2.5 rounded-full ${classColors[cls] || "bg-gray-500"}`} />
+                  <span>{cls}: {weight.toFixed(1)}%</span>
+                </div>
+              ))}
+          </div>
+          {Object.keys(assetClassWeights).filter(k => k !== "Cash").length <= 1 && numHoldings > 0 && (
+            <div className="mt-3 flex items-center gap-2 text-xs text-amber-500 bg-amber-500/10 px-3 py-2 rounded-lg">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              <span>Low cross-asset diversification — consider adding different asset classes to reduce correlation risk</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========== SECTION 3: STRESS TESTING ========== */}
+      <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
+        <Zap className="h-4 w-4" /> Stress Testing & Scenario Analysis
+      </h2>
+      <div className="grid gap-4 md:grid-cols-2 mb-8">
+        {stressResults.map(scenario => (
+          <div key={scenario.name} className="rounded-xl border border-border/60 bg-card p-5">
+            <div className="flex items-center justify-between mb-2">
+              <p className="font-semibold text-foreground text-sm">{scenario.name}</p>
+              <span className={`text-xs font-semibold px-2 py-1 rounded-md ${
+                Math.abs(scenario.lossPercent) > 15 ? "bg-red-500/10 text-red-500" :
+                Math.abs(scenario.lossPercent) > 8 ? "bg-amber-500/10 text-amber-500" :
+                "bg-green-500/10 text-green-500"
+              }`}>
+                {scenario.lossPercent.toFixed(1)}%
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground mb-3">{scenario.description}</p>
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Estimated portfolio impact</span>
+              <span className="text-sm font-bold text-red-400">
+                {loading ? "—" : `-$${Math.abs(scenario.portfolioLoss).toFixed(2)}`}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
+              <div
+                className="h-full bg-red-500/60 rounded-full transition-all"
+                style={{ width: `${Math.min(Math.abs(scenario.lossPercent), 100)}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* ========== SECTION 4: PER-SECURITY BREAKDOWN ========== */}
+      <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
+        <TrendingUp className="h-4 w-4" /> Per-Security Risk Breakdown
+      </h2>
+
+      {stockRiskData.length === 0 ? (
+        <div className="rounded-xl border border-border/60 bg-card p-8 text-center">
+          <p className="text-muted-foreground text-sm">No holdings to analyze. Buy some securities first!</p>
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 mb-6">
+          {stockRiskData.map((stock) => {
+            const vol = getVolatility(stock.symbol, stock.dailyChangePct);
+            const beta = getBeta(stock.symbol);
+            const stockVolRisk = vol > 3.5 ? "High" : vol > 1.8 ? "Medium" : "Low";
+            const gainLoss = (stock.currentPrice - stock.avgCost) * stock.quantity;
+            const gainLossPct = stock.avgCost > 0 ? ((stock.currentPrice - stock.avgCost) / stock.avgCost) * 100 : 0;
+            const positionVaR = (stock.quantity * stock.currentPrice) * vol / 100;
+
+            return (
+              <div
+                key={stock.symbol}
+                className="rounded-xl border border-border/60 bg-card p-5 hover:bg-muted/10 cursor-pointer transition-colors"
+                onClick={() => navigate(`/stock/${stock.symbol}`)}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={`https://assets.parqet.com/logos/symbol/${stock.symbol}`}
+                      alt=""
+                      className="w-8 h-8 rounded-full bg-muted/50"
+                      onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                    />
+                    <div>
+                      <p className="font-semibold text-foreground">{stock.symbol}</p>
+                      <p className="text-xs text-muted-foreground">{stock.name}</p>
+                    </div>
+                  </div>
+                  <span className={`text-xs font-semibold px-2 py-1 rounded-md ${riskBg(stockVolRisk)} ${riskColor(stockVolRisk)}`}>
+                    {stockVolRisk}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3 text-sm mb-3">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Beta</p>
+                    <p className={`font-medium ${beta > 1.5 ? "text-red-400" : beta > 1 ? "text-amber-400" : "text-green-400"}`}>{beta.toFixed(2)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Volatility</p>
+                    <p className="font-medium text-foreground">{vol.toFixed(1)}%</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Daily Range</p>
+                    <p className="font-medium text-foreground">±${positionVaR.toFixed(2)}</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Weight</p>
+                    <p className="font-medium text-foreground">{stock.weight.toFixed(1)}%</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Value</p>
+                    <p className="font-medium text-foreground">${(stock.quantity * stock.currentPrice).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">P&L</p>
+                    <p className={`font-medium ${gainLoss >= 0 ? "text-green-500" : "text-red-500"}`}>
+                      {gainLoss >= 0 ? "+" : ""}{gainLossPct.toFixed(2)}%
+                    </p>
+                  </div>
+                </div>
+
+                {stock.weight > 40 && (
+                  <div className="mt-3 flex items-center gap-2 text-xs text-amber-500 bg-amber-500/10 px-3 py-2 rounded-lg">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    <span>High concentration — consider rebalancing</span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Cash position */}
+      <div className="rounded-xl border border-border/60 bg-card p-5">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-lg font-bold text-primary">$</div>
+          <div className="flex-1">
+            <p className="font-medium text-foreground">Cash Reserve</p>
+            <p className="text-xs text-muted-foreground">
+              ${cashBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })} · {cashWeight.toFixed(1)}% of portfolio — Acts as natural hedge & liquidity buffer
+            </p>
+          </div>
+          <span className="text-xs font-semibold px-2 py-1 rounded-md bg-green-500/10 text-green-500">No Risk</span>
+        </div>
+      </div>
+    </main>
   );
 };
 

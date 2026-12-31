@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Header from '@/components/Header';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { Navigate } from 'react-router-dom';
@@ -72,11 +71,8 @@ const PortfolioAnalysis = () => {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <div className="container px-4 py-24 flex items-center justify-center">
-          <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-        </div>
+      <div className="r-page py-24 flex items-center justify-center">
+        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -85,49 +81,46 @@ const PortfolioAnalysis = () => {
   const hasLive = holdings.length > 0 && !demoMode;
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      <main data-scene="analytics" className="container px-4 md:px-6 py-8 space-y-6">
-        <div className="animate-fade-in">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Portfolio Analysis</span>
-              <h1 className="text-2xl md:text-3xl font-semibold tracking-tight mt-1">
-                {hasLive ? 'Your linked book' : 'Analysis of your linked portfolio'}
-              </h1>
-              <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-                Risk metrics, rebalancing plans, and position-sizing checks — driven by holdings from your brokerage.
-              </p>
-            </div>
-            {(demoMode || hasLive) && (
-              <span className="text-[10px] uppercase tracking-widest text-muted-foreground px-3 py-1 rounded-full border border-border/40">
-                {demoMode ? 'Demo Data' : 'Live Data'}
-              </span>
-            )}
+    <main data-scene="analytics" className="r-page py-8 space-y-6">
+      <div className="animate-fade-in">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Portfolio Analysis</span>
+            <h1 className="r-page-title mt-1">
+              {hasLive ? 'Your linked book' : 'Analysis of your linked portfolio'}
+            </h1>
+            <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
+              Risk metrics, rebalancing plans, and position-sizing checks — driven by holdings from your brokerage.
+            </p>
           </div>
+          {(demoMode || hasLive) && (
+            <span className="text-[10px] uppercase tracking-widest text-muted-foreground px-3 py-1 rounded-full border border-border/40">
+              {demoMode ? 'Demo Data' : 'Live Data'}
+            </span>
+          )}
         </div>
+      </div>
 
-        <ConnectBrokerage
-          onDemoMode={() => setDemoMode(true)}
-          onLinked={handleLinked}
-          isDemoMode={demoMode}
-        />
+      <ConnectBrokerage
+        onDemoMode={() => setDemoMode(true)}
+        onLinked={handleLinked}
+        isDemoMode={demoMode}
+      />
 
-        {loading && !demoMode ? (
-          <div className="luxe-glass rounded-3xl p-10 flex items-center justify-center">
-            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+      {loading && !demoMode ? (
+        <div className="luxe-glass rounded-3xl p-10 flex items-center justify-center">
+          <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <RiskMetricsPanel holdings={activeHoldings} />
+            <RebalancingPanel holdings={activeHoldings} />
           </div>
-        ) : (
-          <>
-            <div className="grid gap-6 lg:grid-cols-2">
-              <RiskMetricsPanel holdings={activeHoldings} />
-              <RebalancingPanel holdings={activeHoldings} />
-            </div>
-            <AIRecommendations holdings={activeHoldings} />
-          </>
-        )}
-      </main>
-    </div>
+          <AIRecommendations holdings={activeHoldings} />
+        </>
+      )}
+    </main>
   );
 };
 

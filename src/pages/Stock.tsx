@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import AiAnalysis from "@/components/valuation/AiAnalysis";
-import Header from "@/components/Header";
 import { useToast } from "@/hooks/use-toast";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import ValuationSection from "@/components/valuation/ValuationSection";
@@ -743,41 +742,34 @@ const Stock = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto px-4 py-8">
-          <div className="flex items-center justify-center h-96">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          </div>
-        </main>
-      </div>
+      <main className="r-page py-8">
+        <div className="flex items-center justify-center h-96">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </main>
     );
   }
 
   if (!stockData) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto px-4 py-8">
-          <Button variant="ghost" onClick={() => navigate("/markets")} className="mb-6">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back
+      <main className="r-page py-8">
+        <Button variant="ghost" onClick={() => navigate("/markets")} className="mb-6">
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          Back
+        </Button>
+        <div className="text-center py-12">
+          <h1 className="r-page-title mb-2">Stock Not Found</h1>
+          <p className="text-muted-foreground">Unable to find data for {symbol}</p>
+          <Button onClick={() => navigate("/markets")} className="mt-4">
+            Browse Markets
           </Button>
-          <div className="text-center py-12">
-            <h1 className="text-2xl font-bold text-foreground mb-2">Stock Not Found</h1>
-            <p className="text-muted-foreground">Unable to find data for {symbol}</p>
-            <Button onClick={() => navigate("/markets")} className="mt-4">
-              Browse Markets
-            </Button>
-          </div>
-        </main>
-      </div>
+        </div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background relative overflow-hidden">
-      <Header />
+    <div className="relative overflow-hidden">
 
       {/* Ambient company logo backdrop */}
       <div
@@ -801,7 +793,7 @@ const Stock = () => {
         />
       </div>
 
-      <main className="container mx-auto px-4 py-8 relative z-10">
+      <main className="r-page py-8 relative z-10">
         {/* Back Button */}
         <Button variant="ghost" onClick={() => navigate("/markets")} className="mb-6">
           <ArrowLeft className="w-4 h-4 mr-2" />
@@ -831,7 +823,7 @@ const Stock = () => {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-3xl font-bold text-foreground">{stockData.symbol}</h1>
+                  <h1 className="r-page-title">{stockData.symbol}</h1>
                   <button
                     aria-label={isWatched(stockData.symbol) ? "Remove from watchlist" : "Add to watchlist"}
                     onClick={() => toggleWatch({ symbol: stockData.symbol, name: stockData.name, type: stockData.type })}

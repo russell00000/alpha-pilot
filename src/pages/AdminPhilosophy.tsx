@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
-import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -101,140 +100,131 @@ const AdminPhilosophy = () => {
 
   if (authLoading || isAdmin === null || loading) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto px-4 py-8">
-          <div className="flex items-center justify-center min-h-[60vh]">
-            <div className="animate-pulse text-muted-foreground">Loading...</div>
-          </div>
-        </main>
-      </div>
+      <main className="r-page py-8">
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="animate-pulse text-muted-foreground">Loading...</div>
+        </div>
+      </main>
     );
   }
 
   if (!philosophy) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto px-4 py-8">
-          <div className="text-center text-muted-foreground">No philosophy found</div>
-        </main>
-      </div>
+      <main className="r-page py-8">
+        <div className="text-center text-muted-foreground">No philosophy found</div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      
-      <main className="container mx-auto px-4 py-8 max-w-4xl">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-foreground mb-2">AI Philosophy Settings</h1>
-          <p className="text-muted-foreground">
-            Customize how the AI generates portfolio recommendations. Your philosophy shapes every recommendation users receive.
-          </p>
+    
+    <main className="r-page py-8 max-w-4xl">
+      <div className="mb-8">
+        <h1 className="r-page-title mb-2">AI Philosophy Settings</h1>
+        <p className="text-muted-foreground">
+          Customize how the AI generates portfolio recommendations. Your philosophy shapes every recommendation users receive.
+        </p>
+      </div>
+
+      <div className="space-y-6">
+        {/* Core Philosophy */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Brain className="w-5 h-5 text-primary" />
+              <CardTitle>Core Investing Philosophy</CardTitle>
+            </div>
+            <CardDescription>
+              Your fundamental beliefs about investing. This is the foundation of all recommendations.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Textarea
+              value={philosophy.philosophy_text}
+              onChange={(e) => setPhilosophy({ ...philosophy, philosophy_text: e.target.value })}
+              placeholder="Describe your core investing philosophy..."
+              className="min-h-[150px]"
+            />
+          </CardContent>
+        </Card>
+
+        {/* Risk Guidance */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Shield className="w-5 h-5 text-primary" />
+              <CardTitle>Risk Guidance Principles</CardTitle>
+            </div>
+            <CardDescription>
+              How should risk tolerance be interpreted and applied?
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Textarea
+              value={philosophy.risk_guidance || ""}
+              onChange={(e) => setPhilosophy({ ...philosophy, risk_guidance: e.target.value })}
+              placeholder="Explain your approach to risk management..."
+              className="min-h-[120px]"
+            />
+          </CardContent>
+        </Card>
+
+        {/* Asset Allocation Rules */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <PieChart className="w-5 h-5 text-primary" />
+              <CardTitle>Asset Allocation Rules</CardTitle>
+            </div>
+            <CardDescription>
+              Guidelines for how portfolios should be structured and diversified.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Textarea
+              value={philosophy.asset_allocation_rules || ""}
+              onChange={(e) => setPhilosophy({ ...philosophy, asset_allocation_rules: e.target.value })}
+              placeholder="Describe your asset allocation guidelines..."
+              className="min-h-[120px]"
+            />
+          </CardContent>
+        </Card>
+
+        {/* Communication Style */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <MessageSquare className="w-5 h-5 text-primary" />
+              <CardTitle>Communication & Insights Style</CardTitle>
+            </div>
+            <CardDescription>
+              How should the AI communicate with users? What tone and approach?
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Textarea
+              value={philosophy.market_insights_style || ""}
+              onChange={(e) => setPhilosophy({ ...philosophy, market_insights_style: e.target.value })}
+              placeholder="Describe your communication style and approach to market insights..."
+              className="min-h-[120px]"
+            />
+          </CardContent>
+        </Card>
+
+        {/* Save Button */}
+        <div className="flex justify-end pt-4">
+          <Button onClick={handleSave} disabled={saving} className="gap-2">
+            <Save className="w-4 h-4" />
+            {saving ? "Saving..." : "Save Philosophy"}
+          </Button>
         </div>
 
-        <div className="space-y-6">
-          {/* Core Philosophy */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Brain className="w-5 h-5 text-primary" />
-                <CardTitle>Core Investing Philosophy</CardTitle>
-              </div>
-              <CardDescription>
-                Your fundamental beliefs about investing. This is the foundation of all recommendations.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                value={philosophy.philosophy_text}
-                onChange={(e) => setPhilosophy({ ...philosophy, philosophy_text: e.target.value })}
-                placeholder="Describe your core investing philosophy..."
-                className="min-h-[150px]"
-              />
-            </CardContent>
-          </Card>
-
-          {/* Risk Guidance */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Shield className="w-5 h-5 text-primary" />
-                <CardTitle>Risk Guidance Principles</CardTitle>
-              </div>
-              <CardDescription>
-                How should risk tolerance be interpreted and applied?
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                value={philosophy.risk_guidance || ""}
-                onChange={(e) => setPhilosophy({ ...philosophy, risk_guidance: e.target.value })}
-                placeholder="Explain your approach to risk management..."
-                className="min-h-[120px]"
-              />
-            </CardContent>
-          </Card>
-
-          {/* Asset Allocation Rules */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <PieChart className="w-5 h-5 text-primary" />
-                <CardTitle>Asset Allocation Rules</CardTitle>
-              </div>
-              <CardDescription>
-                Guidelines for how portfolios should be structured and diversified.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                value={philosophy.asset_allocation_rules || ""}
-                onChange={(e) => setPhilosophy({ ...philosophy, asset_allocation_rules: e.target.value })}
-                placeholder="Describe your asset allocation guidelines..."
-                className="min-h-[120px]"
-              />
-            </CardContent>
-          </Card>
-
-          {/* Communication Style */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-primary" />
-                <CardTitle>Communication & Insights Style</CardTitle>
-              </div>
-              <CardDescription>
-                How should the AI communicate with users? What tone and approach?
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                value={philosophy.market_insights_style || ""}
-                onChange={(e) => setPhilosophy({ ...philosophy, market_insights_style: e.target.value })}
-                placeholder="Describe your communication style and approach to market insights..."
-                className="min-h-[120px]"
-              />
-            </CardContent>
-          </Card>
-
-          {/* Save Button */}
-          <div className="flex justify-end pt-4">
-            <Button onClick={handleSave} disabled={saving} className="gap-2">
-              <Save className="w-4 h-4" />
-              {saving ? "Saving..." : "Save Philosophy"}
-            </Button>
-          </div>
-
-          {/* Info Box */}
-          <div className="bg-muted/50 rounded-lg p-4 text-sm text-muted-foreground">
-            <strong>How it works:</strong> When users complete the investment assessment, the AI uses your philosophy to generate personalized portfolio recommendations, market insights, and risk analysis tailored to each user's unique situation.
-          </div>
+        {/* Info Box */}
+        <div className="bg-muted/50 rounded-lg p-4 text-sm text-muted-foreground">
+          <strong>How it works:</strong> When users complete the investment assessment, the AI uses your philosophy to generate personalized portfolio recommendations, market insights, and risk analysis tailored to each user's unique situation.
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 };
 
