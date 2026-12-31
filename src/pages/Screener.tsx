@@ -232,7 +232,7 @@ const Screener = () => {
         <div className="rounded-2xl bg-background/50 backdrop-blur-sm border border-border/20 p-6 md:p-8 mb-6">
           <div className="flex items-center gap-3 mb-2">
             <Filter className="w-6 h-6 text-primary" />
-            <h1 className="text-2xl md:text-3xl font-bold text-foreground">Stock Screener</h1>
+            <h1 className="r-page-title">Stock Screener</h1>
           </div>
           <p className="text-sm md:text-base text-muted-foreground">
             The full US-listed universe — filter by sector, size and price. Verdicts and upside come from our valuation engine and appear once a ticker has been valued.

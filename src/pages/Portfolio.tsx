@@ -216,7 +216,7 @@ const Portfolio = () => {
         ) : showAssessment || (!savedAssessment && !savedRecommendation) ? (
           <>
             <div className="text-center mb-8">
-              <h1 className="text-3xl font-bold text-foreground mb-2" style={{ textShadow: '0 1px 20px rgba(0,0,0,0.5)' }}>Investment Assessment</h1>
+              <h1 className="r-page-title mb-2" style={{ textShadow: '0 1px 20px rgba(0,0,0,0.5)' }}>Investment Assessment</h1>
               <p className="text-muted-foreground">Answer a few questions to get your personalized portfolio recommendation</p>
             </div>
             <div className="rounded-2xl bg-background/50 backdrop-blur-sm border border-border/20 p-6">

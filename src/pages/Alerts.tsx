@@ -166,7 +166,7 @@ const Alerts = () => {
             <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary" />
           </div>
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-gradient">Price Alerts</h1>
+            <h1 className="r-page-title">Price Alerts</h1>
             <p className="text-muted-foreground">Never miss a move — get notified the instant prices hit your targets</p>
           </div>
         </div>

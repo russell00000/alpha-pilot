@@ -83,7 +83,7 @@ const Practice = () => {
   if (!authLoading && !user) {
     return (
       <main className="r-page py-16 text-center">
-        <h1 className="text-3xl font-bold text-foreground mb-4">Practice Investing</h1>
+        <h1 className="r-page-title mb-4">Practice Investing</h1>
         <p className="text-muted-foreground mb-6">Sign in to start practicing with your $10,000 virtual account.</p>
         <Button onClick={() => navigate("/auth")}>Sign In</Button>
       </main>
@@ -96,7 +96,7 @@ const Practice = () => {
       <div className="mb-8">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Practice Account</h1>
+            <h1 className="r-page-title">Practice Account</h1>
             <p className="text-muted-foreground text-sm mt-1">
               Simulated brokerage · No real money involved
             </p>

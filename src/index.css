@@ -332,6 +332,19 @@ textarea[class*="placeholder:text-muted-foreground/"]::placeholder { color: hsl(
   @media (max-width: 900px)  { .r-title { font-size: 1.875rem; } .r-title-xl { font-size: 2.75rem; } }
   @media (max-width: 580px)  { .r-title { font-size: 1.6rem; } .r-title-xl { font-size: 2.35rem; } }
 
+  /* Interior page titles. The same face, weight, tracking and white-to-grey wash as
+     .r-title so a page heading is recognisably the hero's smaller sibling, a step down
+     in size because these pages are tools rather than openings. Replaced ten different
+     ad-hoc treatments -- text-3xl/text-2xl, bold/semibold, some tracked, one gradient. */
+  .r-page-title {
+    font-family: var(--font-sans); font-weight: 600; letter-spacing: -0.035em;
+    background: linear-gradient(180deg, #ffffff, #c4c4c4);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    font-size: 2rem; line-height: 1.15; text-wrap: balance;
+  }
+  @media (max-width: 900px) { .r-page-title { font-size: 1.75rem; } }
+  @media (max-width: 580px) { .r-page-title { font-size: 1.5rem; } }
+
   .r-lead { font-size: 1.125rem; line-height: 1.75rem; color: hsl(var(--muted-foreground)); }
   .r-body { font-size: 1rem; line-height: 1.5rem; color: hsl(var(--muted-foreground)); }
   .r-mono { font-family: var(--font-mono); font-size: 0.875rem; line-height: 1.25rem; color: hsl(var(--subtle-foreground)); letter-spacing: 0; }

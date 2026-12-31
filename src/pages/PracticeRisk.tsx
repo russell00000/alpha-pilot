@@ -228,7 +228,7 @@ const PracticeRisk = () => {
       </Button>
 
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
+        <h1 className="r-page-title flex items-center gap-3">
           <ShieldAlert className="h-8 w-8 text-primary" />
           Volatility & Risk Analysis
         </h1>

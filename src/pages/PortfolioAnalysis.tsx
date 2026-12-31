@@ -86,7 +86,7 @@ const PortfolioAnalysis = () => {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Portfolio Analysis</span>
-            <h1 className="text-2xl md:text-3xl font-semibold tracking-tight mt-1">
+            <h1 className="r-page-title mt-1">
               {hasLive ? 'Your linked book' : 'Analysis of your linked portfolio'}
             </h1>
             <p className="text-sm text-muted-foreground mt-1 max-w-2xl">

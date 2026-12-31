@@ -120,7 +120,7 @@ const AdminPhilosophy = () => {
     
     <main className="r-page py-8 max-w-4xl">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground mb-2">AI Philosophy Settings</h1>
+        <h1 className="r-page-title mb-2">AI Philosophy Settings</h1>
         <p className="text-muted-foreground">
           Customize how the AI generates portfolio recommendations. Your philosophy shapes every recommendation users receive.
         </p>

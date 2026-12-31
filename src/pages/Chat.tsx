@@ -546,7 +546,7 @@ const Chat = () => {
               <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-background" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-foreground" style={{ textShadow: '0 1px 20px rgba(0,0,0,0.5)' }}>
+              <h1 className="r-page-title" style={{ textShadow: '0 1px 20px rgba(0,0,0,0.5)' }}>
                 Vantage Copilot
               </h1>
               <p className="text-sm text-muted-foreground">

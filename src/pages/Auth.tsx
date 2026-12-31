@@ -118,7 +118,7 @@ const Auth = () => {
       <div className="max-w-md mx-auto">
         <div className="glass-card p-8">
           <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-foreground mb-2">
+            <h1 className="r-page-title mb-2">
               {isLogin ? "Welcome Back" : "Create Account"}
             </h1>
             <p className="text-muted-foreground">

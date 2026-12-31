@@ -13,7 +13,7 @@ const Terms = () => {
         </Button>
       </Link>
 
-      <h1 className="text-3xl font-bold text-foreground mb-6">Terms of Service</h1>
+      <h1 className="r-page-title mb-6">Terms of Service</h1>
       
       <div className="prose prose-invert max-w-none space-y-6">
         <section className="glass-card p-6">

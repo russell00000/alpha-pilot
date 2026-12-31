@@ -758,7 +758,7 @@ const Stock = () => {
           Back
         </Button>
         <div className="text-center py-12">
-          <h1 className="text-2xl font-bold text-foreground mb-2">Stock Not Found</h1>
+          <h1 className="r-page-title mb-2">Stock Not Found</h1>
           <p className="text-muted-foreground">Unable to find data for {symbol}</p>
           <Button onClick={() => navigate("/markets")} className="mt-4">
             Browse Markets
@@ -823,7 +823,7 @@ const Stock = () => {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-3xl font-bold text-foreground">{stockData.symbol}</h1>
+                  <h1 className="r-page-title">{stockData.symbol}</h1>
                   <button
                     aria-label={isWatched(stockData.symbol) ? "Remove from watchlist" : "Add to watchlist"}
                     onClick={() => toggleWatch({ symbol: stockData.symbol, name: stockData.name, type: stockData.type })}
