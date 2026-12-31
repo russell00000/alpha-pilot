@@ -54,6 +54,24 @@ const Header = () => {
 
   return (
     <>
+    {/* First focusable element on every route. Each page renders its own
+        <main>, so the target is resolved on activation rather than needing an
+        id added to sixteen separate pages. */}
+    <a
+      href="#main-content"
+      onClick={(event) => {
+        const main = document.querySelector("main");
+        if (!main) return;
+        event.preventDefault();
+        if (!main.id) main.id = "main-content";
+        main.setAttribute("tabindex", "-1");
+        main.focus();
+        main.scrollIntoView();
+      }}
+      className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[300] focus:rounded-full focus:border focus:border-white/20 focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:text-foreground"
+    >
+      Skip to content
+    </a>
     <header className="sticky top-0 z-50 w-full border-b border-white/[0.06] !bg-black/70">
       <div className="r-page relative flex h-16 items-stretch justify-between">
         <div className="flex items-center gap-8 h-full">
@@ -81,22 +99,30 @@ const Header = () => {
         </div>
 
         <div className="flex items-center gap-1.5 self-center">
-          <Link to="/alerts" aria-label="Price alerts">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative h-8 w-8 hover:bg-secondary/60 transition-colors duration-200"
-            >
+          {/* asChild: renders the link itself as the control, so the name sits on the
+              one element instead of a nameless <button> nested inside an <a>. */}
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className="relative h-8 w-8 hover:bg-secondary/60 transition-colors duration-200"
+          >
+            <Link to="/alerts" aria-label="Price alerts">
               <Bell className="w-4 h-4 text-muted-foreground" />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-primary" />
-            </Button>
-          </Link>
+              {/* The unread dot that used to sit here was hardcoded: there is no
+                  unread state anywhere in the app to drive it, so it was lit for
+                  every reader on every page, pointing at a page that holds
+                  nothing across a reload (see #22). Restore it when alerts are
+                  real, bound to actual unread state. */}
+            </Link>
+          </Button>
           
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button 
                 variant="ghost" 
                 size="sm" 
+                aria-label="Account menu"
                 className="gap-1.5 h-8 hover:bg-secondary/60 transition-colors duration-200"
               >
                 <div className="w-6 h-6 rounded-md bg-secondary flex items-center justify-center">
@@ -147,7 +173,7 @@ const Header = () => {
           {/* Mobile Menu */}
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild className="md:hidden">
-              <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-secondary/60">
+              <Button variant="ghost" size="icon" aria-label="Open menu" className="h-8 w-8 hover:bg-secondary/60">
                 <Menu className="w-4 h-4" />
               </Button>
             </SheetTrigger>

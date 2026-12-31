@@ -171,6 +171,7 @@ const AIChat = ({ onResetSize }: AIChatProps) => {
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            aria-label="Ask Vantage a question"
             placeholder="Ask anything..."
             disabled={isLoading}
             className="h-11 flex-1 rounded-full border-white/10 bg-white/[0.03] pl-4 pr-12 text-sm transition-colors placeholder:text-muted-foreground/60 focus:border-primary/50"
@@ -178,10 +179,11 @@ const AIChat = ({ onResetSize }: AIChatProps) => {
           <Button
             type="submit"
             size="sm"
+            aria-label="Send message"
             disabled={isLoading || !input.trim()}
             className="absolute right-1.5 h-8 w-8 rounded-full bg-primary p-0 text-primary-foreground hover:bg-primary/90 disabled:bg-white/10 disabled:text-foreground/40"
           >
-            <Send className="w-3.5 h-3.5" strokeWidth={2.5} />
+            <Send aria-hidden="true" className="w-3.5 h-3.5" strokeWidth={2.5} />
           </Button>
         </div>
         {onResetSize && (
