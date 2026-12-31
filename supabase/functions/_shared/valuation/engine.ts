@@ -551,7 +551,7 @@ export function buildValuation(input: ValuationInput) {
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
     engine_version: MODEL_VERSION, target_revision: TARGET_REVISION, peer_target_reason,
-    balanced_12m: balancedTarget(peer_target_12m, price, input.analyst, input.as_of),
+    balanced_12m: balancedTarget(peer_target_12m, price, input.analyst, input.as_of, input.sic),
     analyst_score: opinionScore(rec, input.as_of),
     peer_omissions: sensitivity,
     target_stability: sensitivity.length ? {
