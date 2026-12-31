@@ -32,10 +32,10 @@ jobs:
       - name: Typecheck
         run: bunx tsc --noEmit -p tsconfig.app.json
 
-      # The edge-function suites are bun:test, and nothing has ever run them
-      # automatically. They are pure unit tests: no network, no Deno.env.
-      - name: Edge function tests
-        run: bun test supabase/functions
+      # The edge-function suites and the src/lib suites are both bun:test, and
+      # nothing had ever run them automatically. All are pure: no network, no env.
+      - name: Unit tests
+        run: bun test
 
       - name: Build
         run: bunx vite build

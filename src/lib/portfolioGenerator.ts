@@ -1,4 +1,7 @@
-import { AssessmentData } from "@/components/InvestmentAssessment";
+// Type-only: AssessmentData appears in three annotations and nowhere at
+// runtime, so this costs nothing at build time and keeps a module of pure
+// allocation logic from importing a React component just to be loaded.
+import type { AssessmentData } from "@/components/InvestmentAssessment";
 
 interface FundRecommendation {
   symbol: string;
