@@ -60,5 +60,17 @@ export async function testDaily(db,fs,assert){
   assert.equal(await pending(),2)
   await db.exec(`update valuations set result=result||jsonb_build_object('calculation_started_at',now()-interval '1 minute') where ticker='AMD'`)
   assert.equal(await pending(),1)
+  // Retry news after the worker backoff, including expired dispatch leases.
+  for (const status of ['provider_error','transport_error','cache_error','rate_limited','running','dispatched']) {
+    await db.exec(`update target_checks set material_at=null,priority_run=false,status='evaluated',
+      ticket=null,attempted_at=null,due_at=now()+interval '1 day';
+      update target_checks set priority_run=true,status='${status}',attempted_at=now()-interval '65 minutes',
+        material_at=now()-interval '66 minutes',due_at=now()+interval '1 minute' where symbol='AMD';
+      update target_checks set attempted_at=now()-interval '5 minutes' where symbol in ('T1','T2','T3','T4','T5','T6');`)
+    await tick()
+    assert.equal((await query("select status from target_checks where symbol='AMD'"))[0].status,status)
+    await db.exec("update target_checks set due_at=now()-interval '1 minute' where symbol='AMD'")
+    assert.deepEqual(await tick(),[{symbol:"AMD",priority_run:true}])
+  }
   console.log("Rolling budgets, three-job limit, priority share and throttle pause passed")
 }

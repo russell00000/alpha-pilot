@@ -32,6 +32,10 @@ for(const s of stocks){
   s.peers=[...new Set([...near(industries.get(s.industry)),...near(sectors.get(s.sector))])].filter(p=>p!==s).slice(0,16)
 }
 const bySector=(a,b)=>a.sector.localeCompare(b.sector)||bySize(a,b)
+// Experimental ordering only. Separate neighbouring companies while the
+// previous valuation is in flight. The deployed order remains bySector.
+for(const group of sectors.values())group.forEach((s,i)=>s.position=i)
+const interleave=(a,b)=>a.position-b.position||bySector(a,b)
 function simulate(order,peerCount,delay,missRate,warm){
   const rosters=new Set(),retryAt=new Map(),invalidated=new Map()
   const queue=[...stocks].sort(order), cache=[new Map(),new Map(),new Map()]
@@ -42,9 +46,9 @@ function simulate(order,peerCount,delay,missRate,warm){
   // demand is continuous. Retry deferred news before generating new demand.
   // Routine jobs rejoin the end of the queue. Keep both counts separate.
   // News counts successful extra checks only. No latency guarantee is inferred.
-  for(let t=0;t<86400;t+=tick){
+  for(let t=0;t<86400+tick;t+=tick){
     while(ledger.length&&ledger[0].t<=t-61)ledger.shift().cost.forEach((n,i)=>used[i]-=n)
-    while(ready.length&&ready[0].t<=t){
+    while(ready.length&&ready[0].t<=Math.min(t,86400)){
       const run=ready.shift()
       for(const [i,id] of run.writes) if((invalidated.get(id)??-1)<=run.t-delay) cache[i].set(id,run.t-delay)
       if(run.ok){
@@ -53,7 +57,7 @@ function simulate(order,peerCount,delay,missRate,warm){
       }
       if(!finish&&done.size===stocks.length)finish=run.t
     }
-    if(finish)break
+    if(finish||t>=86400)break
     if(ready.length>=3||used[0]>40||used[1]>25||used[2]>25)continue
     if(start>=11 && (used[0]>32||used[1]>22||used[2]>21))continue
     const priority=start>=6 && used[0]<=32 && used[1]<=22 && used[2]<=21
@@ -92,7 +96,10 @@ function simulate(order,peerCount,delay,missRate,warm){
         break
       }
     }
-    cost.forEach((v,i)=>used[i]+=v)
+    cost.forEach((v,i)=>{
+      used[i]+=v
+      if(v<0||used[i]>caps[i])throw Error("Rolling feed budget exceeded")
+    })
     ledger.push({t,cost})
     ready.push({t:t+delay,writes,priority,stock,ok})
   }
@@ -102,5 +109,5 @@ function simulate(order,peerCount,delay,missRate,warm){
 }
 stocks.forEach((s,i)=>s.rank=i)
 console.log('tick_seconds,paired_pct,order,rosters_pct,peers,seconds,uncached_pct,routine,news,budget_deferrals,news_retries,pending_news,hours')
-for(const warm of [0,65])for(const n of [4,6,14])for(const [seconds,miss] of [[9,0],[18,10],[30,20]])for(const [name,order] of [['symbol',(a,b)=>a.key.localeCompare(b.key)],['sector',bySector]])
+for(const warm of [0,65])for(const n of [4,6,14])for(const [seconds,miss] of [[9,0],[18,10],[30,20]])for(const [name,order] of [['symbol',(a,b)=>a.key.localeCompare(b.key)],['sector',bySector],['interleave',interleave]])
   console.log([tick,paired,name,warm,n,seconds,miss,...simulate(order,n,seconds,miss,warm)].join(','))
