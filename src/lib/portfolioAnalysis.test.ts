@@ -37,11 +37,26 @@ describe("computeRisk", () => {
     expect(even.diversificationScore).toBeGreaterThan(lopsided.diversificationScore);
   });
 
-  test("unknown asset classes fall back to equity-like assumptions", () => {
+  test("an unrecognised asset class is treated as equity, not as a 1.0-beta average", () => {
+    // normalizeAssetClass ends in `return 'equity'`, so anything unmatched is priced as
+    // equity rather than reaching the `?? 1.0` fallback -- which is now unreachable. That
+    // fallback was the bug the source comment describes: a bond fund scoring as 1.0 beta.
     const known = computeRisk([h({ market_value: 100, asset_class: "equity" })]);
-    const unknown = computeRisk([h({ market_value: 100, asset_class: "wheat futures" })]);
-    expect(unknown.weightedBeta).toBeCloseTo(1.0, 9);
+    const unknown = computeRisk([h({ market_value: 100, asset_class: "timberland" })]);
     expect(known.weightedBeta).toBeCloseTo(1.05, 9);
+    expect(unknown.weightedBeta).toBeCloseTo(known.weightedBeta, 9);
+  });
+
+  test("classes are matched by substring, so wording decides the bucket", () => {
+    // The normalizer matches substrings of Plaid's free-form security.type. That is what
+    // makes 'fixed income' and 'cryptocurrency' land correctly, but it also means any
+    // label containing 'future' or 'option' is a derivative, whatever else it says.
+    const beta = (asset_class: string) => computeRisk([h({ market_value: 100, asset_class })]).weightedBeta;
+    expect(beta("wheat futures")).toBeCloseTo(1.6, 9);     // 'future' -> derivative
+    expect(beta("employee stock options")).toBeCloseTo(1.6, 9); // 'option' wins over 'stock'
+    expect(beta("fixed income")).toBeCloseTo(0.15, 9);      // the space-form Plaid sends
+    expect(beta("cryptocurrency")).toBeCloseTo(2.4, 9);
+    expect(beta("money market")).toBeCloseTo(0, 9);
   });
 
   test("asset class is matched case-insensitively", () => {
