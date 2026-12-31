@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import usePolling from '@/hooks/usePolling';
 
 export interface FinnhubQuote {
   symbol: string;
@@ -101,12 +102,7 @@ export const useFinnhubQuotes = ({
     }
   }, [symbolKey, cryptoKey]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    refresh();
-    const id = setInterval(refresh, intervalMs);
-    return () => clearInterval(id);
-  }, [enabled, intervalMs, refresh]);
+  usePolling(refresh, intervalMs, enabled && (!!symbolKey || !!cryptoKey));
 
   return { quotes, isFetching, lastUpdated, isDelayed, refresh };
 };

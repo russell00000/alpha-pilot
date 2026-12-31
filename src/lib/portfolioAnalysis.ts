@@ -25,6 +25,24 @@ export type RiskMetrics = {
 
 // Rough beta/vol assumptions per broad asset class or ticker. These are
 // deliberately conservative defaults; when real data is available it flows in.
+/* Plaid reports security.type with spaces and its own vocabulary
+   ('fixed income', 'mutual fund', 'cryptocurrency'), while the tables below
+   and the demo fixtures are keyed with underscores. Without this the lookups
+   miss and every bond fund silently scores as a 1.0-beta equity — a bug that
+   could not surface while Plaid Link was unwired and DEMO_HOLDINGS (already
+   underscored) was the only input. */
+export function normalizeAssetClass(raw?: string | null): string {
+  const c = (raw ?? 'equity').toLowerCase().trim().replace(/[\s-]+/g, '_');
+  if (c.includes('crypto')) return 'crypto';
+  if (c.includes('fixed') || c.includes('bond') || c === 'loan') return 'fixed_income';
+  if (c.includes('mutual')) return 'mutual_fund';
+  if (c.includes('etf')) return 'etf';
+  if (c.includes('cash') || c.includes('money_market')) return 'cash';
+  if (c.includes('derivative') || c.includes('option') || c.includes('future')) return 'derivative';
+  if (c.includes('equity') || c.includes('stock')) return 'equity';
+  return 'equity';
+}
+
 const BETA_BY_CLASS: Record<string, number> = {
   equity: 1.05,
   etf: 1.0,
@@ -60,8 +78,7 @@ export function computeRisk(holdings: Holding[]): RiskMetrics {
   const hhi = weights.reduce((s, w) => s + w * w, 0);
   const topWeight = weights.length ? Math.max(...weights) : 0;
 
-  const classOf = (h: Holding) =>
-    (h.asset_class ?? 'equity').toLowerCase();
+  const classOf = (h: Holding) => normalizeAssetClass(h.asset_class);
 
   const weightedBeta = holdings.reduce((s, h, i) =>
     s + weights[i] * (BETA_BY_CLASS[classOf(h)] ?? 1.0), 0);
@@ -154,11 +171,8 @@ export function buildRebalance(holdings: Holding[], modelId: ModelId): Rebalance
   const model = MODELS[modelId].targets;
   const currentByClass = new Map<string, number>();
   for (const h of holdings) {
-    const c = (h.asset_class ?? 'equity').toLowerCase();
-    const bucket = c.includes('bond') || c.includes('fixed') ? 'fixed_income'
-      : c.includes('cash') ? 'cash'
-      : c.includes('crypto') ? 'crypto'
-      : 'equity';
+    const c = normalizeAssetClass(h.asset_class);
+    const bucket = c === 'fixed_income' || c === 'cash' || c === 'crypto' ? c : 'equity';
     currentByClass.set(bucket, (currentByClass.get(bucket) ?? 0) + (h.market_value || 0));
   }
   const classes = new Set<string>([...Object.keys(model), ...currentByClass.keys()]);
@@ -207,6 +221,22 @@ export function positionRecs(holdings: Holding[]): PositionRec[] {
     return { symbol: h.symbol, name: h.name, weight, action, reason };
   }).sort((a, b) => b.weight - a.weight);
 }
+
+/* A row of the screener_view rubric. Used here only to fill in the sector that
+   Plaid does not return, so the sector breakdown is not one undifferentiated
+   bucket once a real brokerage is linked. It is deliberately not used to
+   produce buy/sell language on this page. */
+export type PositionSignal = {
+  symbol: string;
+  asset_type?: string | null;
+  sector?: string | null;
+  combined_score?: number | null;
+  fundamental_score?: number | null;
+  pe_ratio?: number | null;
+  sector_avg_pe?: number | null;
+  price?: number | null;
+  sma_200?: number | null;
+};
 
 // Demo data used until a real brokerage is linked.
 export const DEMO_HOLDINGS: Holding[] = [

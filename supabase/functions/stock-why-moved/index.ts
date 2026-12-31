@@ -6,6 +6,7 @@
 import { generateText } from "../_shared/ai-text.ts";
 import { AI_GUARDRAILS } from "../_shared/ai-guardrails.ts";
 import { allowedNumbers, sentenceProblems, splitSentences } from "../_shared/ai-validator.ts";
+import { guard } from "../_shared/guard.ts";
 
 // Headlines that are themselves buy/sell calls are excluded so the summary never echoes a rating.
 const RATING_HEADLINE = /\b(strong\s+)?(buy|sell|hold)\b|\bprice\s+target\b|\bupgrade|\bdowngrade/i;
@@ -63,7 +64,11 @@ async function fetchCompanyNews(symbol: string, apiKey: string) {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const gate = guard(req, { perMinute: 30, burst: 15 });
+  if (gate.reject) return gate.reject;
+  /* Shadows the module-level constant so every reply below echoes the
+     caller's origin only when the allow-list permits it. */
+  const corsHeaders = gate.cors;
 
   try {
     const { symbol } = await req.json();

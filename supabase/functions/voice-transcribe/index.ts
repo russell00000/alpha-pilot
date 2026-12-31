@@ -1,9 +1,14 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { guard } from "../_shared/guard.ts";
 
 // Accepts multipart/form-data with an `audio` file part, forwards it to the
 // Lovable AI Gateway speech-to-text endpoint, and returns { text }.
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const gate = guard(req, { perMinute: 20, burst: 10 });
+  if (gate.reject) return gate.reject;
+  /* Shadows the module-level constant so every reply below echoes the
+     caller's origin only when the allow-list permits it. */
+  const corsHeaders = gate.cors;
 
   try {
     const apiKey = Deno.env.get("LOVABLE_API_KEY");

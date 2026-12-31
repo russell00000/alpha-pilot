@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import WhatIfInvested from "./WhatIfInvested";
+import { startVisiblePolling } from '@/hooks/usePolling';
 
 interface LiveMarketData {
   symbol: string;
@@ -220,10 +221,8 @@ const PortfolioRecommendation = ({
       }
     };
 
-    fetchPrices();
-    // Refresh every 5 minutes
-    const interval = setInterval(fetchPrices, 300000);
-    return () => clearInterval(interval);
+    // Refresh every 5 minutes, paused while the tab is hidden.
+    return startVisiblePolling(fetchPrices, 300000);
   }, [funds]);
 
   // Build pie data from individual fund categories for granular breakdown

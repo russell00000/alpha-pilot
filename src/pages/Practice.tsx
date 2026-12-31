@@ -13,6 +13,7 @@ import TradeDialog from "@/components/practice/TradeDialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { DollarSign, TrendingUp, Briefcase, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import usePolling from '@/hooks/usePolling';
 
 interface LiveQuote {
   price: number;
@@ -67,11 +68,8 @@ const Practice = () => {
     } catch { /* ignore */ }
   }, [holdings]);
 
-  useEffect(() => {
-    fetchLivePrices();
-    const interval = setInterval(fetchLivePrices, 60000); // refresh every minute
-    return () => clearInterval(interval);
-  }, [fetchLivePrices]);
+  // Refresh every minute, paused while the tab is hidden.
+  usePolling(fetchLivePrices, 60000);
 
   // Calculate portfolio value using live prices
   const initialInvestment = 10000;

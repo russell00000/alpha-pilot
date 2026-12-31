@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Header from '@/components/Header';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
@@ -8,6 +8,7 @@ import RiskMetricsPanel from '@/components/analysis/RiskMetricsPanel';
 import RebalancingPanel from '@/components/analysis/RebalancingPanel';
 import AIRecommendations from '@/components/analysis/AIRecommendations';
 import { DEMO_HOLDINGS, type Holding } from '@/lib/portfolioAnalysis';
+import useHoldingsSignals from '@/hooks/useHoldingsSignals';
 import { Loader2 } from 'lucide-react';
 
 const PortfolioAnalysis = () => {
@@ -16,38 +17,57 @@ const PortfolioAnalysis = () => {
   const [holdings, setHoldings] = useState<Holding[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const loadHoldings = useCallback(async () => {
     if (!user) { setLoading(false); return; }
-    let cancelled = false;
-    (async () => {
-      const { data, error } = await supabase
-        .from('brokerage_holdings')
-        .select('symbol, name, quantity, cost_basis, market_value, asset_class, sector');
-      if (cancelled) return;
-      if (error) {
-        console.error('Failed to load holdings', error);
-        setHoldings([]);
-      } else {
-        setHoldings(
-          (data ?? []).map((h) => ({
-            symbol: h.symbol,
-            name: h.name,
-            quantity: Number(h.quantity),
-            cost_basis: h.cost_basis == null ? null : Number(h.cost_basis),
-            market_value: Number(h.market_value ?? 0),
-            asset_class: h.asset_class,
-            sector: h.sector,
-          })),
-        );
-      }
-      setLoading(false);
-    })();
-    return () => { cancelled = true; };
+    const { data, error } = await supabase
+      .from('brokerage_holdings')
+      .select('symbol, name, quantity, cost_basis, market_value, asset_class, sector');
+    if (error) {
+      console.error('Failed to load holdings', error);
+      setHoldings([]);
+    } else {
+      setHoldings(
+        (data ?? []).map((h) => ({
+          symbol: h.symbol,
+          name: h.name,
+          quantity: Number(h.quantity),
+          cost_basis: h.cost_basis == null ? null : Number(h.cost_basis),
+          market_value: Number(h.market_value ?? 0),
+          asset_class: h.asset_class,
+          sector: h.sector,
+        })),
+      );
+    }
+    setLoading(false);
   }, [user]);
 
-  const activeHoldings = useMemo<Holding[]>(
+  useEffect(() => { void loadHoldings(); }, [loadHoldings]);
+
+  /* A fresh link supersedes the demo preview, otherwise someone who clicked
+     "Preview with Demo Data" first would stay on fixture numbers forever. */
+  const handleLinked = useCallback(async () => {
+    setDemoMode(false);
+    setLoading(true);
+    await loadHoldings();
+  }, [loadHoldings]);
+
+  const baseHoldings = useMemo<Holding[]>(
     () => (demoMode || holdings.length === 0 ? DEMO_HOLDINGS : holdings),
     [demoMode, holdings],
+  );
+
+  const { signals } = useHoldingsSignals(baseHoldings);
+
+  /* Plaid's holdings payload carries no sector, so brokerage_holdings stores
+     null and the sector breakdown would collapse into one bucket once a real
+     brokerage is linked. screener_view already knows the sector — borrow it. */
+  const activeHoldings = useMemo<Holding[]>(
+    () => baseHoldings.map((h) => (
+      h.sector
+        ? h
+        : { ...h, sector: signals.get(h.symbol?.toUpperCase() ?? '')?.sector ?? h.sector }
+    )),
+    [baseHoldings, signals],
   );
 
   if (authLoading) {
@@ -89,7 +109,7 @@ const PortfolioAnalysis = () => {
 
         <ConnectBrokerage
           onDemoMode={() => setDemoMode(true)}
-          onLinked={() => { /* future: refetch */ }}
+          onLinked={handleLinked}
           isDemoMode={demoMode}
         />
 

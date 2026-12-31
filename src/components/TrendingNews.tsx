@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { SectionLabel, Unavailable } from "@/components/home/SectionLabel";
 import { supabase } from "@/integrations/supabase/client";
+import usePolling from '@/hooks/usePolling';
 
 interface NewsItem {
   title: string;
@@ -62,11 +63,7 @@ const TrendingNews = () => {
     }
   }, []);
 
-  useEffect(() => {
-    fetchNews();
-    const interval = setInterval(() => fetchNews(false), 5 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, [fetchNews]);
+  usePolling(() => fetchNews(false), 5 * 60 * 1000);
 
   return (
     <div>

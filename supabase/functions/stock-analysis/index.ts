@@ -10,6 +10,7 @@ import { fetchValuation } from "../_shared/valuation-fetch.ts";
 import { valuationFacts, VERDICTS } from "../_shared/valuation-facts.ts";
 import { boundedFetch } from "../_shared/bounded-fetch.ts";
 import { allowedNumbers, coerceSections, dropOffending, validateSections, type AnalysisSections } from "../_shared/ai-validator.ts";
+import { guard } from "../_shared/guard.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const Body = z.object({ symbol: z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/) }).passthrough();
@@ -51,7 +52,11 @@ function parseJson(text: string): unknown {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const gate = guard(req, { perMinute: 20, burst: 10 });
+  if (gate.reject) return gate.reject;
+  /* Shadows the module-level constant so every reply below echoes the
+     caller's origin only when the allow-list permits it. */
+  const corsHeaders = gate.cors;
   if (req.method !== "POST") return reply({ error: "Use POST with a symbol." }, 405);
   const authorization = req.headers.get("Authorization") ?? "";
   const url = Deno.env.get("SUPABASE_URL")!, anon = Deno.env.get("SUPABASE_ANON_KEY")!, service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;

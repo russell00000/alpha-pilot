@@ -9,8 +9,11 @@ verify_jwt = false
 [functions.stock-analysis]
 verify_jwt = false
 
+# Enforces auth at the platform edge. The handler already returns 401 without a
+# bearer token (index.ts), so this costs nothing and rejects anonymous callers
+# before they reach a billable AI-gateway completion.
 [functions.generate-portfolio]
-verify_jwt = false
+verify_jwt = true
 
 [functions.market-news]
 verify_jwt = false
@@ -32,3 +35,30 @@ verify_jwt = false
 
 [functions.validate-stock]
 verify_jwt = false
+
+# ---------------------------------------------------------------------------
+# Why the rest stay verify_jwt = false
+#
+# ai-chat, stock-analysis, stock-forecast, stock-why-moved, voice-transcribe
+# and voice-speak are reachable before sign-in by design: the landing page,
+# market pages and stock pages all work for anonymous visitors. All six spend
+# money per call through LOVABLE_API_KEY, so each now runs _shared/guard.ts,
+# which applies an origin allow-list and a per-IP token bucket.
+#
+# That guard is a speed bump, not a wall. It is per-edge-instance and in
+# memory, and a direct curl sends no Origin header and can rotate IPs. The
+# only hard fix is requiring a JWT, which means putting the analyst and the
+# stock pages behind sign-in — a product decision, not a security one.
+#
+# Set ALLOWED_ORIGINS to switch the allow-list on. Unset it stays permissive
+# with a warning, so deploying this cannot take a working site down:
+#   supabase secrets set ALLOWED_ORIGINS=https://yourdomain.com,http://localhost:8080
+#
+# market-data, market-news and finnhub stay open and unguarded: they spend
+# third-party API quota rather than model credits, and both are already
+# server-side cached.
+#
+# validate-stock is intentionally verify_jwt = false and intentionally
+# unguarded — it authenticates with a single-use ticket of its own and
+# returns no model data.
+# ---------------------------------------------------------------------------

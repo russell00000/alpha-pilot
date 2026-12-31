@@ -6,6 +6,7 @@ import { generateText } from "../_shared/ai-text.ts";
 import { fetchValuation } from "../_shared/valuation-fetch.ts";
 import { valuationSummaryLine } from "../_shared/valuation-facts.ts";
 import { AI_GUARDRAILS } from "../_shared/ai-guardrails.ts";
+import { guard } from "../_shared/guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -1124,9 +1125,11 @@ async function fetchMarketData(): Promise<string> {
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
-  }
+  const gate = guard(req, { perMinute: 15, burst: 8 });
+  if (gate.reject) return gate.reject;
+  /* Shadows the module-level constant so every reply below echoes the
+     caller's origin only when the allow-list permits it. */
+  const corsHeaders = gate.cors;
 
   try {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
