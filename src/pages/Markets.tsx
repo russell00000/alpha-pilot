@@ -13,6 +13,7 @@ import { top100Stocks, topETFs, topMutualFunds } from "@/data/top-stocks";
 import { SearchSuggestions } from "@/components/SearchSuggestions";
 import { useSymbolSearch } from "@/hooks/useSymbolSearch";
 import IndicesBar from "@/components/markets/IndicesBar";
+import { Unavailable } from "@/components/home/SectionLabel";
 import SectorHeatMap from "@/components/markets/SectorHeatMap";
 import { useFinnhubQuotes } from "@/hooks/useFinnhubQuotes";
 import { useMarketClock } from "@/hooks/useMarketClock";
@@ -147,6 +148,7 @@ const Markets = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [liveData, setLiveData] = useState<MarketData[]>([]);
   const [isLoading, setIsLoading] = useState(false); // Start false - show content immediately
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -218,10 +220,14 @@ const Markets = () => {
           cache[item.symbol] = item;
         });
         mergePriceCache(cache);
+        setLoadFailed(false);
         setIsLoading(false);
       }
     } catch (err) {
+      // Without this the page is indistinguishable from a quiet market: every
+      // figure renders as an em dash and nothing says the fetch never landed.
       console.error("Error fetching market data:", err);
+      setLoadFailed(true);
       setIsLoading(false);
     }
   }, [mergePriceCache]);
@@ -918,6 +924,12 @@ const Markets = () => {
               <X className="w-4 h-4 mr-1" />
               Clear
             </Button>
+          </div>
+        )}
+
+        {loadFailed && searchResults.length === 0 && (
+          <div className="mb-5">
+            <Unavailable label="Live market data is unavailable right now. Figures below may be out of date." onRetry={fetchMarketData} />
           </div>
         )}
 

@@ -39,11 +39,22 @@ export function usePracticeTrading() {
     setLoading(true);
 
     // Get or create portfolio
-    let { data: portfolio } = await supabase
+    let { data: portfolio, error: readError } = await supabase
       .from("practice_portfolios")
       .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
+
+    // A failed read also yields no portfolio, and the branch below reads that
+    // as "this user has none" and tries to create one. The unique index on
+    // user_id stops that becoming a second portfolio, but an existing user is
+    // then told their account could not be created -- which is both alarming
+    // and untrue. A read that failed is not an absent portfolio.
+    if (readError) {
+      toast.error("Could not load your practice account. Check your connection and try again.");
+      setLoading(false);
+      return;
+    }
 
     if (!portfolio) {
       const { data: newPortfolio, error } = await supabase
@@ -62,11 +73,16 @@ export function usePracticeTrading() {
     setPortfolioId(portfolio.id);
     setCashBalance(Number(portfolio.cash_balance));
 
-    // Load holdings
-    const { data: holdingsData } = await supabase
+    // Load holdings. Failing quietly here would render an empty portfolio,
+    // which in a trading simulator reads as "you hold nothing" rather than
+    // "we could not reach the server".
+    const { data: holdingsData, error: holdingsError } = await supabase
       .from("practice_holdings")
       .select("*")
       .eq("user_id", user.id);
+    if (holdingsError) {
+      toast.error("Could not load your holdings. The figures below may be incomplete.");
+    }
     setHoldings((holdingsData || []).map(h => ({
       ...h,
       quantity: Number(h.quantity),
@@ -74,12 +90,15 @@ export function usePracticeTrading() {
     })));
 
     // Load trades
-    const { data: tradesData } = await supabase
+    const { data: tradesData, error: tradesError } = await supabase
       .from("practice_trades")
       .select("*")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(50);
+    if (tradesError) {
+      toast.error("Could not load your trade history.");
+    }
     setTrades((tradesData || []).map(t => ({
       ...t,
       quantity: Number(t.quantity),

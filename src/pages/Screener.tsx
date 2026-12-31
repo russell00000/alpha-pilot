@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Filter, Search, TrendingUp, TrendingDown, Loader2, RefreshCw, ArrowUpDown, ArrowUp, ArrowDown, SlidersHorizontal, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Filter, Loader2, RefreshCw, Search, SlidersHorizontal, TrendingDown, TrendingUp, X } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,6 +91,7 @@ const Screener = () => {
   const reqIdRef = useRef(0);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
@@ -157,12 +158,17 @@ const Screener = () => {
       const { data, error } = await supabase.functions.invoke("screener", { body });
       if (myReq !== reqIdRef.current) return; // stale — a newer request already fired
       if (error) throw error;
+      setLoadFailed(false);
       setRows((data?.rows ?? []) as ScreenerRow[]);
       setTotal(data?.total ?? 0);
       setLastUpdated(new Date());
     } catch (e) {
       if (myReq !== reqIdRef.current) return;
+      // Clearing the rows without this flag renders the "no securities match
+      // these filters" empty state, which sends the reader off adjusting
+      // filters that were never the reason nothing came back.
       console.error("Screener load failed", e);
+      setLoadFailed(true);
       setRows([]); setTotal(0);
     } finally {
       if (myReq === reqIdRef.current) { setLoading(false); setRefreshing(false); }
@@ -355,7 +361,7 @@ const Screener = () => {
         {/* Summary */}
         <div className="flex items-center justify-between mb-3 px-1">
           <p className="text-sm text-muted-foreground">
-            {loading ? "Loading…" : (
+            {loading ? "Loading…" : loadFailed ? "Results unavailable" : (
               <>
                 <span className="font-semibold text-foreground font-mono">{total.toLocaleString()}</span>
                 {" "}securities match — page {page} of {totalPages}
@@ -395,6 +401,16 @@ const Screener = () => {
                       ))}
                     </tr>
                   ))
+                ) : loadFailed ? (
+                  <tr>
+                    <td colSpan={11} className="p-12 text-center">
+                      <div className="flex flex-col items-center gap-3">
+                        <AlertTriangle className="w-10 h-10 text-muted-foreground/50" />
+                        <p className="text-muted-foreground">The screener could not be loaded. This is not a filter problem.</p>
+                        <Button variant="outline" size="sm" onClick={() => loadData()}>Try again</Button>
+                      </div>
+                    </td>
+                  </tr>
                 ) : rows.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="p-12 text-center">
