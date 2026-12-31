@@ -1,3 +1,4 @@
+import { balancedTarget, opinionScore } from "./balance.ts";
 import { project, type Forecast } from "./projected.ts";
 import { MODEL_VERSION, TARGET_REVISION, PROJECTED } from "./config.ts";
 import { ANALYST_TARGETS_UNAVAILABLE, CONFIDENCE, DEFAULT_WEIGHTS, ERP, FORWARD_EXIT, PEERS, RELATIVE, RELATIVE_METHODS, REVIEW, RISK, SCENARIOS, SCENARIO_PROBABILITIES, VERDICT,
@@ -32,6 +33,7 @@ export interface DcfRun {
 export type DcfRunner = (params: DcfScenarioParams) => DcfRun;
 
 export interface AnalystInput {
+  retrieved_at?: string | null;
   recommendation: { period: string; strong_buy: number; buy: number; hold: number; sell: number; strong_sell: number } | null;
   targets: { mean: number; high: number | null; low: number | null; count: number | null } | null;
   targets_reason?: string | null; source: string;
@@ -76,18 +78,25 @@ const fin = (v: unknown): number | null => isNum(v) ? v : null;
 
 export interface PeerStats { key: PeerMultipleKey; values: { ticker: string; multiple: number; included: boolean; eligible?: boolean; reason: string | null }[]; used: number[]; median: number | null; p25: number | null; p75: number | null }
 /** Positive finite multiples, Tukey 1.5×IQR outlier removal, median not mean. */
-export function peerStats(peers: PeerMetrics[], key: PeerMultipleKey): PeerStats {
+export function peerStats(peers: PeerMetrics[], key: PeerMultipleKey, logScale = false): PeerStats {
   const raw = peers.flatMap(p => { const m = p[key]; return isNum(m) ? [{ ticker: p.ticker, multiple: m }] : []; });
   const range = SANITY.multiple_ranges[key];
   const implausible = (m: number) => range !== undefined && m > 0 && (m < range[0] || m > range[1]);
   const positive = raw.filter(r => r.multiple > 0 && !implausible(r.multiple));
+  const scale = (m: number) => logScale ? Math.log(m) : m;
   let lo = -Infinity, hi = Infinity;
   if (positive.length >= PEERS.iqr_min_count) {
-    const q1 = quantile(positive.map(r => r.multiple), 0.25) as number, q3 = quantile(positive.map(r => r.multiple), 0.75) as number;
+    // A double and a half are equally distant in log space. Only the
+    // outlier screen changes scale. Medians stay in multiple units.
+    const sample = positive.map(r => scale(r.multiple));
+    const q1 = quantile(sample, 0.25) as number, q3 = quantile(sample, 0.75) as number;
     lo = q1 - PEERS.iqr_k * (q3 - q1); hi = q3 + PEERS.iqr_k * (q3 - q1);
   }
   const values = raw.map(r => {
-    const reason = r.multiple <= 0 ? "Nonpositive multiple" : implausible(r.multiple) ? `Implausible ${key} ${r.multiple.toFixed(1)}× (plausible ${range![0]}–${range![1]}×), excluded before outlier removal` : r.multiple < lo || r.multiple > hi ? `Outlier outside ${PEERS.iqr_k}× IQR fences` : null;
+    const reason = r.multiple <= 0 ? "Nonpositive multiple"
+      : implausible(r.multiple) ? `Implausible ${key} ${r.multiple.toFixed(1)}× (plausible ${range![0]}–${range![1]}×), excluded before outlier removal`
+      : scale(r.multiple) < lo || scale(r.multiple) > hi ? `Outlier outside ${PEERS.iqr_k}× ${logScale ? "log " : ""}IQR fences`
+      : null;
     return { ...r, included: reason === null, eligible: r.multiple > 0 && !implausible(r.multiple), reason };
   });
   const used = values.filter(v => v.included).map(v => v.multiple);
@@ -542,6 +551,8 @@ export function buildValuation(input: ValuationInput) {
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
     engine_version: MODEL_VERSION, target_revision: TARGET_REVISION, peer_target_reason,
+    balanced_12m: balancedTarget(peer_target_12m, price, input.analyst, input.as_of, input.sic),
+    analyst_score: opinionScore(rec, input.as_of),
     peer_omissions: sensitivity,
     target_stability: sensitivity.length ? {
       trials: sensitivity.length,

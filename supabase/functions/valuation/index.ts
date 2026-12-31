@@ -1,3 +1,4 @@
+import { outcomeWindow } from "../_shared/valuation/outcome.ts";
 import { reusableRoster } from "../_shared/peer-roster.ts";
 import { afterEvent, budgetGuard, BudgetWait, freshInput } from "../_shared/validation-budget.ts";
 import { loadEstimates } from "../_shared/estimates.ts";
@@ -20,7 +21,7 @@ import { alignCloses, regressBeta, selectBeta, usableLeverage } from "../_shared
 import { ANALYST_TARGETS_UNAVAILABLE, BETA, ERP, PEERS, RELATIVE, REVIEW, SANITY } from "../_shared/valuation/config.ts";
 import { seriesMedian, type SeriesPoint } from "../_shared/valuation/relative.ts";
 import { parseDamodaranErp } from "../_shared/valuation/erp.ts";
-import { isFinancialSic, selectPeers, type PeerCandidate } from "../_shared/valuation/peers.ts";
+import { companyPanelFull, isFinancialSic, selectPeers, type PeerCandidate } from "../_shared/valuation/peers.ts";
 import { annualizedVolatility, isNum } from "../_shared/valuation/stats.ts";
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -102,8 +103,14 @@ Deno.serve(async (req) => {
     },
   }) : finnhubClient;
   const finnhub = (path: string) => market.get(path);
-  const { data: consensus } = await db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
-    .eq("symbol", ticker.replace("-", ".")).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle();
+  const listingSymbol=scheduled ? parsed.data.ticker.toUpperCase() : ticker.replace("-", ".");
+  const [consensusRow, eventRow] = await Promise.all([
+    db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
+      .eq("symbol",listingSymbol).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle(),
+    db.from("validation_inputs").select("invalidated_at").eq("ticker",ticker).maybeSingle(),
+  ]);
+  let consensus = consensusRow.data;
+  const invalidatedAt = eventRow.data?.invalidated_at ?? null;
 
   try {
     const loadFinancials = async (symbol: string) => {
@@ -122,7 +129,8 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const inputs_hash = await sha256(JSON.stringify({ v: MODEL_VERSION, revision: TARGET_REVISION, ticker, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const makeHash = () => sha256(JSON.stringify({ v: MODEL_VERSION, revision: TARGET_REVISION, ticker, invalidatedAt, eventLookupFailed: !!eventRow.error, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    let inputs_hash = await makeHash();
     let eventTime: number | null = null;
     if (!parsed.data.refresh) {
       const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
@@ -160,12 +168,19 @@ Deno.serve(async (req) => {
     const type = classifyWithHysteresis(sic, years, previous_classification).type;
 
     // Target market metrics, analyst data, peers, volatility and Treasury in parallel.
+    let archivePrices: ReturnType<typeof outcomeWindow> = null;
     const yahooChart = async () => {
       if (scheduled) await reserve("chart");
-      const r = await boundedFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1y`, { headers: { "User-Agent": "Mozilla/5.0" } });
+      // Include enough split history to settle delayed anniversaries.
+      const end = Math.floor(Date.now()/1000);
+      const span = scheduled ? `period1=${end-400*86400}&period2=${end}&events=splits` : "range=1y";
+      const r = await boundedFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&${span}`, { headers: { "User-Agent": "Mozilla/5.0" } });
       if (!r.ok) { await r.body?.cancel(); if (scheduled && r.status===429) throw new FinnhubRateLimitError(); return null; }
       const j = await r.json();
-      const closes = (j?.chart?.result?.[0]?.indicators?.quote?.[0]?.close ?? []).filter(isNum);
+      const chart = j?.chart?.result?.[0];
+      if (scheduled) archivePrices = outcomeWindow(chart, ticker, Date.now());
+      const closes = (chart?.indicators?.quote?.[0]?.close ?? []).filter((v:unknown,i:number) =>
+        isNum(v) && (!scheduled || chart.timestamp?.[i] >= end-365*86400));
       return closes.length > 30 ? annualizedVolatility(closes) : null;
     };
     // Monthly closes for the raw beta regression (5y monthly vs S&P 500).
@@ -213,9 +228,8 @@ Deno.serve(async (req) => {
       if (c) return { rate: Number(c.rate), as_of: c.as_of as string, source: c.source as string, fallback: false, stale_cache: true };
       return null;
     };
-    const [metricRes, recRes, ptRes, volatility, treasury, erpLoaded] = await Promise.all([
+    const [metricRes, recRes, volatility, treasury, erpLoaded] = await Promise.all([
       finnhub(`stock/metric?symbol=${ticker}&metric=all`), finnhub(`stock/recommendation?symbol=${ticker}`),
-      consensus ? { data: null, forbidden: false } : finnhub(`stock/price-target?symbol=${ticker}`),
       yahooChart().catch(e => { if (e instanceof DataTimeoutError || e instanceof BudgetWait || e instanceof FinnhubRateLimitError) throw e; return null; }),
       treasuryLoader().catch(e => { if (e instanceof DataTimeoutError || e instanceof BudgetWait || e instanceof FinnhubRateLimitError) throw e; return null; }),
       loadErp().catch(() => null),
@@ -240,7 +254,7 @@ Deno.serve(async (req) => {
     const fixedList = override ?? curatedList;
     const financialTarget = isFinancialSic(sic);
     const megaCap = isNum(targetCap) && targetCap > PEERS.mega_cap_threshold;
-    const sectorScreen = megaCap && !financialTarget;
+    const sectorScreen = megaCap && !financialTarget && isNum(sic);
     const priority = scheduled && req.headers.get("x-material-refresh")==="1";
     const prior = scheduled && !fixedList && !priority
       ? (await db.from("validation_inputs").select("roster,roster_at,invalidated_at").eq("ticker",ticker).maybeSingle()).data : null;
@@ -296,11 +310,15 @@ Deno.serve(async (req) => {
       } catch (e) { if (e instanceof BudgetWait || e instanceof DataTimeoutError || (scheduled && e instanceof FinnhubRateLimitError)) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
     };
     const peerLoadFailures: string[] = [];
-    const candidates = [
-      ...(await pool(companyList.slice(0, 10), 6, loadPeer(override ? "override" : curatedList ? "curated" : "company"))),
-      ...(await pool(industryList.slice(0, 6), 6, loadPeer("industry"))),
-      ...(await pool(sectorList.slice(0, 10), 6, loadPeer("sector"))),
-    ].filter((p): p is PeerCandidate => p !== null);
+    const screenTarget = { ticker, market_cap: targetCap, gross_margin: targetGrossMargin, sic };
+    const present = (p: PeerCandidate | null): p is PeerCandidate => p !== null;
+    const candidates = (await pool(companyList.slice(0, 10), 6,
+      loadPeer(override ? "override" : curatedList ? "curated" : "company"))).filter(present);
+    const skipFallback = scheduled && !fixedList && companyPanelFull(screenTarget, candidates);
+    if (!skipFallback) {
+      candidates.push(...(await pool(industryList.slice(0, 6), 6, loadPeer("industry"))).filter(present));
+      candidates.push(...(await pool(sectorList.slice(0, 10), 6, loadPeer("sector"))).filter(present));
+    }
     // Financial targets need each peer's SEC SIC code; look it up only for candidates inside the size band, two at a time.
     // Sector-wide candidates of non-financial mega caps need SIC too (major-group screen).
     if ((financialTarget || sectorList.length) && !fixedList && isNum(targetCap)) {
@@ -311,9 +329,12 @@ Deno.serve(async (req) => {
         catch (e) { c.sic = null; peerLoadFailures.push(`${c.ticker} SIC (${(e as Error).message})`); }
       });
     }
-    const selection = selectPeers({ ticker, market_cap: targetCap, gross_margin: targetGrossMargin, sic }, candidates,
+    const selection = selectPeers(screenTarget, candidates,
       override ? "override" : curatedList ? "curated" : "screen", curated?.rationale);
+    if (skipFallback && (industryList.length || sectorList.length))
+      selection.notes.push("Company peers filled all slots. Broader lists did not require metric lookups.");
     let peers: PeerMetrics[] = selection.peers;
+    const benchmark: { value?: {mean:number;low:number|null;high:number|null;analysts:number} } = {};
     const getForecasts = async () => {
       if (!profileFor(type,sic) || peers.length<PEERS.min_multiples) return [];
       const names = [ticker,...peers.map(p=>p.ticker)];
@@ -323,7 +344,8 @@ Deno.serve(async (req) => {
         return row?.forecast?.ticker===name && freshInput(row.forecast_at,Date.now(),row.invalidated_at) ? [row.forecast] : [];
       });
       // Always fetch the subject afresh, even when it was recently used as a peer.
-      const fetched = await loadEstimates(names.filter(name=>!reusable.some(f=>f.ticker===name)),()=>reserve("estimates"));
+      const fetched = await loadEstimates(names.filter(name=>!reusable.some(f=>f.ticker===name)),()=>reserve("estimates"),
+        (symbol,value)=>{ if (symbol===ticker) benchmark.value=value; });
       if (fetched.length) await db.from("validation_inputs").upsert(fetched.map(forecast=>({
         ticker:forecast.ticker,forecast,forecast_at:observed,
       })));
@@ -424,12 +446,31 @@ Deno.serve(async (req) => {
 
     const recs = Array.isArray(recRes.data) ? recRes.data : [];
     const r0 = recs[0];
+    const {data:projectedRows,error:forecastError}=await forecasts;
+    if (forecastError) throw forecastError;
+    const as_of = new Date().toISOString();
+    // The scheduled forecast already returned the issuer's independent analyst
+    // comparison. Persist it separately from all financial model inputs.
+    if (scheduled && benchmark.value && (!consensus || priority || !afterEvent(consensus.fetched_at, invalidatedAt))) {
+      const symbol=listingSymbol;
+      const saved=await db.from("target_consensus").upsert({
+        symbol,...benchmark.value,fetched_at:as_of,
+      },{onConflict:"symbol"}).select("mean,low,high,analysts,fetched_at").maybeSingle();
+      if (saved.data) {
+        consensus=saved.data;
+        inputs_hash=await makeHash();
+      } else warnings.push("Forecast benchmark could not be saved.");
+    }
+    const ptRes = consensus ? {data:null,forbidden:false} : await finnhub(`stock/price-target?symbol=${ticker}`);
     const pt = ptRes.data;
     const targets = consensus ? { mean: Number(consensus.mean), high: num(consensus.high), low: num(consensus.low), count: consensus.analysts } : !ptRes.forbidden && pos(pt?.targetMean) ? { mean: pt.targetMean, high: num(pt.targetHigh), low: num(pt.targetLow), count: num(pt.numberOfAnalysts) } : null;
 
-    const as_of = new Date().toISOString();
-    const {data:projectedRows,error:forecastError}=await forecasts;
-    if (forecastError) throw forecastError;
+    // The stored timestamp records retrieval, not an analyst revision.
+    // Undated fallback targets remain visible for comparison only.
+    const retrievedAt = consensus?.fetched_at ?? null;
+    const afterRefresh = !eventRow.error && afterEvent(retrievedAt, invalidatedAt) &&
+      (!priority || (retrievedAt && Date.parse(retrievedAt) >= Date.parse(startedAt))) &&
+      (eventTime === null || (retrievedAt && Date.parse(retrievedAt) > eventTime));
     const result = buildValuation({
       forecasts:projectedRows,
       previous_classification,
@@ -447,7 +488,7 @@ Deno.serve(async (req) => {
         mid_cycle_eps: "SEC: average net margin (5 years) × latest revenue ÷ diluted shares",
         diluted_shares: "SEC annual weighted-average diluted shares", net_claims: "SEC audited equity bridge" },
       peers, peer_notes, peer_selection, dcf, dcf_unavailable_reason, beta: rawBeta?.beta ?? pos(m.beta), volatility_1y: volatility, reported_market_cap: targetCap,
-      analyst: { recommendation: r0 ? { period: r0.period, strong_buy: r0.strongBuy ?? 0, buy: r0.buy ?? 0, hold: r0.hold ?? 0, sell: r0.sell ?? 0, strong_sell: r0.strongSell ?? 0 } : null,
+      analyst: { retrieved_at: afterRefresh ? retrievedAt : null, recommendation: r0 ? { period: r0.period, strong_buy: r0.strongBuy ?? 0, buy: r0.buy ?? 0, hold: r0.hold ?? 0, sell: r0.sell ?? 0, strong_sell: r0.strongSell ?? 0 } : null,
         targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: consensus ? "Yahoo Finance targets retrieved " + consensus.fetched_at + " · Finnhub recommendations" : "Finnhub analyst data" },
       warnings,
       data_sources: [
@@ -464,8 +505,11 @@ Deno.serve(async (req) => {
         { name: "Finnhub annual metric series", used_for: "Own-history multiples and peers' through-cycle multiples", as_of },
       ],
     });
-    const full = { ...result, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };
-    const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: full });
+    const full = { ...result, calculation_started_at: startedAt, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };
+    const snapshot = scheduled && !override ? {
+      ...full, archive_input: { cik: financials.cik, sic, prices: archivePrices },
+    } : full;
+    const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: snapshot });
     if (result.review.required) {
       const { data: prior } = await db.from("valuation_reviews").select("status,approved_fair_value").eq("ticker", ticker).maybeSingle();
       const stillApproved = prior?.status === "approved" && isNum(Number(prior.approved_fair_value)) && isNum(result.fair_value) && Math.abs(result.fair_value / Number(prior.approved_fair_value) - 1) <= REVIEW.approval_tolerance;

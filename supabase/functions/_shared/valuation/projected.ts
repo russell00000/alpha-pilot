@@ -20,27 +20,34 @@ export interface Forecast {
   sales0: number | null;
   sales1: number | null;
 }
-export function calendarize(f: Forecast, asOf: string) {
+export function calendarize(f: Forecast, asOf: string, useSalesForEps = true) {
   const now = Date.parse(asOf);
   const days = (Date.parse(f.fy0) - Math.floor(now / 86400000) * 86400000) / 86400000;
   // FY0 can remain in the provider feed between fiscal close and results.
   // Only bridge a short gap with a recent quote. Quote age cannot establish
   // when analysts last revised their estimates.
   const quoteAge = f.quoteSeconds == null ? NaN : (now - f.quoteSeconds * 1000) / 86400000;
-  if (days < 0 && (!Number.isFinite(quoteAge) || quoteAge < 0 || quoteAge > C.maxQuoteAgeDays)) return null;
+  // Reject known stale or future prices before computing any peer multiple.
+  // Missing timestamps still block rollover. Legacy panels without a timestamp
+  // remain usable during the open fiscal year.
+  if (days < 0 && f.quoteSeconds == null) return null;
+  if (f.quoteSeconds != null && (!Number.isFinite(quoteAge) || quoteAge < 0 || quoteAge > C.maxQuoteAgeDays)) return null;
   const period = (Date.parse(f.fy1) - Date.parse(f.fy0)) / 86400000;
   if (
     !Number.isFinite(days + period) || period < C.minDays || period > C.maxDays || days < -C.rolloverDays || days > C.maxDays ||
     !(f.price > 0)
   ) return null;
   const fraction = Math.min(1, days / C.yearDays);
-  function roll(a: number | null, b: number | null) {
+  function roll(a: number | null, b: number | null, salesRatio?: number) {
     if (
       !a || !b || a <= 0 || b <= 0 || !Number.isFinite(a + b) || b / a > C.maxAnnualRatio ||
       b / a < C.minAnnualRatio
     ) return null;
     // Calendarize the two reported fiscal estimates. Beyond FY1 fade the growth rate.
-    const fy2 = b * (b / a) ** C.fade;
+    // Beyond the last analyst year hold FY1 EPS per sales dollar
+    // constant (flat share count). Do not repeat a margin change.
+    const ratio = salesRatio ?? (b / a);
+    const fy2 = b * ratio ** C.fade;
     if (days < 0) {
       // FY0 contributes no level after close. Use FY1 and the existing faded
       // FY2 projection, holding the level flat beyond FY2.
@@ -49,7 +56,9 @@ export function calendarize(f: Forecast, asOf: string) {
     }
     return { now: fraction * a + (1 - fraction) * b, exit: fraction * b + (1 - fraction) * fy2 };
   }
-  const sales = roll(f.sales0, f.sales1), eps = roll(f.eps0, f.eps1);
+  const sales = roll(f.sales0, f.sales1);
+  const salesRatio = useSalesForEps && sales && f.sales0 && f.sales1 ? f.sales1 / f.sales0 : undefined;
+  const eps = roll(f.eps0, f.eps1, salesRatio);
   function atMargin(metric: number | null) {
     if (!sales || !metric || !f.revenue || f.revenue <= 0) return null;
     const margin = metric / f.revenue;
@@ -57,7 +66,7 @@ export function calendarize(f: Forecast, asOf: string) {
       ? { now: margin * sales.now, exit: margin * sales.exit }
       : null;
   }
-  return { ...f, rollover: days < 0, sales, eps, ebitdaForecast: atMargin(f.ebitda), cash: atMargin(f.fcf) };
+  return { ...f, epsBasis: !eps ? null : salesRatio ? "constant_fy1_margin" : "faded_eps_growth", rollover: days < 0, sales, eps, ebitdaForecast: atMargin(f.ebitda), cash: atMargin(f.fcf) };
 }
 
 export function profileFor(type: CompanyType, sic: number | null) {
@@ -85,11 +94,11 @@ type Args = {
 export function project(
   input: Args,
   type: CompanyType,
-  stats: (p: PeerMetrics[], k: PeerMultipleKey) => PeerStats,
+  stats: (p: PeerMetrics[], k: PeerMultipleKey, logScale: boolean) => PeerStats,
 ) {
   const profile = profileFor(type, input.sic);
   if (!profile || !input.forecasts?.length) return null;
-  const rows = input.forecasts.flatMap((f) => calendarize(f, input.as_of) ?? []);
+  const rows = input.forecasts.flatMap((f) => calendarize(f, input.as_of, profile !== "financial") ?? []);
   const t = rows.find((x) => x.ticker === input.ticker);
   if (!t || Math.abs(t.price / input.price - 1) > C.maxQuoteGap) return null;
   const allowed = new Set(input.peers.map((p) => p.ticker));
@@ -134,7 +143,7 @@ export function project(
     if (!weight || !metric) return;
     const enterprise = key !== "forward_pe" && key !== "p_fcf";
     if (enterprise && (evBridge == null || !shares || shares <= 0)) return;
-    const s = stats(mult, key);
+    const s = stats(mult, key, true);
     // Outliers still influence the fences. Missing or impossible values do not.
     for (const v of s.values) if (v.eligible ?? v.included) trialPeers.add(v.ticker);
     // Apply outlier fences before estimating differences in operating quality.
@@ -179,8 +188,11 @@ export function project(
       basisConflict = true;
       Object.assign(audit[key] as object, { basisConflict: true });
     }
-    const adjust = (m: number) => m ** peerWeight * own ** (1 - peerWeight);
+    // Preserve small relative changes. As the gap grows, limit the
+    // log move to peerWeight times one doubling or halving.
+    const adjust = (m: number) => own * Math.exp(peerWeight * Math.LN2 * Math.tanh(Math.log(m / own) / Math.LN2));
     const applied = adjust(percentile(0.5));
+    Object.assign(audit[key] as object, { own, applied, logFences: true });
     const base = price(applied, metric.now), exit = price(applied, metric.exit);
     if (!Number.isFinite(base + exit) || base <= 0 || exit <= 0) return;
     parts.push({
@@ -202,6 +214,9 @@ export function project(
   if (t.cash && shares && shares > 0) {
     add("Forward P/FCF", "p_fcf", { now: t.cash.now / shares, exit: t.cash.exit / shares }, w.cash);
   }
+  if (profile === "software" && !parts.some(x => x.label === "Forward P/FCF")) {
+    add("Forward EV/EBITDA", "ev_ebitda", t.ebitdaForecast, w.cash);
+  }
   add("Forward EV/sales", "ev_sales", t.sales, w.sales);
   if (!parts.length) return null;
   const sum = parts.reduce((v, x) => v + x.weight, 0);
@@ -218,6 +233,6 @@ export function project(
     exit: value("exit"),
     bear: value("bear"),
     bull: value("bull"),
-    forecast: { rollover: t.rollover, eps: t.eps, sales: t.sales, ebitda: t.ebitdaForecast, fy0: t.fy0, fy1: t.fy1 },
+    forecast: { epsBasis: t.epsBasis, rollover: t.rollover, eps: t.eps, sales: t.sales, ebitda: t.ebitdaForecast, fy0: t.fy0, fy1: t.fy1 },
   };
 }

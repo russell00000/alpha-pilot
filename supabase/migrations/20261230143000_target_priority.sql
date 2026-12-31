@@ -42,7 +42,9 @@ begin
   select q.symbol, p.fresh into sym,urgent from public.target_checks q
   join public.securities_universe s using(symbol)
   cross join lateral (select coalesce(q.material_at>now()-interval '24 hours'
-    and (q.attempted_at is null or (q.material_at>q.attempted_at
+    and ((q.priority_run and q.due_at<=now() and q.status in
+      ('budget_wait','rate_limited','provider_error','transport_error','cache_error','running','dispatched'))
+      or q.attempted_at is null or (q.material_at>q.attempted_at
       and q.attempted_at<=now()-interval '30 minutes')),false) as fresh) p
   where s.is_active and s.asset_type='stock' and (q.due_at<=now() or p.fresh)
   order by case when last_priority then q.due_at<=now() else p.fresh end desc,

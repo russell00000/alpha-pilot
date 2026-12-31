@@ -12,7 +12,7 @@ begin
     or (select count(*) from public.validation_calls where feed='estimates' and requested>now()-interval '61 seconds')>25
     or (select count(*) from public.validation_calls where feed='chart' and requested>now()-interval '61 seconds')>25
     then return; end if;
-  if exists(select 1 from public.target_checks where attempted_at>now()-interval '8 seconds'
+  if exists(select 1 from public.target_checks where attempted_at>now()-interval '7.5 seconds'
         or (status='rate_limited' and completed_at>now()-interval '2 minutes')) then return; end if;
   if exists(select 1 from public.target_checks where status='rate_limited' and completed_at>now()-interval '1 hour')
     and exists(select 1 from public.target_checks where attempted_at>now()-interval '59 seconds') then return; end if;
@@ -30,13 +30,19 @@ begin
   left join public.fundamentals f on f.symbol=q.symbol
   left join public.technicals t on t.symbol=q.symbol
   cross join lateral (select coalesce(q.material_at>now()-interval '24 hours'
-    and ((q.priority_run and q.status='budget_wait' and q.due_at<=now())
+    and ((q.priority_run and q.due_at<=now() and q.status in
+      ('budget_wait','rate_limited','provider_error','transport_error','cache_error','running','dispatched'))
       or q.attempted_at is null or (q.material_at>q.attempted_at
       and q.attempted_at<=now()-interval '30 minutes')),false) as fresh) p
   where s.is_active and s.asset_type='stock' and (q.due_at<=now() or p.fresh)
     and not (q.status in ('running','dispatched') and q.due_at>now())
   order by case when last_priority then q.due_at<=now() else p.fresh end desc,
-     case when not coalesce(last_priority,false) and p.fresh then q.material_at end desc nulls last,
+     -- Keep a budget-deferred news check ahead of new arrivals in its
+     -- priority slot. Break ties by the oldest material event.
+     case when not last_priority and p.fresh then
+       case when q.priority_run and q.status='budget_wait' then 0 else 1 end
+     end asc nulls last,
+     case when not last_priority and p.fresh then q.material_at end asc nulls last,
      -- Keep older deadlines first. Within a cohort process comparable stocks
      -- together so their candidate inputs can be shared across isolates.
      date_trunc('hour',q.due_at), (q.sample_mean is not null) desc,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { classifyCompany, type YearRow } from "./classify.ts";
-import { selectPeers, type PeerCandidate } from "./peers.ts";
+import { companyPanelFull, selectPeers, type PeerCandidate } from "./peers.ts";
 import { buildValuation, normalizeWeights, peerStats, verdictFor, type DcfRunner, type ValuationInput } from "./engine.ts";
 
 // Newest first.
@@ -154,6 +154,28 @@ describe("minimum peer rule and peer screen", () => {
     expect(s.peers.map(p => p.ticker)).toEqual(["GOOGL", "AMZN"]);
     expect(s.decisions.find(d => d.ticker === "DELL")?.reason).toContain("outside 0.1×–10×");
     expect(s.decisions.find(d => d.ticker === "MSFT")?.reason).toContain("15pp");
+  });
+  test("sector expansion requires both SIC alignment and mega-cap margin similarity", () => {
+    const target = { ticker:"BIG", market_cap:4e12, gross_margin:0.46, sic:3571 };
+    const sector = (id:string, margin:number|null, sic:number) => ({...c(id,2e12,margin,"sector"),sic});
+    const panel = [sector("FIT",0.50,3572),sector("DIFFERENT",0.72,3572),
+      sector("UNKNOWN",null,3572),sector("OTHER",0.46,7372)];
+    const result = selectPeers(target,panel);
+    expect(result.peers.map(p=>p.ticker)).toEqual(["FIT"]);
+    expect(result.decisions[1].reason).toContain("15pp");
+    expect(result.decisions[2].reason).toContain("margin unavailable");
+    expect(result.decisions[3].reason).toContain("outside target major group");
+    expect(selectPeers({...target,sic:null},panel).peers).toHaveLength(0);
+  });
+  test("skip broader metrics only when all ten company slots pass independently", () => {
+    const target = { ticker:"BIG", market_cap:4e12, gross_margin:0.46, sic:3571 };
+    const panel = Array.from({length:10},(_,i)=>c("C"+i,2e12,0.46));
+    expect(companyPanelFull(target,panel)).toBe(true);
+    expect(selectPeers(target,[...panel,c("EXTRA",2e12,0.46,"industry")]).peers).toEqual(panel);
+    expect(companyPanelFull(target,panel.slice(1))).toBe(false);
+    expect(companyPanelFull(target,[...panel.slice(1),panel[1]])).toBe(false);
+    expect(companyPanelFull({...target,sic:6021},panel)).toBe(false);
+    expect(companyPanelFull(target,[...panel.slice(1),c("BAD",2e12,0.88)])).toBe(false);
   });
   test("non-mega caps use 0.2×–5× and no margin screen", () => {
     const s = selectPeers({ ticker: "MID", market_cap: 10e9, gross_margin: 0.4 }, [c("A", 3e9, 0.9), c("B", 0.5e9, 0.4)]);
@@ -355,11 +377,59 @@ describe("v4: peer comparables + forward exit multiple", () => {
   });
 });
 
-import { calendarize, profileFor, type Forecast } from "./projected.ts";
+import { calendarize, profileFor, project, type Forecast } from "./projected.ts";
 describe("calendarized forward comparables", () => {
   const row=(ticker:string):Forecast=>({ticker,price:100,marketCap:1000,ev:1050,fcf:50,
     fy0:"2027-12-03",fy1:"2028-12-03",sales0:500,sales1:500,revenue:500,ebitda:100,eps0:5,eps1:5});
   const panel=["TEST","A","B","C","D"].map(row);
+  test("FY2 holds FY1 EPS per revenue dollar through both margin contractions and expansions",()=>{
+    for (const eps0 of [4, 8]) {
+      const f = {...row("X"), eps0, eps1:6, sales0:500, sales1:720};
+      const r = calendarize(f, f.fy0)!;
+      expect(r.eps!.now).toBe(6);
+      expect(r.eps!.exit).toBeCloseTo(7.2);
+      expect(r.epsBasis).toBe("constant_fy1_margin");
+      expect(calendarize(f,f.fy0,false)!.eps!.exit).toBeCloseTo(6*Math.sqrt(6/eps0));
+      expect(calendarize({...f,sales1:null},f.fy0)!.epsBasis).toBe("faded_eps_growth");
+    }
+  });
+  test("projected fences treat reciprocal relative distances equally",()=>{
+    const screen=(xs:number[])=>peerStats(xs.map((forward_pe,i)=>({ticker:String(i),market_cap:1,forward_pe})),"forward_pe",true);
+    const xs=[12.2,19.3,21.8,25.4,35.2];
+    const a=screen(xs), b=screen(xs.map(x=>400/x));
+    expect(a.values.map(x=>x.included)).toEqual(b.values.map(x=>x.included));
+    expect(a.used).toHaveLength(4);
+    expect(a.median).toBeCloseTo(23.6);
+  });
+  test("extreme relative multiples have a bounded and symmetric effect",()=>{
+    const run=(ratio:number)=>project({...baseInput(),price:100,as_of:panel[0].fy0,
+      forecasts:panel.map((f,i)=>({...f,price:i?100*ratio:100}))},"high_growth",peerStats)!
+      .parts.find(p=>p.label==="Forward P/E")!.applied;
+    expect(run(1)).toBeCloseTo(20);
+    expect(run(4)*run(0.25)).toBeCloseTo(400);
+    expect(run(4)).toBeLessThan(20*Math.sqrt(2));
+    expect(run(4)).toBeGreaterThan(run(2));
+  });
+  test("software uses enterprise peers only when cash multiples cannot be formed",()=>{
+    const run=(forecasts:Forecast[])=>project({...baseInput(),sic:7372,forecasts,as_of:panel[0].fy0},
+      "stable_compounder",peerStats)!.parts.map(x=>x.label);
+    expect(run(panel)).toEqual(["Forward P/E","Forward P/FCF"]);
+    expect(run([{...panel[0],fcf:null},...panel.slice(1)])).toEqual(["Forward P/E","Forward EV/EBITDA"]);
+    expect(run(panel.map(f=>({...f,fcf:null,ev:null})))).toEqual(["Forward P/E"]);
+  });
+  test("blending changes only the displayed forward estimate and leaves the raw model intact",()=>{
+    const input=baseInput({forecasts:panel});
+    const raw=buildValuation(input);
+    const mixed=buildValuation({...input,analyst:{...input.analyst,retrieved_at:input.as_of,
+      targets:{mean:120,low:100,high:140,count:12}}});
+    expect(mixed.peer_target_12m).toEqual(raw.peer_target_12m);
+    expect(mixed.fair_value).toEqual(raw.fair_value);
+    expect(mixed.verdict).toEqual(raw.verdict);
+    expect(raw.balanced_12m!.analyst_weight).toBe(0);
+    expect(mixed.balanced_12m!.target).toBeCloseTo(108);
+    expect(buildValuation({...input,analyst:{...mixed.analyst,retrieved_at:input.as_of,
+      targets:{mean:300,low:250,high:350,count:12}}}).balanced_12m).toBeNull();
+  });
   test("enterprise bridge, normalized peer components and appropriate history weighting",()=>{
     const v=buildValuation(baseInput({forecasts:panel}));
     expect(v.target_basis).toBe("Forward EV/EBITDA + Forward P/E");
@@ -438,10 +508,19 @@ describe("calendarized forward comparables", () => {
     expect(calendarize(f,"2028-01-01")).toBeNull();
     expect(calendarize({...f,fy1:f.fy0},"2027-12-03")).toBeNull();
   });
+  test("forward multiples reject stale and future prices during the fiscal year",()=>{
+    const asOf="2027-05-12T15:00:00Z";
+    const quoteSeconds=Date.parse(asOf)/1000;
+    const priced=(age:number)=>calendarize({...row("TEST"),quoteSeconds:quoteSeconds-age},asOf);
+    expect(priced(7*86400)).not.toBeNull();
+    expect(priced(7*86400+1)).toBeNull();
+    expect(priced(-1)).toBeNull();
+    expect(priced(NaN)).toBeNull();
+  });
   test("fiscal close uses UTC dates and a bounded, quote-checked rollover",()=>{
     const asOf="2027-12-04T15:00:00Z";
     const f={...row("X"),sales1:720,quoteSeconds:Date.parse(asOf)/1000};
-    const close=calendarize(f,"2027-12-03T23:59:59Z")!;
+    const close=calendarize({...f,quoteSeconds:Date.parse("2027-12-03T21:00:00Z")/1000},"2027-12-03T23:59:59Z")!;
     expect(close.rollover).toBe(false);
     expect(close.sales!.now).toBe(720);
     const next=calendarize(f,asOf)!;

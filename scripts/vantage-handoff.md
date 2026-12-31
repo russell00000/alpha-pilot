@@ -26,13 +26,15 @@ The December 23 NVDA snapshot had four eligible peers among six candidates. Remo
 
 ## January 3, 2027 release instructions (supersedes prior revision)
 
-The tested backend revision is horizon-fit-4. Missing growth or margins now carry the maximum gap for confidence only. Seven complete replay prices stayed unchanged. No purchases or auto top-up.
+The tested backend revision is balanced-1. Missing growth or margins now carry the maximum gap for confidence only. Seven complete replay prices stayed unchanged. No purchases or auto top-up.
 
 After the Pro renewal is visible, wake the database in More → Database. Check target-audit and target-enroll cron status and recent leases. Verify tested main is synced, deploy valuation and validate-stock together and confirm a fresh internal response has the new target_revision. Record the exact UTC timestamp at which both functions were deployed. Bind that same timestamp as $1 in scripts/start-validation.sql and scripts/validation-release.sql (for a SQL editor substitute a quoted ISO timestamp). Run the first through an authorized write-capable operator. The second is read-only. Do not reset attempts, clear leases or invoke the dispatcher in a loop. Confirm a new completed check and increasing attempted counts before claiming the pass started. Allow at least 4.2 days for 6,054 stocks at one per minute. Report actual active counts and both benchmark denominators. A later user refresh can supersede a validation snapshot, which the report marks unverified. No benchmark means no accuracy conclusion.
 
 The offline test scripts/test-validation-release.mjs uses PGlite with stubbed network and cron. Run from the project root in an environment with @electric-sql/pglite available.
 
 ## January 3 scheduler amendment
+
+After peer_rosters and before deploying the worker, apply supabase/migrations/20261231160000_forecast_archive.sql. Verify the service-only table and capture_forecast trigger, then follow the forecast archive smoke checks below.
 
 Read this before launching the pass. Confirm pg_cron supports 30-second schedules and that target-audit is the existing named job under the same owner. Apply supabase/migrations/20261230143000_target_priority.sql once as the scheduler owner immediately before deploying validate-stock (requires priority_run), valuation and market-news. Verify there is exactly one active target-audit at 30 seconds and one target-material-news at ten minutes. New runs remain serial, back off on rate limits and give overdue work the next slot after priority. A signal requires an issuer tag in the upstream category feed. This is not guaranteed coverage. Verify real tagged story counts and provider freshness. No headline is used in price math.
 
@@ -53,3 +55,59 @@ Apply 20261230180000_peer_rosters.sql after daily_budget and before deploying th
 Run node scripts/heavy-replay.mjs .. from this checkout with the saved snapshots. Results use simulated peers and news, sector and size order within one initial deadline cohort, attempts grouped at job start, and no outages. New and repeat news are extra jobs. Counts are successful simulated runs, not an analyst comparison. At 18s with 14 candidates and a 10% miss assumption, the cold and warm runs covered 6054 in 23.71 and 21.41 hours. At 30s and 20% misses, they reached 5422 and 5714 in a day. Mixed deadlines, providers, slow jobs and retries require live measurement.
 
 Remaining work: model real 30s+ latencies, cache misses and deferred news retries. Test reducing avoidable peer financial requests with identical retained peer sets. Do not increase concurrency until shared provider exposure including regulatory filings is bounded. Check Claude Code authentication once before requesting review. Its previous session reported expired OAuth. No new charges.
+
+## Forecast benchmark reuse and stress test
+
+The worker can reuse an independent USD analyst benchmark from the subject's own forecast response when stored consensus is unavailable or news triggers a priority run. Reject mismatched share classes, invalid ranges and fewer than three analysts. Keep Finnhub fallback. Compare stored benchmark availability and retrieval times before considering pacing changes.
+
+Keep nine seconds as default. For a hypothetical eight-second scenario run node scripts/heavy-replay.mjs .. 8 50. The final argument is the assumed percent of stocks avoiding a separate target fetch. At 65% peer list reuse, 30-second jobs and 20% misses, 6,054 stocks and 931 extra news checks finished in 23.65h. Empty lists yielded 5,862 stocks. This is a sensitivity test only. Do not shorten production intervals solely from the simulation. Measure upstream budget headroom, daily coverage and actual service times. The duplicate start guard tolerates small scheduler jitter.
+
+## Retry and price freshness checkpoint
+
+Use balanced-1 for rollout and reporting. Known forward quote timestamps must be within seven days and never in the future even before year-end. Missing timestamps still block rollover. Report pre-news calculations as pending even if written after the event. Verify the saved valuation exists for held and unavailable outcomes as well as priced stocks.
+
+The heavy replay now retries deferred news and reports remaining events. Eight seconds and 50% hypothetical benchmark reuse with 65% list reuse gave 23.61h, 933 extra successful news checks, 49 news retries and zero pending. With no list reuse the same scenario completed 5828 routine stocks in 24h. These are simulation results. Keep nine seconds for initial verification and test real sustained loads before changing cadence. Claude OAuth still expired.
+
+## Listing integrity and news retries
+
+Before expanding the January pass, verify that live USD quoteSummary responses include the matching listing and a recent regularMarketTime (numeric or raw seconds). Sample ordinary and dual-class listings. Check forecast coverage and fallback rates against the previous worker. Reject mismatches and stale quotes before caching. The saved seven-company model replay bypasses ingestion and cannot verify live fields. Include sync-fundamentals in the benchmark guard deployment when available. Keep existing target revision and do not clear the queue. Both dispatchers preserve priority on due failures and expired leases within the event window. PGlite tests cover backoff and retry.
+
+The experimental interleave order in heavy-replay.mjs cycles through sectors by size rank. At eight seconds, 50% paired benchmarks, 65% roster reuse, 14 peers, 30-second jobs and 20% misses it cut simulated budget deferrals from 321 to 279 and finished 6054 routine and 947 news checks in 23.09h. Empty rosters still missed 159 stocks with one pending event. Nine seconds with no paired benchmarks and warm rosters yielded 5771 stocks. No simulated feed budget violations. This is a scheduling experiment only. Keep the sector order until real service times, hourly due cohorts and cache hit rates can be measured.
+
+## Peer screen and capacity checkpoint
+
+Deploy balanced-1 and use its matching release and coverage reports. Sector additions must share the issuer's major SIC group and now also pass the mega-cap margin rule. Missing issuer SIC disables sector expansion. Curated lists and overrides remain unchanged. Review coverage losses before widening anything. When ten screened company peers already qualify, the scheduled worker avoids fetching broader peer metrics. Financial screens still consider the full candidate set. 308 tests passed, four functions type-checked and the 6054-stock queue fixture passed. The frozen seven-name projection check excludes automated peer selection, so it cannot establish whether the tighter screen improves accuracy.
+
+Heavy replay counts news outstanding after the final routine completion in drained_hours. Under the eight-second 50% benchmark reuse sensitivity with 14 candidates, 30-second jobs and 20% misses, warm sector order cleared 6054 stocks plus 933 events in 23.41h. Warm experimental interleaving cleared 6054 plus 940 events in 22.89h. Empty lists still missed 171 and 69 routine stocks respectively. The simulation approximates company eligibility with saved market caps and synthetic groups. Nine seconds and no paired benchmarks yielded 5736 warm sector completions. No changes to production cadence or request budgets. Keep the January safeguards. Claude review still returned OAuth 401.
+
+## December 31 forward projection review
+
+Use balanced-1 for January. Forward peer outlier fences now use log multiples to treat proportional discounts and premiums symmetrically. Reported medians remain in ordinary units. Large relative reratings saturate smoothly at a log move of peerWeight times ln(2). FY0 and FY1 estimates are unchanged. Beyond FY1 the model holds EPS per sales dollar constant at flat share count and fades sales growth, except for financials or missing sales where it fades EPS growth. Software without usable P/FCF can use projected EBITDA if all normal eligibility and bridge checks pass. No change to DCF, target approval checks or provider limits.
+
+Frozen December 23 peer projections before history and publication checks, in USD, using the same saved baskets before and after. Analyst samples are contemporaneous Stock Analysis S&P Global means. These comparisons measure agreement, not realized accuracy.
+
+| Symbol | Prior | Revised | Analyst mean | Code roster or saved fallback |
+| --- | ---: | ---: | ---: | ---: |
+| MSFT | 541.92 | 589.09 | 635.32 | 540.33 |
+| NVDA | 287.07 | 233.35 | 231.21 | 233.35 |
+| GOOGL | 284.31 | 363.83 | 391.76 | 333.04 |
+| AMD | 569.70 | 565.47 | 643.33 | 565.47 |
+| AAPL | 278.23 | 296.91 | 350.33 | 296.91 |
+| META | 828.38 | 848.17 | 840.88 | 814.55 |
+| AMZN | 254.38 | 271.27 | 327.20 | 323.99 |
+
+The seven-name mean absolute percentage gap fell from 17.44% to 8.66% in sample. AMD deteriorated. Recheck actual peer_sets rows and the live forecast panel after wake, especially MSFT where the log screen excluded ORCL instead of AAPL in the frozen basket. GOOGL and NVDA lost the projection in every eligible single-peer omission. Do not promote a hand-picked basket. Verify thin panels, method availability, held results and unrelated industries against an independent dated sample. No live validation yet. Claude review returned expired OAuth. Tests passed for 312 Bun cases, four Deno entry points, PGlite, TypeScript and production build.
+
+## Balanced target release
+
+Deploy balanced-1 with the new stock page and existing scheduler safeguards. The server returns balanced_12m alongside peer_target_12m. Use the raw peer series for consensus-gap audits and the existing review gates. Never report improved tracking of a consensus included in the blend as forecast accuracy. Check scripts/daily-coverage.sql for balanced_standard, balanced_cautious, peer_only and missing_summary. Verify a held listing, a sparse listing and a covered listing. Run bun test supabase scripts/target-summary.test.tsx.
+
+Stock Analysis identifies S&P Global as its source for aggregate analyst price targets, ratings and forecasts, with TipRanks supplying individual ratings (https://stockanalysis.com/data-sources/). Vantage uses one dated Yahoo Finance snapshot for its analyst leg. Finnhub recommendation counts yield a separate descriptive average from 1 to 5. Never add another analyst series as a third vote. The snapshot timestamp measures retrieval, not revision. No new market API calls. Verify validation_inputs.invalidated_at is deployed before the worker. A failed event lookup, pre-event data or undated fallback prevents blending.
+
+Provisional weights are 60% peer model and 40% analyst mean, or 80/20 for thin, incomplete, dispersed or divergent coverage. Invalid, stale or absent coverage leaves the peer target unchanged. The existing review gate can still withhold the target. The December 23 saved sample lacks ranges, so a simulation substituting the saved analyst means and counts used 80/20 throughout. Before history and approval checks MSFT was 598.34, NVDA 232.92 and GOOGL 369.42. These are illustrative and do not use live Yahoo snapshots. For accuracy testing retain dated peer, analyst and blended forecasts separately and compare against split-adjusted closing prices 12 months later on identical cohorts with missing observations reported.
+
+## Forecast archive smoke checks
+
+During the 30-second smoke test, use scripts/forecast-archive-audit.sql to confirm new scheduled valuations produce monthly snapshots with stable CIKs, SIC where available, separate estimates, weights and review state. Check archive_input is absent from valuations.result. Confirm the existing daily chart request accepts the 400-day timestamp window and events=splits. Check Eastern exchange time, USD, split dates, quote closes and unchanged one-year volatility window. Inspect request duration, cache write errors and Cloud cost before accelerating. No new scheduler or additional market feed request. Do not count unavailable or held cases as successes.
+
+The saved December 23, 2026 seven-stock replay has no matured targets. No industry has qualified. Keep balanced-1 and the provisional weights. Use scripts/industry-backtest.md for the dated input contract, evaluation and approval criteria. Only use time-correct archived forecasts with realized closes. If an authorized historical export appears before deployment, test it separately. Do not treat short-window price moves as 12-month accuracy.
