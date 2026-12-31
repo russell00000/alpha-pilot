@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import Header from "@/components/Header";
 import { Eye, EyeOff, Mail, Lock } from "lucide-react";
 
 const Auth = () => {
@@ -115,7 +114,6 @@ const Auth = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
       
       <main className="container mx-auto px-4 py-12">
         <div className="max-w-md mx-auto">

@@ -25,7 +25,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import Header from "@/components/Header";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import financeBg from "@/assets/finance-bg.webp";
@@ -490,7 +489,6 @@ const Chat = () => {
       <div className="fixed inset-0 pointer-events-none opacity-[0.16]" style={{ filter: "brightness(1.2) saturate(0.3) contrast(0.9)", backgroundImage: `url(${financeBg})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }} />
       <div className="fixed inset-0 pointer-events-none bg-background/90" />
 
-      <Header />
       
       <main data-scene="insights" className="flex-1 container mx-auto px-4 py-6 flex gap-4 max-w-6xl relative">
         {/* Thread sidebar */}

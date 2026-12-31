@@ -1,4 +1,3 @@
-import Header from "@/components/Header";
 
 const sections: { title: string; body: string[] }[] = [
   { title: "Our approach", body: [
@@ -31,7 +30,6 @@ const sections: { title: string; body: string[] }[] = [
 
 const Methodology = () => (
   <div className="min-h-screen bg-background">
-    <Header />
     <main className="container max-w-3xl px-4 py-10 md:px-6">
       <h1>Methodology</h1>
       <p className="mt-3 text-sm text-muted-foreground">A plain-English overview of how we value companies.</p>

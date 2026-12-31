@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
-import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -102,7 +101,6 @@ const AdminPhilosophy = () => {
   if (authLoading || isAdmin === null || loading) {
     return (
       <div className="min-h-screen bg-background">
-        <Header />
         <main className="container mx-auto px-4 py-8">
           <div className="flex items-center justify-center min-h-[60vh]">
             <div className="animate-pulse text-muted-foreground">Loading...</div>
@@ -115,7 +113,6 @@ const AdminPhilosophy = () => {
   if (!philosophy) {
     return (
       <div className="min-h-screen bg-background">
-        <Header />
         <main className="container mx-auto px-4 py-8">
           <div className="text-center text-muted-foreground">No philosophy found</div>
         </main>
@@ -125,7 +122,6 @@ const AdminPhilosophy = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
       
       <main className="container mx-auto px-4 py-8 max-w-4xl">
         <div className="mb-8">

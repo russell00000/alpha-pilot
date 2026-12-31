@@ -1,4 +1,3 @@
-import Header from "@/components/Header";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +5,6 @@ import { Button } from "@/components/ui/button";
 const Terms = () => {
   return (
     <div className="min-h-screen bg-background">
-      <Header />
       
       <main className="container mx-auto px-4 py-8 max-w-3xl">
         <Link to="/">

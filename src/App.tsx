@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { RouteAnnouncer } from "./components/RouteAnnouncer";
 import { Suspense, lazy } from "react";
+import Header from "@/components/Header";
 /* Landing experience stays in the initial bundle. */
 import Root from "./pages/Root";
 import Index from "./pages/Index";
@@ -75,6 +76,11 @@ const AppShell = () => {
     <MotionSystem>
       <ErrorBoundary>
         <RouteAnnouncer />
+        {/* The masthead lives here, OUTSIDE Suspense, so a route swap never takes it
+            down with the page. Every page used to render its own, inside the boundary:
+            navigating blanked the whole screen -- header included -- until the next
+            chunk arrived, and the ticker restarted from the beginning each time. */}
+        <Header />
         <PageTransition>
           <Suspense fallback={<RouteFallback />}>
             <Routes location={location}>

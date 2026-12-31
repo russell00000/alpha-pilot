@@ -28,6 +28,8 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
   // files are faststart (moov ahead of mdat), so playback streams and does not
   // need the whole file buffered first.
   const [warm, setWarm] = useState(false);
+  // The message rises over the film's last seconds, so motion never stops dead.
+  const [messageUp, setMessageUp] = useState(false);
   const film = useRef<HTMLVideoElement>(null);
   const timers = useRef<number[]>([]);
   const small = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
@@ -41,7 +43,15 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onDone]);
 
+  /** Fires on every frame: lifts the message once the film is within its lead of the end. */
+  const onProgress = useCallback(() => {
+    const v = film.current; if (!v || !Number.isFinite(v.duration)) return;
+    const leftMs = ((v.duration - v.currentTime) / (v.playbackRate || 1)) * 1000;
+    if (leftMs <= INTRO.film.messageLeadMs) setMessageUp(true);
+  }, []);
+
   const finishFilm = useCallback(() => {
+    setMessageUp(true);
     setStage("message");
     at(INTRO.film.messageMs, () => setStage("settle"));
     at(INTRO.film.messageMs + INTRO.film.settleMs, arrive);
@@ -53,6 +63,7 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
     setWarm(true);
     setStage("film");
     v.currentTime = 0;
+    v.playbackRate = INTRO.film.playbackRate;
     void v.play().catch(() => arrive());
   }, [stage, arrive]);
 
@@ -88,7 +99,7 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
         src={INTRO.film.poster} alt="" aria-hidden="true" decoding="async" fetchPriority="high" />
       <video ref={film} className={cn("absolute inset-0 h-full w-full object-cover", playing ? "opacity-100" : "opacity-0")}
         style={{ objectPosition: `${INTRO.film.focusX * 100}% 50%` }}
-        src={src} muted playsInline preload={warm ? "auto" : "metadata"} aria-hidden="true" onEnded={finishFilm} />
+        src={src} muted playsInline preload={warm ? "auto" : "metadata"} aria-hidden="true" onTimeUpdate={onProgress} onEnded={finishFilm} />
 
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.45) 0%, transparent 26%, transparent 45%, rgba(0,0,0,0.82) 100%)" }} />
 
@@ -104,10 +115,10 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
       </div>
 
       {/* Message on the dusk rooftops */}
-      <div aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity duration-1000", stage === "message" ? "opacity-100" : "opacity-0")}
+      <div aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity duration-1000", messageUp ? "opacity-100" : "opacity-0")}
         style={{ background: "linear-gradient(0deg, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.35) 38%, transparent 62%)" } as CSSProperties} />
-      <div data-in={stage === "message" ? "" : undefined} className="r-page pointer-events-none absolute inset-x-0 bottom-0 pb-[12vh]">
-        <div className={cn("max-w-[44rem] transition-opacity duration-700", stage === "message" ? "opacity-100" : "opacity-0")}>
+      <div data-in={messageUp ? "" : undefined} className="r-page pointer-events-none absolute inset-x-0 bottom-0 pb-[12vh]">
+        <div className={cn("max-w-[44rem] transition-opacity duration-700", messageUp ? "opacity-100" : "opacity-0")}>
           <p className="r-reveal r-mono !text-white/70">Vantage</p>
           <div className="r-rule mt-4 w-24 !bg-white/30" />
           <p className="r-reveal mt-6 text-[clamp(2rem,3.6vw,3.4rem)] font-semibold leading-[1.08] tracking-[-0.035em] text-white" style={delay(120)}>
@@ -118,8 +129,8 @@ export default function FilmIntro({ onDone }: { onDone: () => void }) {
       </div>
 
       {/* Settle: edges darken gently inward, matching the homepage hero's own shading, so the hand-off is invisible. */}
-      <div aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity duration-[1600ms] ease-out", stage === "settle" || stage === "arrive" ? "opacity-100" : "opacity-0")}
-        style={{ background: INTRO.film.settleShade }} />
+      <div aria-hidden className={cn("pointer-events-none absolute inset-0 transition-opacity ease-out", stage === "settle" || stage === "arrive" ? "opacity-100" : "opacity-0")}
+        style={{ background: INTRO.film.settleShade, transitionDuration: `${INTRO.film.settleMs}ms` }} />
 
       {stage !== "welcome" && stage !== "arrive" && (
         <button onClick={arrive} className="r-mono absolute right-6 top-6 z-10 rounded-full border border-white/15 bg-black/50 px-4 py-2 !text-white/80 hover:!text-white">Skip intro →</button>

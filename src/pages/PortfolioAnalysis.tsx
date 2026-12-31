@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Header from '@/components/Header';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { Navigate } from 'react-router-dom';
@@ -73,7 +72,6 @@ const PortfolioAnalysis = () => {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-background">
-        <Header />
         <div className="container px-4 py-24 flex items-center justify-center">
           <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
         </div>
@@ -86,7 +84,6 @@ const PortfolioAnalysis = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
       <main data-scene="analytics" className="container px-4 md:px-6 py-8 space-y-6">
         <div className="animate-fade-in">
           <div className="flex flex-wrap items-end justify-between gap-3">

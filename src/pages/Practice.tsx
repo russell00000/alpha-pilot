@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePracticeTrading } from "@/hooks/usePracticeTrading";
@@ -84,7 +83,6 @@ const Practice = () => {
   if (!authLoading && !user) {
     return (
       <div className="min-h-screen bg-background">
-        <Header />
         <main className="container px-4 md:px-6 py-16 text-center">
           <h1 className="text-3xl font-bold text-foreground mb-4">Practice Investing</h1>
           <p className="text-muted-foreground mb-6">Sign in to start practicing with your $10,000 virtual account.</p>
@@ -96,7 +94,6 @@ const Practice = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
       <main className="container px-4 md:px-6 py-8">
         {/* Account Summary */}
         <div className="mb-8">

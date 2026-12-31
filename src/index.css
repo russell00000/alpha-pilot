@@ -24,10 +24,15 @@
     --popover: 220 7% 6%;
     --popover-foreground: 0 0% 100%;
 
-    --primary: 185 80% 70%;            /* #7de6f0 glacier cyan */
-    --primary-hover: 185 85% 82%;      /* #b3f2f8 */
-    --primary-pressed: 186 70% 58%;
-    --primary-foreground: 190 60% 4%;  /* ink on the accent */
+    /* Muted metallic gold, not bright yellow: the brief's accent ramp.
+       #E4C980 champagne / #C89B3C gold / #A97829 bronze / #74552A deep.
+       51% lightness on the solid fill keeps it reading as metal against
+       near-black; the champagne is the lift on hover and for focus rings. */
+    --primary: 41 56% 51%;             /* #C89B3C muted metallic gold */
+    --primary-hover: 44 65% 70%;       /* #E4C980 warm champagne */
+    --primary-pressed: 37 61% 41%;     /* #A97829 bronze */
+    --primary-foreground: 40 35% 6%;   /* warm ink on the metal */
+    --primary-deep: 35 47% 31%;        /* #74552A, for hairlines and rules */
 
     --secondary: 220 7% 8.2%;
     --secondary-foreground: 0 0% 100%;
@@ -36,7 +41,7 @@
     --subtle-foreground: 215 5% 50%;   /* #797e85 Relay text-dim (AA on #0c0d0e) */
 
     --accent: 225 7% 11%;
-    --accent-foreground: 185 80% 70%;
+    --accent-foreground: 44 65% 70%;
 
     --positive: 158 58% 48.43%;        /* #34C38F */
     --negative: 355 83% 66.08%;        /* #F0616D */
@@ -53,7 +58,7 @@
     --divider: rgba(255, 255, 255, 0.1);
     --border: var(--hairline);
     --input: var(--divider);
-    --ring: 185 80% 70%;
+    --ring: 44 65% 70%;
     --radius: 14px;
 
     --gradient-primary: none;

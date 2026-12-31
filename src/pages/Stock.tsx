@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import AiAnalysis from "@/components/valuation/AiAnalysis";
-import Header from "@/components/Header";
 import { useToast } from "@/hooks/use-toast";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import ValuationSection from "@/components/valuation/ValuationSection";
@@ -744,7 +743,6 @@ const Stock = () => {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background">
-        <Header />
         <main className="container mx-auto px-4 py-8">
           <div className="flex items-center justify-center h-96">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -757,7 +755,6 @@ const Stock = () => {
   if (!stockData) {
     return (
       <div className="min-h-screen bg-background">
-        <Header />
         <main className="container mx-auto px-4 py-8">
           <Button variant="ghost" onClick={() => navigate("/markets")} className="mb-6">
             <ArrowLeft className="w-4 h-4 mr-2" />
@@ -777,7 +774,6 @@ const Stock = () => {
 
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
-      <Header />
 
       {/* Ambient company logo backdrop */}
       <div

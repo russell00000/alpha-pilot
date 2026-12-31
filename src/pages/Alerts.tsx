@@ -6,7 +6,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import Header from "@/components/Header";
 import { top100Stocks, topETFs, topMutualFunds } from "@/data/top-stocks";
 import { SearchSuggestions } from "@/components/SearchSuggestions";
 import { useSymbolSearch } from "@/hooks/useSymbolSearch";
@@ -158,7 +157,6 @@ const Alerts = () => {
         <div className="absolute top-1/3 -right-32 w-96 h-96 rounded-full bg-accent/10 blur-3xl animate-pulse" style={{ animationDelay: "1s" }} />
       </div>
 
-      <Header />
       <main className="container mx-auto px-4 py-8 max-w-4xl relative">
         {/* Hero */}
         <div className="flex items-center gap-4 mb-6">

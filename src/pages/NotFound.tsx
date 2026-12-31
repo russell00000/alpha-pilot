@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import Header from "@/components/Header";
 import { DisplayTitle, Pill, TypeMono } from "@/components/relay/kit";
 
 const NotFound = () => {
@@ -12,7 +11,6 @@ const NotFound = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
       {/* data-in resolves the reveal animations immediately: this page has no
           scroll observer, and .r-type is width:0 until something sets it. */}
       <main data-in="" className="r-page flex min-h-[70vh] flex-col justify-center py-20">
