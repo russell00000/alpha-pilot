@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { DisplayTitle, Pill, TypeMono, Widget, delay } from "@/components/relay/kit";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePracticeTrading } from "@/hooks/usePracticeTrading";
 import { useAuth } from "@/hooks/useAuth";
@@ -19,6 +20,14 @@ interface LiveQuote {
   changePercent: number;
   sparkline: number[];
 }
+
+/** Each of these describes what the signed-in page actually does, below. */
+const WHAT_YOU_GET = [
+  { term: "$10,000 to open", detail: "Simulated cash. Reset it whenever you want a clean run." },
+  { term: "Real quotes", detail: "Prices refresh every minute while the tab is open, and pause when it is not." },
+  { term: "Positions and P&L", detail: "Holdings valued live, measured against the $10,000 you started with." },
+  { term: "The whole record", detail: "Every buy and sell is kept, so you can see what you actually did." },
+] as const;
 
 const Practice = () => {
   const { user, loading: authLoading } = useAuth();
@@ -81,11 +90,40 @@ const Practice = () => {
   const profitLossPct = (profitLoss / initialInvestment) * 100;
 
   if (!authLoading && !user) {
+    // data-in resolves the reveals immediately: the gate is above the fold, and
+    // .r-reveal stays blurred out until something sets it.
     return (
-      <main className="r-page py-16 text-center">
-        <h1 className="r-page-title mb-4">Practice Investing</h1>
-        <p className="text-muted-foreground mb-6">Sign in to start practicing with your $10,000 virtual account.</p>
-        <Button onClick={() => navigate("/auth")}>Sign In</Button>
+      <main data-in="" className="r-page flex min-h-[72vh] flex-col justify-center py-16">
+        <div className="grid items-center gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="max-w-[34rem]">
+            <TypeMono text="Practice" />
+            <DisplayTitle as="h1" before="Trade the real market, " accent="not real money"
+              after="." className="r-reveal mt-5" />
+            <p className="r-lead r-reveal mt-5" style={delay(120)}>
+              A simulated brokerage account with $10,000 in it. The prices are the
+              real ones, so a position gains and loses what it actually would have.
+              Nothing else about it is real.
+            </p>
+            <div className="r-reveal mt-8 flex flex-wrap items-center gap-3" style={delay(240)}>
+              <Pill to="/auth">Open a practice account</Pill>
+              <Pill to="/markets" variant="glass">Look around first</Pill>
+            </div>
+            <p className="r-mono r-reveal mt-7 !text-[11px]" style={delay(320)}>
+              Simulated trades only · No real money · Not investment advice
+            </p>
+          </div>
+
+          <Widget glass className="r-reveal p-6" style={delay(200)}>
+            <dl className="space-y-5">
+              {WHAT_YOU_GET.map(({ term, detail }) => (
+                <div key={term}>
+                  <dt className="text-sm font-semibold text-foreground">{term}</dt>
+                  <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">{detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </Widget>
+        </div>
       </main>
     );
   }
