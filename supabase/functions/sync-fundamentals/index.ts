@@ -1,5 +1,5 @@
 import { getYahooCrumb, YAHOO_UA } from "../_shared/yahoo-session.ts";
-import { consensus } from "../_shared/consensus.ts";
+import { consensus, listingTime } from "../_shared/consensus.ts";
 import { readShard } from "../_shared/pages.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -142,7 +142,7 @@ async function fetchOne(symbol: string, auth: { crumb: string; cookie: string })
     return {
       symbol,
       sector,
-      benchmark: consensus(fd, result.price?.currency ?? sd.currency ?? "", currentPrice),
+      benchmark: listingTime(symbol, result) === null ? null : consensus(fd, "USD", currentPrice),
       pe_ratio: peRaw,
       forward_pe: fwdPe,
       eps,

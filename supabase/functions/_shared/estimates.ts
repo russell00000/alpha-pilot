@@ -1,4 +1,4 @@
-import { matchedConsensus } from "./consensus.ts";
+import { listingTime, matchedConsensus } from "./consensus.ts";
 import { getYahooCrumb, YAHOO_UA } from "./yahoo-session.ts";
 import type { Forecast } from "./valuation/projected.ts";
 import { PROJECTED } from "./valuation/config.ts";
@@ -31,7 +31,8 @@ export async function loadEstimates(symbols: string[], beforeRequest?: () => Pro
         return;
       }
       const v = (await r.json()).quoteSummary?.result?.[0];
-      if (v?.price?.currency !== "USD") return;
+      const quoteSeconds = listingTime(ticker, v);
+      if (quoteSeconds === null) return;
       const fd = v.financialData, price = n(v.price.regularMarketPrice);
       if (onBenchmark && ticker===symbols[0]) {
         const benchmark=matchedConsensus(ticker,v.price,fd,price);
@@ -43,7 +44,7 @@ export async function loadEstimates(symbols: string[], beforeRequest?: () => Pro
       out.push({
         ticker,
         price,
-        quoteSeconds: n(v.price.regularMarketTime),
+        quoteSeconds,
         ev: n(v.defaultKeyStatistics?.enterpriseValue),
         revenue: n(fd.totalRevenue),
         ebitda: n(fd.ebitda),
