@@ -1,3 +1,4 @@
+import TargetSummary from "./TargetSummary";
 import { fmtPerShare, fmtSignedPct } from "@/lib/format";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -52,19 +53,11 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
         <p role="status" className="text-sm text-muted-foreground">An earlier valuation service is responding. The 12-month peer model is pending deployment.</p>
       )}
       <Reveal><ValuationCard v={v} /></Reveal>
-      <Card title="12-month price comparison">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div><p className="text-sm text-muted-foreground">Vantage estimate</p>
-            <strong>{v.peer_target_12m == null ? "Unavailable" : fmtPerShare(v.peer_target_12m)}</strong></div>
-          <div><p className="text-sm text-muted-foreground">Analyst mean</p>
-            <strong>{v.analyst.targets?.mean > 0 ? fmtPerShare(v.analyst.targets.mean) : "Unavailable"}</strong></div>
-          <div><p className="text-sm text-muted-foreground">Difference from mean</p>
-            <strong>{v.peer_target_12m != null && v.analyst.targets?.mean > 0
-              ? fmtSignedPct(v.peer_target_12m / v.analyst.targets.mean - 1) : "—"}</strong></div>
-        </div>
+      <Card title="12-month price target">
+        <TargetSummary v={v} />
         {v.target_steps && v.peer_target_12m != null && (
           <div className="mt-4 border-y border-border py-3 text-sm">
-            <h4 className="font-medium">What drives the 12-month target?</h4>
+            <h4 className="font-medium">What drives the peer estimate?</h4>
             <div className="mt-2 grid gap-2 sm:grid-cols-3">
               <div>Current price <strong>{fmtPerShare(v.price.value)}</strong></div>
               <div>Forecast at today’s multiples <strong>{fmtPerShare(v.target_steps.unchanged)}</strong></div>
@@ -73,7 +66,7 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
             <p className="mt-2 text-muted-foreground">
               Forecasts alone imply {fmtSignedPct(v.target_steps.unchanged / v.price.value - 1)} at unchanged multiples.
               {" "}Peer comparisons then change that estimate by {fmtSignedPct(v.target_steps.peers / v.target_steps.unchanged - 1)}.
-              {!!v.target_history_weight && <> Including company history brings the target to {fmtPerShare(v.peer_target_12m)}.</>}
+              {!!v.target_history_weight && <> Including company history brings the peer estimate to {fmtPerShare(v.peer_target_12m)}.</>}
             </p>
             {v.target_stability && <p className="mt-2">
               <strong>Peer sensitivity</strong> · We removed one eligible peer at a time and reran the peer estimate, before blending in company history.
@@ -87,8 +80,8 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
           </div>
         )}
         <p className="mt-3 text-sm text-muted-foreground">
-          {v.target_basis ? <>The 12-month estimate uses {v.target_basis}. Fiscal forecasts are aligned to the next 12 months and rolled forward one year. Smaller or less comparable groups retain more of the company’s own multiple, making the estimate more sensitive to the current share price. </> : v.peer_target_12m != null ? "The fallback uses the geometric mean of company and adjusted peer forward P/E. " : null}
-          {!!v.target_history_weight && <>The company’s historical EV/EBITDA applied to next year’s EBITDA contributes {Math.round(100*v.target_history_weight)}% of the target. </>}
+          {v.target_basis ? <>The peer model uses {v.target_basis}. Fiscal forecasts are aligned to the next 12 months and rolled forward one year. Smaller or less comparable groups retain more of the company’s own multiple, making the estimate more sensitive to the current share price. </> : v.peer_target_12m != null ? "The fallback uses the geometric mean of company and adjusted peer forward P/E. " : null}
+          {!!v.target_history_weight && <>The company’s historical EV/EBITDA applied to next year’s EBITDA contributes {Math.round(100*v.target_history_weight)}% of the peer estimate. </>}
           Today’s fair value above blends the available valuation methods.
           {v.peer_target_12m == null && (" " + (v.peer_target_reason ?? "A peer estimate requires adequate data and passing review checks."))}
         </p>
@@ -101,7 +94,7 @@ export default function ValuationSection({ ticker, week52 }: { ticker: string; w
           </div>
         )}
         {v.earnings_basis_conflict && <p className="mt-2 text-sm text-muted-foreground">Forecast earnings imply more income than the constant-margin EBITDA estimate. The model gives EBITDA less weight because these accounting measures may differ.</p>}
-        {v.large_move && <p className="mt-2 text-sm text-amber-500">Large projected move. At least two peer methods agree, but the estimate differs from the share price by over 40%. Check the growth assumptions.</p>}
+        {v.large_move && <p className="mt-2 text-sm text-amber-500">Large projected move. At least two peer methods agree, but the peer estimate differs from the share price by over 40%. Check the growth assumptions.</p>}
         {v.analyst.targets && <p className="mt-2 text-xs text-muted-foreground">
           {v.analyst.source}{v.analyst.targets.count != null && ` · ${v.analyst.targets.count} analyst opinions`}
         </p>}

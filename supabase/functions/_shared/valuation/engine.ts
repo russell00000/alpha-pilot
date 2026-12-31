@@ -1,3 +1,4 @@
+import { balancedTarget, opinionScore } from "./balance.ts";
 import { project, type Forecast } from "./projected.ts";
 import { MODEL_VERSION, TARGET_REVISION, PROJECTED } from "./config.ts";
 import { ANALYST_TARGETS_UNAVAILABLE, CONFIDENCE, DEFAULT_WEIGHTS, ERP, FORWARD_EXIT, PEERS, RELATIVE, RELATIVE_METHODS, REVIEW, RISK, SCENARIOS, SCENARIO_PROBABILITIES, VERDICT,
@@ -32,6 +33,7 @@ export interface DcfRun {
 export type DcfRunner = (params: DcfScenarioParams) => DcfRun;
 
 export interface AnalystInput {
+  retrieved_at?: string | null;
   recommendation: { period: string; strong_buy: number; buy: number; hold: number; sell: number; strong_sell: number } | null;
   targets: { mean: number; high: number | null; low: number | null; count: number | null } | null;
   targets_reason?: string | null; source: string;
@@ -549,6 +551,8 @@ export function buildValuation(input: ValuationInput) {
   const recTotal = rec ? rec.strong_buy + rec.buy + rec.hold + rec.sell + rec.strong_sell : 0;
   const result = {
     engine_version: MODEL_VERSION, target_revision: TARGET_REVISION, peer_target_reason,
+    balanced_12m: balancedTarget(peer_target_12m, price, input.analyst, input.as_of),
+    analyst_score: opinionScore(rec, input.as_of),
     peer_omissions: sensitivity,
     target_stability: sensitivity.length ? {
       trials: sensitivity.length,

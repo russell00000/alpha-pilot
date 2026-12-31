@@ -41,6 +41,8 @@ export interface ValuationResult {
   large_move?: boolean;
   peer_target_reason?: string | null;
   peer_target_12m?: number | null;
+  balanced_12m?: { target: number; analyst_weight: number; upside: number; reason: string | null } | null;
+  analyst_score?: number | null;
   fair_value: number | null; upside: number | null;
   scenarios: Record<ScenarioName, { value: number | null; move: number | null; probability: number; assumptions: Record<string, any> }>;
   probability_weighted_value: number | null; probability_weights: Record<ScenarioName, number>;

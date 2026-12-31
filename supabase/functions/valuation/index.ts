@@ -103,8 +103,13 @@ Deno.serve(async (req) => {
   }) : finnhubClient;
   const finnhub = (path: string) => market.get(path);
   const listingSymbol=scheduled ? parsed.data.ticker.toUpperCase() : ticker.replace("-", ".");
-  let { data: consensus } = await db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
-    .eq("symbol",listingSymbol).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle();
+  const [consensusRow, eventRow] = await Promise.all([
+    db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
+      .eq("symbol",listingSymbol).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle(),
+    db.from("validation_inputs").select("invalidated_at").eq("ticker",ticker).maybeSingle(),
+  ]);
+  let consensus = consensusRow.data;
+  const invalidatedAt = eventRow.data?.invalidated_at ?? null;
 
   try {
     const loadFinancials = async (symbol: string) => {
@@ -123,7 +128,7 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const makeHash = () => sha256(JSON.stringify({ v: MODEL_VERSION, revision: TARGET_REVISION, ticker, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const makeHash = () => sha256(JSON.stringify({ v: MODEL_VERSION, revision: TARGET_REVISION, ticker, invalidatedAt, eventLookupFailed: !!eventRow.error, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     let inputs_hash = await makeHash();
     let eventTime: number | null = null;
     if (!parsed.data.refresh) {
@@ -438,7 +443,7 @@ Deno.serve(async (req) => {
     const as_of = new Date().toISOString();
     // The scheduled forecast already returned the issuer's independent analyst
     // comparison. Persist it separately from all financial model inputs.
-    if (scheduled && benchmark.value && (!consensus || priority)) {
+    if (scheduled && benchmark.value && (!consensus || priority || !afterEvent(consensus.fetched_at, invalidatedAt))) {
       const symbol=listingSymbol;
       const saved=await db.from("target_consensus").upsert({
         symbol,...benchmark.value,fetched_at:as_of,
@@ -452,6 +457,12 @@ Deno.serve(async (req) => {
     const pt = ptRes.data;
     const targets = consensus ? { mean: Number(consensus.mean), high: num(consensus.high), low: num(consensus.low), count: consensus.analysts } : !ptRes.forbidden && pos(pt?.targetMean) ? { mean: pt.targetMean, high: num(pt.targetHigh), low: num(pt.targetLow), count: num(pt.numberOfAnalysts) } : null;
 
+    // The stored timestamp records retrieval, not an analyst revision.
+    // Undated fallback targets remain visible for comparison only.
+    const retrievedAt = consensus?.fetched_at ?? null;
+    const afterRefresh = !eventRow.error && afterEvent(retrievedAt, invalidatedAt) &&
+      (!priority || (retrievedAt && Date.parse(retrievedAt) >= Date.parse(startedAt))) &&
+      (eventTime === null || (retrievedAt && Date.parse(retrievedAt) > eventTime));
     const result = buildValuation({
       forecasts:projectedRows,
       previous_classification,
@@ -469,7 +480,7 @@ Deno.serve(async (req) => {
         mid_cycle_eps: "SEC: average net margin (5 years) × latest revenue ÷ diluted shares",
         diluted_shares: "SEC annual weighted-average diluted shares", net_claims: "SEC audited equity bridge" },
       peers, peer_notes, peer_selection, dcf, dcf_unavailable_reason, beta: rawBeta?.beta ?? pos(m.beta), volatility_1y: volatility, reported_market_cap: targetCap,
-      analyst: { recommendation: r0 ? { period: r0.period, strong_buy: r0.strongBuy ?? 0, buy: r0.buy ?? 0, hold: r0.hold ?? 0, sell: r0.sell ?? 0, strong_sell: r0.strongSell ?? 0 } : null,
+      analyst: { retrieved_at: afterRefresh ? retrievedAt : null, recommendation: r0 ? { period: r0.period, strong_buy: r0.strongBuy ?? 0, buy: r0.buy ?? 0, hold: r0.hold ?? 0, sell: r0.sell ?? 0, strong_sell: r0.strongSell ?? 0 } : null,
         targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: consensus ? "Yahoo Finance targets retrieved " + consensus.fetched_at + " · Finnhub recommendations" : "Finnhub analyst data" },
       warnings,
       data_sources: [

@@ -417,6 +417,19 @@ describe("calendarized forward comparables", () => {
     expect(run([{...panel[0],fcf:null},...panel.slice(1)])).toEqual(["Forward P/E","Forward EV/EBITDA"]);
     expect(run(panel.map(f=>({...f,fcf:null,ev:null})))).toEqual(["Forward P/E"]);
   });
+  test("blending changes only the displayed forward estimate and leaves the raw model intact",()=>{
+    const input=baseInput({forecasts:panel});
+    const raw=buildValuation(input);
+    const mixed=buildValuation({...input,analyst:{...input.analyst,retrieved_at:input.as_of,
+      targets:{mean:120,low:100,high:140,count:12}}});
+    expect(mixed.peer_target_12m).toEqual(raw.peer_target_12m);
+    expect(mixed.fair_value).toEqual(raw.fair_value);
+    expect(mixed.verdict).toEqual(raw.verdict);
+    expect(raw.balanced_12m!.analyst_weight).toBe(0);
+    expect(mixed.balanced_12m!.target).toBeCloseTo(108);
+    expect(buildValuation({...input,analyst:{...mixed.analyst,retrieved_at:input.as_of,
+      targets:{mean:300,low:250,high:350,count:12}}}).balanced_12m).toBeNull();
+  });
   test("enterprise bridge, normalized peer components and appropriate history weighting",()=>{
     const v=buildValuation(baseInput({forecasts:panel}));
     expect(v.target_basis).toBe("Forward EV/EBITDA + Forward P/E");
