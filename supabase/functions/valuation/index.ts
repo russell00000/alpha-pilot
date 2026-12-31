@@ -1,3 +1,4 @@
+import { outcomeWindow } from "../_shared/valuation/outcome.ts";
 import { reusableRoster } from "../_shared/peer-roster.ts";
 import { afterEvent, budgetGuard, BudgetWait, freshInput } from "../_shared/validation-budget.ts";
 import { loadEstimates } from "../_shared/estimates.ts";
@@ -167,12 +168,19 @@ Deno.serve(async (req) => {
     const type = classifyWithHysteresis(sic, years, previous_classification).type;
 
     // Target market metrics, analyst data, peers, volatility and Treasury in parallel.
+    let archivePrices: ReturnType<typeof outcomeWindow> = null;
     const yahooChart = async () => {
       if (scheduled) await reserve("chart");
-      const r = await boundedFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1y`, { headers: { "User-Agent": "Mozilla/5.0" } });
+      // Include enough split history to settle delayed anniversaries.
+      const end = Math.floor(Date.now()/1000);
+      const span = scheduled ? `period1=${end-400*86400}&period2=${end}&events=splits` : "range=1y";
+      const r = await boundedFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&${span}`, { headers: { "User-Agent": "Mozilla/5.0" } });
       if (!r.ok) { await r.body?.cancel(); if (scheduled && r.status===429) throw new FinnhubRateLimitError(); return null; }
       const j = await r.json();
-      const closes = (j?.chart?.result?.[0]?.indicators?.quote?.[0]?.close ?? []).filter(isNum);
+      const chart = j?.chart?.result?.[0];
+      if (scheduled) archivePrices = outcomeWindow(chart, ticker, Date.now());
+      const closes = (chart?.indicators?.quote?.[0]?.close ?? []).filter((v:unknown,i:number) =>
+        isNum(v) && (!scheduled || chart.timestamp?.[i] >= end-365*86400));
       return closes.length > 30 ? annualizedVolatility(closes) : null;
     };
     // Monthly closes for the raw beta regression (5y monthly vs S&P 500).
@@ -498,7 +506,10 @@ Deno.serve(async (req) => {
       ],
     });
     const full = { ...result, calculation_started_at: startedAt, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };
-    const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: full });
+    const snapshot = scheduled && !override ? {
+      ...full, archive_input: { cik: financials.cik, sic, prices: archivePrices },
+    } : full;
+    const { error: writeError } = await db.from("valuations").upsert({ ticker, as_of, inputs_hash, result: snapshot });
     if (result.review.required) {
       const { data: prior } = await db.from("valuation_reviews").select("status,approved_fair_value").eq("ticker", ticker).maybeSingle();
       const stillApproved = prior?.status === "approved" && isNum(Number(prior.approved_fair_value)) && isNum(result.fair_value) && Math.abs(result.fair_value / Number(prior.approved_fair_value) - 1) <= REVIEW.approval_tolerance;

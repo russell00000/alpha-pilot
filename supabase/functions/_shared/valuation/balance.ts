@@ -1,5 +1,5 @@
 import type { AnalystInput } from "./engine.ts";
-import { BALANCE as B, REVIEW } from "./config.ts";
+import { BALANCE as B, INDUSTRY_WEIGHTS, REVIEW } from "./config.ts";
 import { isNum } from "./stats.ts";
 
 function recent(stamp: string | null | undefined, asOf: string, hours: number) {
@@ -19,7 +19,21 @@ export function opinionScore(r: AnalystInput["recommendation"], asOf: string) {
   return counts.reduce((sum,n,i) => sum + n * (i + 1), 0) / total;
 }
 
-export function balancedTarget(peer: number | null, price: number, analyst: AnalystInput, asOf: string) {
+export function guardedBlend(peer:number, mean:number, price:number, weight:number) {
+  const target = peer + weight * (mean - peer);
+  return Math.abs(target / price - 1) > Math.max(REVIEW.max_gap, Math.abs(peer / price - 1))
+    ? null : target;
+}
+
+export function industryWeight(sic:number|null, asOf:string, rules=INDUSTRY_WEIGHTS) {
+  const policy = sic === null ? null : rules[sic];
+  const now = Date.parse(asOf);
+  if (!policy || !(Date.parse(policy.effective)<=now && now<Date.parse(policy.expires)) ||
+      !Number.isFinite(policy.analyst) || policy.analyst<0.1 || policy.analyst>0.9) return B.analyst;
+  return policy.analyst;
+}
+
+export function balancedTarget(peer: number | null, price: number, analyst: AnalystInput, asOf: string, sic:number|null = null) {
   if (!isNum(peer) || peer <= 0 || !isNum(price) || price <= 0) return null;
   const result = (target: number, weight: number, reason: string | null) => ({
     target, analyst_weight: weight, upside: target / price - 1, reason,
@@ -42,10 +56,10 @@ export function balancedTarget(peer: number | null, price: number, analyst: Anal
     : (high - low) / mean > B.maxRange ? "The analyst range spans more than half the mean."
     : gap > B.cautionGap ? "The peer estimate differs from the analyst mean by over 25%."
     : null;
-  const weight = reason ? B.cautious : B.analyst;
-  const target = peer + weight * (mean - peer);
+  const weight = reason ? B.cautious : industryWeight(sic, asOf);
+  const target = guardedBlend(peer, mean, price, weight);
   // Never create or amplify a move beyond the model's review threshold.
-  if (Math.abs(target / price - 1) > Math.max(REVIEW.max_gap, Math.abs(peer / price - 1)))
+  if (target === null)
     return fallback("Blending would push the estimate further beyond the review limit.");
   return result(target, weight, reason);
 }

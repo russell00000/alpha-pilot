@@ -265,3 +265,6 @@ export const BALANCE = {
   analyst: 0.40, cautious: 0.20, minOpinions: 3, fullOpinions: 5,
   maxRange: 0.50, cautionGap: 0.25, maxAgeHours: 48, ratingAgeDays: 62,
 } as const;
+
+// Reviewed backtest winners only. No SIC-specific policy qualified at launch.
+export const INDUSTRY_WEIGHTS: Readonly<Record<number, { analyst: number; effective: string; expires: string }>> = {};
