@@ -110,8 +110,19 @@ export const QUALITY = {
 export const RELATIVE = {
   /** Growth/quality regression needs at least this many peers with growth and EBIT margin… */
   min_regression_peers: 6,
-  /** …and at least this R²; otherwise the plain peer median is used. */
+  /**
+   * …and an R² that clears BOTH of the following; otherwise the plain peer median is used.
+   *
+   * min_r2 is a floor on explanatory power: a fit can be statistically significant and still
+   * explain little of the spread, which is not a basis for pricing a company.
+   *
+   * regression_alpha is the significance level. A fixed R² threshold cannot be right at every
+   * peer count, because the null distribution of R² depends on n: with 2 predictors and an
+   * intercept, R² on pure noise averages 2/(n−1), which is 0.40 at the 6-peer floor — above a
+   * 0.3 bar. Measured, 58% of noise cleared it at n=6. See minR2ForPeers in relative.ts.
+   */
   min_r2: 0.3,
+  regression_alpha: 0.05,
   /** Own-history multiples: fiscal years used (cyclicals use the longer through-cycle window). */
   history_years: 5, cyclical_history_years: 7,
   min_history_years: 3,
