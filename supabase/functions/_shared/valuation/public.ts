@@ -38,6 +38,12 @@ export function toPublicValuation(full: Record<string, any>): Record<string, any
       value_per_share: x.value_per_share ?? null, reason: x.status === "used" ? null : (x.status === "flagged" ? "Failed an internal sanity check, so it carries no weight." : "Not enough data for this method."),
       inputs: {}, scenarios: x.scenarios ?? {}, tv_pct: null })),
     news_trigger_at: full.news_trigger_at ?? null,
+    analyst_score: num(full.analyst_score),
+    balanced_12m: num(full.peer_target_12m) !== null && num(full.balanced_12m?.target) !== null ? {
+      target: full.balanced_12m.target, analyst_weight: num(full.balanced_12m.analyst_weight),
+      upside: num(full.balanced_12m.upside),
+      reason: typeof full.balanced_12m.reason === "string" ? full.balanced_12m.reason : null,
+    } : null,
     target_stability: num(full.peer_target_12m) !== null && full.target_stability ? {
       trials: num(full.target_stability.trials), failed: num(full.target_stability.failed),
       max_change: num(full.target_stability.max_change),

@@ -54,10 +54,18 @@ export async function testDaily(db,fs,assert){
     update target_checks set attempted_at=now()-interval '2 minutes' where symbol in ('T1','T2','T3','T4','T5','T6');`)
   assert.deepEqual(await tick(),[{symbol:"AMD",priority_run:true}])
   await db.exec(`update valuations set as_of=now(), result=jsonb_build_object(
-    'engine_version','valuation-v5.2','target_revision','horizon-fit-7',
+    'engine_version','valuation-v5.2','target_revision','balanced-1',
+    'peer_target_12m',120,'review',jsonb_build_object('required',false),
+    'balanced_12m',jsonb_build_object('analyst_weight',0.4,'target',124),
     'calculation_started_at',now()-interval '8 minutes') where ticker='AMD'`)
   const pending=async()=>Number((await query(fs.readFileSync("scripts/daily-coverage.sql","utf8")))[0].pending_events)
   assert.equal(await pending(),2)
+  const audit=async()=> (await query(fs.readFileSync("scripts/daily-coverage.sql","utf8")))[0]
+  assert.equal(+(await audit()).balanced_standard,1)
+  await db.exec("update valuations set result=jsonb_set(result,'{balanced_12m,analyst_weight}','0.2') where ticker='AMD'")
+  assert.equal(+(await audit()).balanced_cautious,1)
+  await db.exec("update valuations set result=jsonb_set(result,'{balanced_12m,analyst_weight}','0') where ticker='AMD'")
+  assert.equal(+(await audit()).peer_only,1)
   await db.exec(`update valuations set result=result||jsonb_build_object('calculation_started_at',now()-interval '1 minute') where ticker='AMD'`)
   assert.equal(await pending(),1)
   // Retry news after the worker backoff, including expired dispatch leases.

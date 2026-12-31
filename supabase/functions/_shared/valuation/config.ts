@@ -64,7 +64,7 @@ export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, numbe
 };
 /** Forward exit-multiple method. */
 // Patch revision participates in the cache key. Queue reports group the v5.2 series.
-export const TARGET_REVISION = "horizon-fit-7";
+export const TARGET_REVISION = "balanced-1";
 export const FORWARD_EXIT = {
   peer_log_weight: 0.5,
   /** Analyst-implied next-year EPS growth (forward EPS ÷ trailing EPS − 1) is clamped to this range… */
@@ -258,4 +258,10 @@ export const PROJECTED = {
   softwareSic:[7370,7371,7372,7373,7374,7375],
   stapleSic:[[2000,2199],[2840,2844],[5400,5499]],
   industrialSic:[[3400,3599],[3700,3799]],
+} as const;
+
+// Initial policy weights, independent of the raw peer model and verdict.
+export const BALANCE = {
+  analyst: 0.40, cautious: 0.20, minOpinions: 3, fullOpinions: 5,
+  maxRange: 0.50, cautionGap: 0.25, maxAgeHours: 48, ratingAgeDays: 62,
 } as const;
