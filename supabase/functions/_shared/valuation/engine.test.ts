@@ -377,11 +377,46 @@ describe("v4: peer comparables + forward exit multiple", () => {
   });
 });
 
-import { calendarize, profileFor, type Forecast } from "./projected.ts";
+import { calendarize, profileFor, project, type Forecast } from "./projected.ts";
 describe("calendarized forward comparables", () => {
   const row=(ticker:string):Forecast=>({ticker,price:100,marketCap:1000,ev:1050,fcf:50,
     fy0:"2027-12-03",fy1:"2028-12-03",sales0:500,sales1:500,revenue:500,ebitda:100,eps0:5,eps1:5});
   const panel=["TEST","A","B","C","D"].map(row);
+  test("FY2 holds FY1 EPS per revenue dollar through both margin contractions and expansions",()=>{
+    for (const eps0 of [4, 8]) {
+      const f = {...row("X"), eps0, eps1:6, sales0:500, sales1:720};
+      const r = calendarize(f, f.fy0)!;
+      expect(r.eps!.now).toBe(6);
+      expect(r.eps!.exit).toBeCloseTo(7.2);
+      expect(r.epsBasis).toBe("constant_fy1_margin");
+      expect(calendarize(f,f.fy0,false)!.eps!.exit).toBeCloseTo(6*Math.sqrt(6/eps0));
+      expect(calendarize({...f,sales1:null},f.fy0)!.epsBasis).toBe("faded_eps_growth");
+    }
+  });
+  test("projected fences treat reciprocal relative distances equally",()=>{
+    const screen=(xs:number[])=>peerStats(xs.map((forward_pe,i)=>({ticker:String(i),market_cap:1,forward_pe})),"forward_pe",true);
+    const xs=[12.2,19.3,21.8,25.4,35.2];
+    const a=screen(xs), b=screen(xs.map(x=>400/x));
+    expect(a.values.map(x=>x.included)).toEqual(b.values.map(x=>x.included));
+    expect(a.used).toHaveLength(4);
+    expect(a.median).toBeCloseTo(23.6);
+  });
+  test("extreme relative multiples have a bounded and symmetric effect",()=>{
+    const run=(ratio:number)=>project({...baseInput(),price:100,as_of:panel[0].fy0,
+      forecasts:panel.map((f,i)=>({...f,price:i?100*ratio:100}))},"high_growth",peerStats)!
+      .parts.find(p=>p.label==="Forward P/E")!.applied;
+    expect(run(1)).toBeCloseTo(20);
+    expect(run(4)*run(0.25)).toBeCloseTo(400);
+    expect(run(4)).toBeLessThan(20*Math.sqrt(2));
+    expect(run(4)).toBeGreaterThan(run(2));
+  });
+  test("software uses enterprise peers only when cash multiples cannot be formed",()=>{
+    const run=(forecasts:Forecast[])=>project({...baseInput(),sic:7372,forecasts,as_of:panel[0].fy0},
+      "stable_compounder",peerStats)!.parts.map(x=>x.label);
+    expect(run(panel)).toEqual(["Forward P/E","Forward P/FCF"]);
+    expect(run([{...panel[0],fcf:null},...panel.slice(1)])).toEqual(["Forward P/E","Forward EV/EBITDA"]);
+    expect(run(panel.map(f=>({...f,fcf:null,ev:null})))).toEqual(["Forward P/E"]);
+  });
   test("enterprise bridge, normalized peer components and appropriate history weighting",()=>{
     const v=buildValuation(baseInput({forecasts:panel}));
     expect(v.target_basis).toBe("Forward EV/EBITDA + Forward P/E");
