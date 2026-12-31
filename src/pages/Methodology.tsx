@@ -29,21 +29,19 @@ const sections: { title: string; body: string[] }[] = [
 ];
 
 const Methodology = () => (
-  <div className="">
-    <main className="r-page max-w-3xl py-10">
-      <h1>Methodology</h1>
-      <p className="mt-3 text-sm text-muted-foreground">A plain-English overview of how we value companies.</p>
-      <div className="mt-8 space-y-8">
-        {sections.map((s) => (
-          <section key={s.title}>
-            <h2 className="text-lg font-semibold text-foreground">{s.title}</h2>
-            <div className="mt-2 space-y-3 text-sm leading-relaxed text-muted-foreground">{s.body.map((p) => <p key={p}>{p}</p>)}</div>
-          </section>
-        ))}
-      </div>
-      <p className="mt-10 text-xs text-muted-foreground">For educational purposes only. Not investment advice.</p>
-    </main>
-  </div>
+  <main className="r-page max-w-3xl py-10">
+    <h1>Methodology</h1>
+    <p className="mt-3 text-sm text-muted-foreground">A plain-English overview of how we value companies.</p>
+    <div className="mt-8 space-y-8">
+      {sections.map((s) => (
+        <section key={s.title}>
+          <h2 className="text-lg font-semibold text-foreground">{s.title}</h2>
+          <div className="mt-2 space-y-3 text-sm leading-relaxed text-muted-foreground">{s.body.map((p) => <p key={p}>{p}</p>)}</div>
+        </section>
+      ))}
+    </div>
+    <p className="mt-10 text-xs text-muted-foreground">For educational purposes only. Not investment advice.</p>
+  </main>
 );
 
 export default Methodology;

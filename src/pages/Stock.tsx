@@ -742,33 +742,29 @@ const Stock = () => {
 
   if (isLoading) {
     return (
-      <div className="">
-        <main className="r-page py-8">
-          <div className="flex items-center justify-center h-96">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          </div>
-        </main>
-      </div>
+      <main className="r-page py-8">
+        <div className="flex items-center justify-center h-96">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </main>
     );
   }
 
   if (!stockData) {
     return (
-      <div className="">
-        <main className="r-page py-8">
-          <Button variant="ghost" onClick={() => navigate("/markets")} className="mb-6">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back
+      <main className="r-page py-8">
+        <Button variant="ghost" onClick={() => navigate("/markets")} className="mb-6">
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          Back
+        </Button>
+        <div className="text-center py-12">
+          <h1 className="text-2xl font-bold text-foreground mb-2">Stock Not Found</h1>
+          <p className="text-muted-foreground">Unable to find data for {symbol}</p>
+          <Button onClick={() => navigate("/markets")} className="mt-4">
+            Browse Markets
           </Button>
-          <div className="text-center py-12">
-            <h1 className="text-2xl font-bold text-foreground mb-2">Stock Not Found</h1>
-            <p className="text-muted-foreground">Unable to find data for {symbol}</p>
-            <Button onClick={() => navigate("/markets")} className="mt-4">
-              Browse Markets
-            </Button>
-          </div>
-        </main>
-      </div>
+        </div>
+      </main>
     );
   }
 
