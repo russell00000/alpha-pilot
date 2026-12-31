@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { usePracticeTrading } from "@/hooks/usePracticeTrading";
 import { useAuth } from "@/hooks/useAuth";
@@ -89,10 +89,9 @@ const PracticeRisk = () => {
     fetchLivePrices();
   }, [fetchLivePrices]);
 
-  if (!authLoading && !user) {
-    navigate("/auth");
-    return null;
-  }
+  // A redirect is a render result, not a side effect: calling navigate() during
+  // render mutates the router while React is still rendering this tree.
+  if (!authLoading && !user) return <Navigate to="/auth" replace />;
 
   // Build risk data
   const totalPortfolioValue = cashBalance + holdings.reduce((sum, h) => {
