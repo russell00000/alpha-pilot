@@ -173,6 +173,15 @@ export interface ScenarioSpec {
   /** Multiplier on the base exit multiple. */
   exit_multiple_factor: number;
   /** Peer-multiple percentile used by comps methods. */
+  /**
+   * REPORTED ONLY, not an input. It surfaces in the valuation output as
+   * `peer_multiple_percentile`, but no calculation reads it: the relative methods take the
+   * peer p25 / median / p75 positionally from peerStats, so the scenario spread is fixed at
+   * those three percentiles. Editing this alone changes the number shown to the reader and
+   * nothing about the valuation -- which is why engine-invariants.test.ts pins the two in
+   * step. To actually move the spread, change where the relative methods read their
+   * quantiles, not this field.
+   */
   peer_quantile: number;
 }
 export const SCENARIOS: Record<ScenarioName, ScenarioSpec> = {
