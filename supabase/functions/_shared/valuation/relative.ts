@@ -20,6 +20,38 @@ export function fitGrowthMargin(rows: { y: number; growth: number; margin: numbe
   const r2 = ssTot > 0 ? 1 - ssRes / ssTot : 0;
   return { intercept: coef[0], growth_coef: coef[1], margin_coef: coef[2], r2, n };
 }
+/**
+ * Smallest R² at `n` peers that is still distinguishable from noise at level `alpha`.
+ *
+ * The fit has k = 2 predictors plus an intercept, so under the null (peer multiples unrelated to
+ * growth and margin) R² ~ Beta(k/2, (n−k−1)/2). For k = 2 that Beta has a closed-form tail:
+ *
+ *     P(R² ≥ r) = (1 − r)^((n−3)/2)
+ *
+ * which inverts to the threshold below. This is exactly the F(2, n−3) test written in closed form,
+ * so no critical-value table is needed.
+ *
+ * Why this matters: a single fixed threshold is only ever calibrated for one peer count. 0.30 is
+ * the right 5% bar at n ≈ 20. At the 6-peer floor the honest equivalent is 0.86 — noise alone
+ * averages R² = 2/(n−1) = 0.40 there, and 58% of it cleared a 0.30 bar in simulation.
+ *
+ * Returns 1 when n ≤ 3, where there are no residual degrees of freedom and nothing is testable.
+ */
+export function minR2ForPeers(n: number, alpha: number = RELATIVE.regression_alpha): number {
+  const d = n - 3; // residual degrees of freedom
+  if (!Number.isFinite(n) || d <= 0) return 1;
+  return 1 - Math.pow(alpha, 2 / d);
+}
+
+/**
+ * The R² a fit must clear at `n` peers: significant at RELATIVE.regression_alpha AND explaining at
+ * least RELATIVE.min_r2 of the spread. Significance binds below ~20 peers, the floor above it, so
+ * behaviour at the peer counts where 0.30 was already defensible is unchanged.
+ */
+export function regressionGate(n: number): number {
+  return Math.max(RELATIVE.min_r2, minR2ForPeers(n));
+}
+
 function solve3(A: number[][], b: number[]): number[] | null {
   const M = A.map((row, i) => [...row, b[i]]);
   for (let c = 0; c < 3; c++) {
@@ -39,7 +71,8 @@ export interface AdjustedMultiple {
 /**
  * Growth/quality adjustment: regress peer multiples (already outlier-screened) on revenue growth and EBIT margin,
  * then price the company at its own growth and margin. Falls back to the plain median when fewer than
- * RELATIVE.min_regression_peers peers have both inputs or R² < RELATIVE.min_r2. The prediction is clamped to the
+ * RELATIVE.min_regression_peers peers have both inputs or R² is below regressionGate(n) (significance at
+ * RELATIVE.regression_alpha, floored at RELATIVE.min_r2). The prediction is clamped to the
  * peer range (no extrapolation); bear/bull scale it by the peer p25/median and p75/median ratios.
  */
 /** Per-peer quality factor (see QUALITY in config.ts); null when either side lacks growth or a usable margin. */
@@ -86,7 +119,8 @@ export function adjustMultiple(peers: { multiple: number; growth: number | null;
   if (rows.length < RELATIVE.min_regression_peers) return plain(`Plain peer median: ${rows.length} peers with growth and margin (regression needs ${RELATIVE.min_regression_peers}).`);
   const fit = fitGrowthMargin(rows);
   if (!fit) return plain("Plain peer median: regression could not be solved.");
-  if (fit.r2 < RELATIVE.min_r2) return plain(`Plain peer median: regression fit is weak (R² ${fit.r2.toFixed(2)} < ${RELATIVE.min_r2}).`, fit);
+  const needed = regressionGate(fit.n);
+  if (fit.r2 < needed) return plain(`Plain peer median: regression fit is weak (R² ${fit.r2.toFixed(2)} < ${needed.toFixed(2)} needed at ${fit.n} peers).`, fit);
   const raw = fit.intercept + fit.growth_coef * target.growth + fit.margin_coef * target.margin;
   const lo = Math.min(...rows.map(r => r.y)), hi = Math.max(...rows.map(r => r.y));
   const m = Math.min(hi, Math.max(lo, raw));
