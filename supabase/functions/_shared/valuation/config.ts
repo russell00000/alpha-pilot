@@ -64,7 +64,7 @@ export const DEFAULT_WEIGHTS: Record<CompanyType, Partial<Record<MethodId, numbe
 };
 /** Forward exit-multiple method. */
 // Patch revision participates in the cache key. Queue reports group the v5.2 series.
-export const TARGET_REVISION = "horizon-fit-5";
+export const TARGET_REVISION = "horizon-fit-6";
 export const FORWARD_EXIT = {
   peer_log_weight: 0.5,
   /** Analyst-implied next-year EPS growth (forward EPS ÷ trailing EPS − 1) is clamped to this range… */

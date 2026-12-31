@@ -49,11 +49,12 @@ export function selectPeers(target: { ticker: string; market_cap: number | null;
       else if (ratio < band[0] || ratio > band[1]) reason = `Market cap ${ratio.toFixed(2)}× target, outside ${band[0]}×–${band[1]}×`;
       else if (gate && !gate.allowed.has(c.ticker)) reason = gate.reason(c);
       // Sector-wide candidates (mega caps) must share the target's 2-digit SIC major group, so software never values a chipmaker.
-      else if (!gate && c.source === "sector" && isNum(target.sic)) {
-        if (!isNum(c.sic)) reason = "SEC SIC code unavailable (required for sector-wide peers)";
+      else if (!gate && c.source === "sector") {
+        if (!isNum(target.sic)) reason = "Target SEC SIC code unavailable (required for sector-wide peers)";
+        else if (!isNum(c.sic)) reason = "SEC SIC code unavailable (required for sector-wide peers)";
         else if (Math.floor(c.sic / 100) !== Math.floor(target.sic / 100)) reason = `SIC ${c.sic} outside target major group ${Math.floor(target.sic / 100)}xx (sector-wide peer)`;
       }
-      else if (mega && isNum(target.gross_margin)) {
+      if (reason === null && mega && isNum(target.gross_margin)) {
         if (!isNum(c.gross_margin)) reason = "Gross margin unavailable (required for mega-cap peers)";
         else if (Math.abs(c.gross_margin - target.gross_margin) > PEERS.mega_cap_gross_margin_pp)
           reason = `Gross margin ${(c.gross_margin * 100).toFixed(1)}% vs target ${(target.gross_margin * 100).toFixed(1)}%, more than ${PEERS.mega_cap_gross_margin_pp * 100}pp apart`;
@@ -83,4 +84,11 @@ export function selectPeers(target: { ticker: string; market_cap: number | null;
   if (widened) notes.push(`Fewer than ${PEERS.min_multiples} peers fit ${band[0]}×–${band[1]}×; closest company-specific peers within ${PEERS.mega_cap_size_band[0]}×–${PEERS.mega_cap_size_band[1]}× were added.`);
   if (peers.length < PEERS.min_multiples) notes.push(`Only ${peers.length} peers passed the screen; comps methods need at least ${PEERS.min_multiples} usable multiples after outlier removal and will be dropped.`);
   return { peers, decisions, size_band: band, mega_cap: mega, notes };
+}
+
+// A full company panel cannot be displaced by subsequent groups. Financial
+// screens depend on the whole SIC distribution, so always load those groups.
+export function companyPanelFull(target: Parameters<typeof selectPeers>[0], company: PeerCandidate[]) {
+  return company.length >= PEERS.max_peers && !isFinancialSic(target.sic) &&
+    selectPeers(target, company).peers.length === PEERS.max_peers;
 }
