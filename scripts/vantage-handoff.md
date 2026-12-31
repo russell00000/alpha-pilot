@@ -26,7 +26,7 @@ The December 23 NVDA snapshot had four eligible peers among six candidates. Remo
 
 ## January 3, 2027 release instructions (supersedes prior revision)
 
-The tested backend revision is horizon-fit-6. Missing growth or margins now carry the maximum gap for confidence only. Seven complete replay prices stayed unchanged. No purchases or auto top-up.
+The tested backend revision is horizon-fit-7. Missing growth or margins now carry the maximum gap for confidence only. Seven complete replay prices stayed unchanged. No purchases or auto top-up.
 
 After the Pro renewal is visible, wake the database in More → Database. Check target-audit and target-enroll cron status and recent leases. Verify tested main is synced, deploy valuation and validate-stock together and confirm a fresh internal response has the new target_revision. Record the exact UTC timestamp at which both functions were deployed. Bind that same timestamp as $1 in scripts/start-validation.sql and scripts/validation-release.sql (for a SQL editor substitute a quoted ISO timestamp). Run the first through an authorized write-capable operator. The second is read-only. Do not reset attempts, clear leases or invoke the dispatcher in a loop. Confirm a new completed check and increasing attempted counts before claiming the pass started. Allow at least 4.2 days for 6,054 stocks at one per minute. Report actual active counts and both benchmark denominators. A later user refresh can supersede a validation snapshot, which the report marks unverified. No benchmark means no accuracy conclusion.
 
@@ -62,7 +62,7 @@ Keep nine seconds as default. For a hypothetical eight-second scenario run node 
 
 ## Retry and price freshness checkpoint
 
-Use horizon-fit-6 for rollout and reporting. Known forward quote timestamps must be within seven days and never in the future even before year-end. Missing timestamps still block rollover. Report pre-news calculations as pending even if written after the event. Verify the saved valuation exists for held and unavailable outcomes as well as priced stocks.
+Use horizon-fit-7 for rollout and reporting. Known forward quote timestamps must be within seven days and never in the future even before year-end. Missing timestamps still block rollover. Report pre-news calculations as pending even if written after the event. Verify the saved valuation exists for held and unavailable outcomes as well as priced stocks.
 
 The heavy replay now retries deferred news and reports remaining events. Eight seconds and 50% hypothetical benchmark reuse with 65% list reuse gave 23.61h, 933 extra successful news checks, 49 news retries and zero pending. With no list reuse the same scenario completed 5828 routine stocks in 24h. These are simulation results. Keep nine seconds for initial verification and test real sustained loads before changing cadence. Claude OAuth still expired.
 
@@ -74,6 +74,24 @@ The experimental interleave order in heavy-replay.mjs cycles through sectors by 
 
 ## Peer screen and capacity checkpoint
 
-Deploy horizon-fit-6 and use its matching release and coverage reports. Sector additions must share the issuer's major SIC group and now also pass the mega-cap margin rule. Missing issuer SIC disables sector expansion. Curated lists and overrides remain unchanged. Review coverage losses before widening anything. When ten screened company peers already qualify, the scheduled worker avoids fetching broader peer metrics. Financial screens still consider the full candidate set. 308 tests passed, four functions type-checked and the 6054-stock queue fixture passed. The frozen seven-name projection check excludes automated peer selection, so it cannot establish whether the tighter screen improves accuracy.
+Deploy horizon-fit-7 and use its matching release and coverage reports. Sector additions must share the issuer's major SIC group and now also pass the mega-cap margin rule. Missing issuer SIC disables sector expansion. Curated lists and overrides remain unchanged. Review coverage losses before widening anything. When ten screened company peers already qualify, the scheduled worker avoids fetching broader peer metrics. Financial screens still consider the full candidate set. 308 tests passed, four functions type-checked and the 6054-stock queue fixture passed. The frozen seven-name projection check excludes automated peer selection, so it cannot establish whether the tighter screen improves accuracy.
 
 Heavy replay counts news outstanding after the final routine completion in drained_hours. Under the eight-second 50% benchmark reuse sensitivity with 14 candidates, 30-second jobs and 20% misses, warm sector order cleared 6054 stocks plus 933 events in 23.41h. Warm experimental interleaving cleared 6054 plus 940 events in 22.89h. Empty lists still missed 171 and 69 routine stocks respectively. The simulation approximates company eligibility with saved market caps and synthetic groups. Nine seconds and no paired benchmarks yielded 5736 warm sector completions. No changes to production cadence or request budgets. Keep the January safeguards. Claude review still returned OAuth 401.
+
+## December 31 forward projection review
+
+Use horizon-fit-7 for January. Forward peer outlier fences now use log multiples to treat proportional discounts and premiums symmetrically. Reported medians remain in ordinary units. Large relative reratings saturate smoothly at a log move of peerWeight times ln(2). FY0 and FY1 estimates are unchanged. Beyond FY1 the model holds EPS per sales dollar constant at flat share count and fades sales growth, except for financials or missing sales where it fades EPS growth. Software without usable P/FCF can use projected EBITDA if all normal eligibility and bridge checks pass. No change to DCF, target approval checks or provider limits.
+
+Frozen December 23 peer projections before history and publication checks, in USD, using the same saved baskets before and after. Analyst samples are contemporaneous Stock Analysis S&P Global means. These comparisons measure agreement, not realized accuracy.
+
+| Symbol | Prior | Revised | Analyst mean | Code roster or saved fallback |
+| --- | ---: | ---: | ---: | ---: |
+| MSFT | 541.92 | 589.09 | 635.32 | 540.33 |
+| NVDA | 287.07 | 233.35 | 231.21 | 233.35 |
+| GOOGL | 284.31 | 363.83 | 391.76 | 333.04 |
+| AMD | 569.70 | 565.47 | 643.33 | 565.47 |
+| AAPL | 278.23 | 296.91 | 350.33 | 296.91 |
+| META | 828.38 | 848.17 | 840.88 | 814.55 |
+| AMZN | 254.38 | 271.27 | 327.20 | 323.99 |
+
+The seven-name mean absolute percentage gap fell from 17.44% to 8.66% in sample. AMD deteriorated. Recheck actual peer_sets rows and the live forecast panel after wake, especially MSFT where the log screen excluded ORCL instead of AAPL in the frozen basket. GOOGL and NVDA lost the projection in every eligible single-peer omission. Do not promote a hand-picked basket. Verify thin panels, method availability, held results and unrelated industries against an independent dated sample. No live validation yet. Claude review returned expired OAuth. Tests passed for 312 Bun cases, four Deno entry points, PGlite, TypeScript and production build.

@@ -11,7 +11,7 @@ with active as (
   where s.is_active and s.asset_type='stock'
 ), audited as (
   select *,coalesce(as_of between now()-interval '24 hours' and now()
-    and revision='horizon-fit-6' and model='valuation-v5.2',false) as fresh from active
+    and revision='horizon-fit-7' and model='valuation-v5.2',false) as fresh from active
 )
 select count(*) as active,
  count(*) filter(where fresh) as refreshed_24h,
