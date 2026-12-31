@@ -51,7 +51,7 @@ export function SectionHead({ badge, title, aside, className }: { badge: string;
 }
 
 type PillProps = { variant?: "accent" | "glass"; size?: "md" | "sm"; className?: string; children: ReactNode };
-export function Pill({ to, variant = "accent", size = "md", className, children, ...rest }: PillProps & { to?: string; type?: "button" | "submit"; onClick?: () => void; "aria-label"?: string }) {
+export function Pill({ to, variant = "accent", size = "md", className, children, ...rest }: PillProps & { to?: string; type?: "button" | "submit"; onClick?: () => void; onPointerEnter?: () => void; onFocus?: () => void; "aria-label"?: string }) {
   const cls = cn("r-pill", variant === "accent" ? "r-pill-accent" : "r-pill-glass", size === "sm" && "r-pill-sm", className);
   return to ? <Link to={to} className={cls}>{children}</Link> : <button className={cls} type={rest.type ?? "button"} onClick={rest.onClick} aria-label={rest["aria-label"]}>{children}</button>;
 }
