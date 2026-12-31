@@ -222,8 +222,8 @@ const PracticeRisk = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <main className="container px-4 md:px-6 py-8">
+    <div className="">
+      <main className="r-page py-8">
         <Button variant="ghost" size="sm" className="mb-4 gap-2" onClick={() => navigate("/practice")}>
           <ArrowLeft className="h-4 w-4" /> Back to Practice
         </Button>

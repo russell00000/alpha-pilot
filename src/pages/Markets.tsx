@@ -786,7 +786,7 @@ const Markets = () => {
 
 
   return (
-    <div className="min-h-screen bg-background relative">
+    <div className="relative">
 
       
       <main

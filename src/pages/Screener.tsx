@@ -222,12 +222,12 @@ const Screener = () => {
 
 
   return (
-    <div className="min-h-screen bg-background relative">
+    <div className="relative">
       <div className="fixed inset-0 pointer-events-none opacity-[0.16]" style={{ filter: "brightness(1.2) saturate(0.3) contrast(0.9)", backgroundImage: `url(${financeBg})`, backgroundSize: "cover", backgroundPosition: "center", backgroundRepeat: "no-repeat" }} />
       <div className="fixed inset-0 pointer-events-none bg-background/90" />
 
 
-      <main className="container mx-auto px-4 py-8 relative">
+      <main className="r-page py-8 relative">
         {/* Hero */}
         <div className="rounded-2xl bg-background/50 backdrop-blur-sm border border-border/20 p-6 md:p-8 mb-6">
           <div className="flex items-center gap-3 mb-2">

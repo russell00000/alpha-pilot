@@ -103,7 +103,7 @@ const TickerBar = memo(
 
     return (
       <div ref={rootRef} className="overflow-x-auto border-b border-white/[0.06] bg-black/55 py-1.5 [scrollbar-width:none]">
-        <div className="container px-4 md:px-6">
+        <div className="r-page">
           <Row />
         </div>
       </div>

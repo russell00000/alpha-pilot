@@ -16,8 +16,8 @@ export default function AdminModel() {
   const [ticker, setTicker] = useState("");
   const valid = /^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/.test(ticker.trim());
   return (
-    <div className="min-h-screen bg-background">
-      <main className="container max-w-6xl px-4 py-8 md:px-6">
+    <div className="">
+      <main className="r-page max-w-6xl py-8">
         <h1>Model tools</h1>
         <p className="mt-1 text-sm text-muted-foreground">Admin-only tools for testing the valuation engine: company DCF and the manual model (Tests A–E).</p>
         {authLoading || loading ? <Skeleton className="mt-6 h-40 w-full" /> : !user || !isAdmin ? (

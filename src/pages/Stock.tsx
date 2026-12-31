@@ -742,8 +742,8 @@ const Stock = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background">
-        <main className="container mx-auto px-4 py-8">
+      <div className="">
+        <main className="r-page py-8">
           <div className="flex items-center justify-center h-96">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
           </div>
@@ -754,8 +754,8 @@ const Stock = () => {
 
   if (!stockData) {
     return (
-      <div className="min-h-screen bg-background">
-        <main className="container mx-auto px-4 py-8">
+      <div className="">
+        <main className="r-page py-8">
           <Button variant="ghost" onClick={() => navigate("/markets")} className="mb-6">
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back
@@ -773,7 +773,7 @@ const Stock = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background relative overflow-hidden">
+    <div className="relative overflow-hidden">
 
       {/* Ambient company logo backdrop */}
       <div
@@ -797,7 +797,7 @@ const Stock = () => {
         />
       </div>
 
-      <main className="container mx-auto px-4 py-8 relative z-10">
+      <main className="r-page py-8 relative z-10">
         {/* Back Button */}
         <Button variant="ghost" onClick={() => navigate("/markets")} className="mb-6">
           <ArrowLeft className="w-4 h-4 mr-2" />

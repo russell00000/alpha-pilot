@@ -39,7 +39,7 @@ const Index = () => {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-background">
+    <div className="relative">
       {intro && <FilmIntro onDone={() => setIntro(false)} />}
       <div className="r-film-chrome relative z-40"><TickerBar /></div>
 

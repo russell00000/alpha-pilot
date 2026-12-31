@@ -71,8 +71,8 @@ const PortfolioAnalysis = () => {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-background">
-        <div className="container px-4 py-24 flex items-center justify-center">
+      <div className="">
+        <div className="r-page py-24 flex items-center justify-center">
           <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
         </div>
       </div>
@@ -83,8 +83,8 @@ const PortfolioAnalysis = () => {
   const hasLive = holdings.length > 0 && !demoMode;
 
   return (
-    <div className="min-h-screen bg-background">
-      <main data-scene="analytics" className="container px-4 md:px-6 py-8 space-y-6">
+    <div className="">
+      <main data-scene="analytics" className="r-page py-8 space-y-6">
         <div className="animate-fade-in">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>

@@ -150,14 +150,14 @@ const Alerts = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background relative overflow-hidden">
+    <div className="relative overflow-hidden">
       {/* Decorative gradient blobs */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-primary/10 blur-3xl animate-pulse" />
         <div className="absolute top-1/3 -right-32 w-96 h-96 rounded-full bg-accent/10 blur-3xl animate-pulse" style={{ animationDelay: "1s" }} />
       </div>
 
-      <main className="container mx-auto px-4 py-8 max-w-4xl relative">
+      <main className="r-page py-8 max-w-4xl relative">
         {/* Hero */}
         <div className="flex items-center gap-4 mb-6">
           <div className="relative p-3.5 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/20 shadow-lg shadow-primary/10">

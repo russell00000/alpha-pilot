@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 
 const Privacy = () => {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="">
       
-      <main className="container mx-auto px-4 py-8 max-w-3xl">
+      <main className="r-page py-8 max-w-3xl">
         <Link to="/">
           <Button variant="ghost" className="mb-6 gap-2">
             <ArrowLeft className="w-4 h-4" />

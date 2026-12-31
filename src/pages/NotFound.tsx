@@ -10,7 +10,7 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="">
       {/* data-in resolves the reveal animations immediately: this page has no
           scroll observer, and .r-type is width:0 until something sets it. */}
       <main data-in="" className="r-page flex min-h-[70vh] flex-col justify-center py-20">

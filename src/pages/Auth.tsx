@@ -113,9 +113,9 @@ const Auth = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="">
       
-      <main className="container mx-auto px-4 py-12">
+      <main className="r-page py-12">
         <div className="max-w-md mx-auto">
           <div className="glass-card p-8">
             <div className="text-center mb-8">

@@ -100,8 +100,8 @@ const AdminPhilosophy = () => {
 
   if (authLoading || isAdmin === null || loading) {
     return (
-      <div className="min-h-screen bg-background">
-        <main className="container mx-auto px-4 py-8">
+      <div className="">
+        <main className="r-page py-8">
           <div className="flex items-center justify-center min-h-[60vh]">
             <div className="animate-pulse text-muted-foreground">Loading...</div>
           </div>
@@ -112,8 +112,8 @@ const AdminPhilosophy = () => {
 
   if (!philosophy) {
     return (
-      <div className="min-h-screen bg-background">
-        <main className="container mx-auto px-4 py-8">
+      <div className="">
+        <main className="r-page py-8">
           <div className="text-center text-muted-foreground">No philosophy found</div>
         </main>
       </div>
@@ -121,9 +121,9 @@ const AdminPhilosophy = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="">
       
-      <main className="container mx-auto px-4 py-8 max-w-4xl">
+      <main className="r-page py-8 max-w-4xl">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground mb-2">AI Philosophy Settings</h1>
           <p className="text-muted-foreground">
