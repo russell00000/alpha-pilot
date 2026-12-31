@@ -41,7 +41,7 @@ function simulate(order,peerCount,delay,missRate,warm){
   const queue=[...stocks].sort(order), cache=[new Map(),new Map(),new Map()]
   const caps=[48,30,30], used=[0,0,0], ledger=[], ready=[], done=new Set()
   const newsRetries=[]
-  let retried=0,news=0, waits=0, start=11, finish=null, newsIndex=0
+  let lastNews=0,retried=0,news=0, waits=0, start=11, finish=null, newsIndex=0
   // Empty pricing caches and no curated overrides. News
   // demand is continuous. Retry deferred news before generating new demand.
   // Routine jobs rejoin the end of the queue. Keep both counts separate.
@@ -52,15 +52,18 @@ function simulate(order,peerCount,delay,missRate,warm){
       const run=ready.shift()
       for(const [i,id] of run.writes) if((invalidated.get(id)??-1)<=run.t-delay) cache[i].set(id,run.t-delay)
       if(run.ok){
-        if(run.priority)news++
+        if(run.priority){news++;lastNews=run.t}
         else done.add(run.stock.key)
       }
       if(!finish&&done.size===stocks.length)finish=run.t
     }
-    if(finish||t>=86400)break
+    // Stop generating new demand after routine coverage. Drain only
+    // outstanding news, including backed-off retries, up to the deadline.
+    if(t>=86400 || (finish && news===newsIndex))break
+    if(finish && (!newsRetries.length || newsRetries[0].due>t))continue
     if(ready.length>=3||used[0]>40||used[1]>25||used[2]>25)continue
     if(start>=11 && (used[0]>32||used[1]>22||used[2]>21))continue
-    const priority=start>=6 && used[0]<=32 && used[1]<=22 && used[2]<=21
+    const priority=(finish!==null || start>=6) && used[0]<=32 && used[1]<=22 && used[2]<=21
     if(!priority&&(!queue.length||(retryAt.get(queue[0].key)??0)>t))continue
     start=priority?0:start+1
     const retry=priority && newsRetries.length && newsRetries[0].due<=t ? newsRetries.shift() : null
@@ -72,6 +75,11 @@ function simulate(order,peerCount,delay,missRate,warm){
       rosters.delete(stock.key)
     }
     const peers=stock.peers.slice(0,peerCount)
+    // Approximate ten passing company peers using saved caps. Avoid
+    // projecting savings for unknown SIC, financials or unknown margins.
+    if(peers.length>10 && stock.cap>0 && stock.cap<=200e9 && typeof stock.industry==='number' &&
+      (stock.industry<6000||stock.industry>6799) &&
+      peers.slice(0,10).every(p=>p.cap/stock.cap>=0.2&&p.cap/stock.cap<=5))peers.length=10
     const cost=[0,0,0], writes=[]
     let ok=true
     for(let i=0;i<3;i++){
@@ -105,9 +113,10 @@ function simulate(order,peerCount,delay,missRate,warm){
   }
   const pending=newsRetries.length+ready.filter(r=>r.priority&&r.ok).length
   if(newsIndex!==news+pending)throw Error("News event accounting mismatch")
-  return [done.size,news,waits,retried,pending,finish?(finish/3600).toFixed(2):'>24']
+  const hours=seconds=>seconds===null?'>24':(seconds/3600).toFixed(2)
+  return [done.size,news,waits,retried,pending,hours(finish),hours(finish && !pending?Math.max(finish,lastNews):null)]
 }
 stocks.forEach((s,i)=>s.rank=i)
-console.log('tick_seconds,paired_pct,order,rosters_pct,peers,seconds,uncached_pct,routine,news,budget_deferrals,news_retries,pending_news,hours')
+console.log('tick_seconds,paired_pct,order,rosters_pct,peers,seconds,uncached_pct,routine,news,budget_deferrals,news_retries,pending_news,hours,drained_hours')
 for(const warm of [0,65])for(const n of [4,6,14])for(const [seconds,miss] of [[9,0],[18,10],[30,20]])for(const [name,order] of [['symbol',(a,b)=>a.key.localeCompare(b.key)],['sector',bySector],['interleave',interleave]])
   console.log([tick,paired,name,warm,n,seconds,miss,...simulate(order,n,seconds,miss,warm)].join(','))

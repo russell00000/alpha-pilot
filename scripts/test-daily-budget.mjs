@@ -54,7 +54,7 @@ export async function testDaily(db,fs,assert){
     update target_checks set attempted_at=now()-interval '2 minutes' where symbol in ('T1','T2','T3','T4','T5','T6');`)
   assert.deepEqual(await tick(),[{symbol:"AMD",priority_run:true}])
   await db.exec(`update valuations set as_of=now(), result=jsonb_build_object(
-    'engine_version','valuation-v5.2','target_revision','horizon-fit-5',
+    'engine_version','valuation-v5.2','target_revision','horizon-fit-6',
     'calculation_started_at',now()-interval '8 minutes') where ticker='AMD'`)
   const pending=async()=>Number((await query(fs.readFileSync("scripts/daily-coverage.sql","utf8")))[0].pending_events)
   assert.equal(await pending(),2)

@@ -20,7 +20,7 @@ import { alignCloses, regressBeta, selectBeta, usableLeverage } from "../_shared
 import { ANALYST_TARGETS_UNAVAILABLE, BETA, ERP, PEERS, RELATIVE, REVIEW, SANITY } from "../_shared/valuation/config.ts";
 import { seriesMedian, type SeriesPoint } from "../_shared/valuation/relative.ts";
 import { parseDamodaranErp } from "../_shared/valuation/erp.ts";
-import { isFinancialSic, selectPeers, type PeerCandidate } from "../_shared/valuation/peers.ts";
+import { companyPanelFull, isFinancialSic, selectPeers, type PeerCandidate } from "../_shared/valuation/peers.ts";
 import { annualizedVolatility, isNum } from "../_shared/valuation/stats.ts";
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -241,7 +241,7 @@ Deno.serve(async (req) => {
     const fixedList = override ?? curatedList;
     const financialTarget = isFinancialSic(sic);
     const megaCap = isNum(targetCap) && targetCap > PEERS.mega_cap_threshold;
-    const sectorScreen = megaCap && !financialTarget;
+    const sectorScreen = megaCap && !financialTarget && isNum(sic);
     const priority = scheduled && req.headers.get("x-material-refresh")==="1";
     const prior = scheduled && !fixedList && !priority
       ? (await db.from("validation_inputs").select("roster,roster_at,invalidated_at").eq("ticker",ticker).maybeSingle()).data : null;
@@ -297,11 +297,15 @@ Deno.serve(async (req) => {
       } catch (e) { if (e instanceof BudgetWait || e instanceof DataTimeoutError || (scheduled && e instanceof FinnhubRateLimitError)) throw e; peerLoadFailures.push(`${symbol} (${(e as Error).message})`); return null; }
     };
     const peerLoadFailures: string[] = [];
-    const candidates = [
-      ...(await pool(companyList.slice(0, 10), 6, loadPeer(override ? "override" : curatedList ? "curated" : "company"))),
-      ...(await pool(industryList.slice(0, 6), 6, loadPeer("industry"))),
-      ...(await pool(sectorList.slice(0, 10), 6, loadPeer("sector"))),
-    ].filter((p): p is PeerCandidate => p !== null);
+    const screenTarget = { ticker, market_cap: targetCap, gross_margin: targetGrossMargin, sic };
+    const present = (p: PeerCandidate | null): p is PeerCandidate => p !== null;
+    const candidates = (await pool(companyList.slice(0, 10), 6,
+      loadPeer(override ? "override" : curatedList ? "curated" : "company"))).filter(present);
+    const skipFallback = scheduled && !fixedList && companyPanelFull(screenTarget, candidates);
+    if (!skipFallback) {
+      candidates.push(...(await pool(industryList.slice(0, 6), 6, loadPeer("industry"))).filter(present));
+      candidates.push(...(await pool(sectorList.slice(0, 10), 6, loadPeer("sector"))).filter(present));
+    }
     // Financial targets need each peer's SEC SIC code; look it up only for candidates inside the size band, two at a time.
     // Sector-wide candidates of non-financial mega caps need SIC too (major-group screen).
     if ((financialTarget || sectorList.length) && !fixedList && isNum(targetCap)) {
@@ -312,8 +316,10 @@ Deno.serve(async (req) => {
         catch (e) { c.sic = null; peerLoadFailures.push(`${c.ticker} SIC (${(e as Error).message})`); }
       });
     }
-    const selection = selectPeers({ ticker, market_cap: targetCap, gross_margin: targetGrossMargin, sic }, candidates,
+    const selection = selectPeers(screenTarget, candidates,
       override ? "override" : curatedList ? "curated" : "screen", curated?.rationale);
+    if (skipFallback && (industryList.length || sectorList.length))
+      selection.notes.push("Company peers filled all slots. Broader lists did not require metric lookups.");
     let peers: PeerMetrics[] = selection.peers;
     const benchmark: { value?: {mean:number;low:number|null;high:number|null;analysts:number} } = {};
     const getForecasts = async () => {

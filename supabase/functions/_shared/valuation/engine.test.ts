@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { classifyCompany, type YearRow } from "./classify.ts";
-import { selectPeers, type PeerCandidate } from "./peers.ts";
+import { companyPanelFull, selectPeers, type PeerCandidate } from "./peers.ts";
 import { buildValuation, normalizeWeights, peerStats, verdictFor, type DcfRunner, type ValuationInput } from "./engine.ts";
 
 // Newest first.
@@ -154,6 +154,28 @@ describe("minimum peer rule and peer screen", () => {
     expect(s.peers.map(p => p.ticker)).toEqual(["GOOGL", "AMZN"]);
     expect(s.decisions.find(d => d.ticker === "DELL")?.reason).toContain("outside 0.1×–10×");
     expect(s.decisions.find(d => d.ticker === "MSFT")?.reason).toContain("15pp");
+  });
+  test("sector expansion requires both SIC alignment and mega-cap margin similarity", () => {
+    const target = { ticker:"BIG", market_cap:4e12, gross_margin:0.46, sic:3571 };
+    const sector = (id:string, margin:number|null, sic:number) => ({...c(id,2e12,margin,"sector"),sic});
+    const panel = [sector("FIT",0.50,3572),sector("DIFFERENT",0.72,3572),
+      sector("UNKNOWN",null,3572),sector("OTHER",0.46,7372)];
+    const result = selectPeers(target,panel);
+    expect(result.peers.map(p=>p.ticker)).toEqual(["FIT"]);
+    expect(result.decisions[1].reason).toContain("15pp");
+    expect(result.decisions[2].reason).toContain("margin unavailable");
+    expect(result.decisions[3].reason).toContain("outside target major group");
+    expect(selectPeers({...target,sic:null},panel).peers).toHaveLength(0);
+  });
+  test("skip broader metrics only when all ten company slots pass independently", () => {
+    const target = { ticker:"BIG", market_cap:4e12, gross_margin:0.46, sic:3571 };
+    const panel = Array.from({length:10},(_,i)=>c("C"+i,2e12,0.46));
+    expect(companyPanelFull(target,panel)).toBe(true);
+    expect(selectPeers(target,[...panel,c("EXTRA",2e12,0.46,"industry")]).peers).toEqual(panel);
+    expect(companyPanelFull(target,panel.slice(1))).toBe(false);
+    expect(companyPanelFull(target,[...panel.slice(1),panel[1]])).toBe(false);
+    expect(companyPanelFull({...target,sic:6021},panel)).toBe(false);
+    expect(companyPanelFull(target,[...panel.slice(1),c("BAD",2e12,0.88)])).toBe(false);
   });
   test("non-mega caps use 0.2×–5× and no margin screen", () => {
     const s = selectPeers({ ticker: "MID", market_cap: 10e9, gross_margin: 0.4 }, [c("A", 3e9, 0.9), c("B", 0.5e9, 0.4)]);
