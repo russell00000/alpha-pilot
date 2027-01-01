@@ -115,3 +115,11 @@ The saved December 23, 2026 seven-stock replay has no matured targets. No indust
 ## December 31 free historical data search
 
 See scripts/free-history.md. The exploration matched five stocks on two overlapping 2024 issue dates to realized 2025 closes. The tiny difference between the peer model and 60/40 and large omission sensitivity do not qualify any industry for changes. Keep balanced-1 and the January archive migration. Keep the pilot separate from the approved backtest. No raw public research data in the live application. The broader matched 2026 snapshot is still immature.
+
+## January 1 site and valuation checks
+
+Limit the historical study to five years including outcomes. Deploy market-data alongside valuation, market-news and validate-stock. Confirm current frontend, authenticated read permissions on securities_universe and current model revision. Run scripts/site-readiness.sql alongside the coverage and release reports. It checks active listings, review flags, snapshot identity, weighted arithmetic and unusual gaps. Check flags against live approvals. The embedded mean participates in the blend, so compare the unblended model separately with dated external samples. Do not infer accuracy from agreement.
+
+Time first visit and repeat visit through the displayed target using an authorized session on the published site. Log timeouts, missing targets, review and sign-in separately. Cover different industries, share classes and ETFs, including SPY. Verify a subsequent read within ten minutes reuses eligible snapshots and a changed consensus or news stamp forces reevaluation. Avoid bulk page loads against the live feeds. Use the database audit for universe coverage.
+
+Offline January 1 checks used 6,054 stock and 5,889 ETF records. Nine isolated Chrome routes with quote outages showed the expected sign-in or ETF state. Seven December 23 model examples rendered their supplied amounts at both 375 and 1280 pixels. These were component fixtures with immature outcomes. The 8-second, 75% hypothetical benchmark reuse simulation at 30-second service times, 14 peers and 20% misses took 23.89 hours interleaved from empty rosters and 22.66 hours with 65% reuse. Retain the approved cadence pending measured production headroom.
