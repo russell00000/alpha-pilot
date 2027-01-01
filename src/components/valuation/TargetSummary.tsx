@@ -19,7 +19,7 @@ export default function TargetSummary({ v }: { v: ValuationResult }) {
                 {fmtPerShare(blend.target)}
               </p>
             </div>
-            <p className="text-sm tabular-nums">{fmtSignedPct(blend.upside)} vs. {fmtPerShare(v.price.value)} today</p>
+            <p className="text-sm tabular-nums">{fmtSignedPct(blend.upside)} vs. {fmtPerShare(v.price.value)} at valuation</p>
           </div>
           {weight > 0 && (
             <div className="mt-4">

@@ -4,14 +4,13 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/motion/Reveal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useValuation, ValuationError } from "@/lib/valuation";
+import { type useValuation, ValuationError } from "@/lib/valuation";
 import ValuationCard from "./ValuationCard";
 import HowWeValued from "./HowWeValued";
 import { FootballField, ScenarioCards, ScenarioCone } from "./ScenarioViews";
 import { Card } from "./parts";
 
-export default function ValuationSection({ ticker, week52 }: { ticker: string; week52: { low: number; high: number } | null }) {
-  const q = useValuation(ticker);
+export default function ValuationSection({ ticker, week52, query: q }: { query: ReturnType<typeof useValuation>; ticker: string; week52: { low: number; high: number } | null }) {
   if (q.isPending) {
     return (
       <div className="space-y-6" aria-busy="true" aria-label="Loading valuation">

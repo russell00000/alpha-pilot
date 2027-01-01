@@ -1,3 +1,4 @@
+import { freshSiteResult, SITE_TTL } from "../_shared/valuation/site-cache.ts";
 import { outcomeWindow } from "../_shared/valuation/outcome.ts";
 import { reusableRoster } from "../_shared/peer-roster.ts";
 import { afterEvent, budgetGuard, BudgetWait, freshInput } from "../_shared/validation-budget.ts";
@@ -104,15 +105,24 @@ Deno.serve(async (req) => {
   }) : finnhubClient;
   const finnhub = (path: string) => market.get(path);
   const listingSymbol=scheduled ? parsed.data.ticker.toUpperCase() : ticker.replace("-", ".");
-  const [consensusRow, eventRow] = await Promise.all([
+  const normalRead = !scheduled && !parsed.data.refresh && !parsed.data.peers;
+  const [consensusRow, eventRow, cachedRow] = await Promise.all([
     db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
       .eq("symbol",listingSymbol).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle(),
     db.from("validation_inputs").select("invalidated_at").eq("ticker",ticker).maybeSingle(),
+    normalRead ? db.from("valuations").select("as_of,inputs_hash,result").eq("ticker",ticker).maybeSingle() : null,
   ]);
   let consensus = consensusRow.data;
   const invalidatedAt = eventRow.data?.invalidated_at ?? null;
 
   try {
+    const cached = cachedRow?.data;
+    if (normalRead && !consensusRow.error && !eventRow.error && cached &&
+        Date.parse(cached.as_of) === Date.parse(cached.result?.as_of) &&
+        freshSiteResult(cached.result,ticker,Date.now(),consensus?.fetched_at ?? null,invalidatedAt)) {
+      return reply(await shape({ ...cached.result, cache: { hit:true, as_of:cached.as_of,
+        inputs_hash:cached.inputs_hash, newsStatus:"cooldown" } }));
+    }
     const loadFinancials = async (symbol: string) => {
       const { data, error } = await client.functions.invoke("get-company-financials", { body: { ticker: symbol }, headers: { "x-vantage-internal": service } });
       if (error) {
@@ -132,12 +142,13 @@ Deno.serve(async (req) => {
     const makeHash = () => sha256(JSON.stringify({ v: MODEL_VERSION, revision: TARGET_REVISION, ticker, invalidatedAt, eventLookupFailed: !!eventRow.error, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     let inputs_hash = await makeHash();
     let eventTime: number | null = null;
-    if (!parsed.data.refresh) {
-      const { data: cached } = await db.from("valuations").select("as_of,inputs_hash,result").eq("ticker", ticker).maybeSingle();
-      if (cached && cached.inputs_hash === inputs_hash && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
+    if (normalRead && !eventRow.error && !consensusRow.error) {
+      if (cached && cached.inputs_hash === inputs_hash && cached.result?.ticker===ticker &&
+          afterEvent(cached.result?.calculation_started_at ?? null,invalidatedAt) &&
+          Date.parse(cached.as_of)<=Date.now() && Date.now() - Date.parse(cached.as_of) < CACHE_TTL_MS) {
         const since = Date.parse(cached.as_of), now = Date.now();
         let newsStatus = "cooldown";
-        if (now - since >= 10 * 60_000) {
+        if (now - since >= SITE_TTL) {
           const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
           try {
             const news = await finnhub("company-news?symbol=" + encodeURIComponent(ticker) + "&from=" + day(since) + "&to=" + day(now));
@@ -505,7 +516,10 @@ Deno.serve(async (req) => {
         { name: "Finnhub annual metric series", used_for: "Own-history multiples and peers' through-cycle multiples", as_of },
       ],
     });
-    const full = { ...result, calculation_started_at: startedAt, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };
+    const full = { ...result,
+      site_cache: override || eventRow.error || consensusRow.error ? null :
+        { consensus: consensus?.fetched_at ?? null, invalidated: invalidatedAt },
+      calculation_started_at: startedAt, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };
     const snapshot = scheduled && !override ? {
       ...full, archive_input: { cik: financials.cik, sic, prices: archivePrices },
     } : full;

@@ -329,7 +329,9 @@ async function fetchStockQuoteYahoo(symbol: string): Promise<MarketData | null> 
       ? validCloses.slice(-24) 
       : generateSparkline(currentPrice, changePercent);
     
-    const assetInfo = assetDatabase[symbol.toUpperCase()] || { name: meta.shortName || symbol, type: "stock" };
+    const instrument = String(meta.instrumentType ?? "").toUpperCase();
+    const fallbackType: MarketData["type"] = instrument === "ETF" ? "etf" : instrument === "MUTUALFUND" ? "mutual_fund" : "stock";
+    const assetInfo = assetDatabase[symbol.toUpperCase()] || { name: meta.shortName || symbol, type: fallbackType };
     
     const marketData: MarketData = {
       symbol: symbol.toUpperCase(),

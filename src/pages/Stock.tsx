@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { securityType } from "@/lib/securityType";
+import { useValuation } from "@/lib/valuation";
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { PRICE_RANGES } from "@/components/charts/priceRanges";
 const PriceChart = lazy(() => import("@/components/charts/PriceChart"));
@@ -84,13 +87,13 @@ const timeRanges = [
   { id: "ALL", label: "All", days: 0 },
 ];
 
-const Stock = () => {
+const StockDetail = () => {
   const { symbol } = useParams<{ symbol: string }>();
   const { toggle: toggleWatch, isWatched } = useWatchlist();
   const navigate = useNavigate();
   const { toast } = useToast();
   
-  const [stockData, setStockData] = useState<StockData | null>(null);
+  const [quote, setStockData] = useState<StockData | null>(null);
   const [stockDetails, setStockDetails] = useState<StockDetails | null>(null);
   const [stockAnalysis, setStockAnalysis] = useState<StockAnalysis | null>(null);
   const [historicalData, setHistoricalData] = useState<HistoricalDataPoint[]>([]);
@@ -125,46 +128,38 @@ const Stock = () => {
     BTC: "Bitcoin", ETH: "Ethereum", SOL: "Solana",
   };
 
+  const ticker = symbol?.toUpperCase() ?? "";
+  const listing = useQuery({
+    queryKey: ["security-type", ticker], enabled: !!ticker, staleTime: 3600000, retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("securities_universe").select("name,asset_type")
+        .eq("symbol", ticker).eq("is_active", true).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+  const kind = securityType(ticker, listing.data?.asset_type, quote?.type);
+  const stockData: StockData | null = kind ? {
+    symbol:ticker, name:listing.data?.name ?? stockNames[ticker] ?? ticker,
+    price:"—", change:0, changePercent:0, volume:"—", ...quote, type:kind,
+  } : null;
+  // A confirmed listing can start valuation while the market quote is in flight.
+  const valuation = useValuation(ticker, kind === "stock" && !listing.isPending);
+
   const fetchStockData = useCallback(async () => {
     if (!symbol) return;
-    
     try {
       const { data, error } = await supabase.functions.invoke("market-data", {
         body: { symbols: [symbol.toUpperCase()] },
       });
-
       if (error) throw error;
-
-      if (data?.data?.[0]) {
-        setStockData(data.data[0]);
-      } else {
-        // Use fallback data when API returns no results
-        setStockData({
-          symbol: symbol.toUpperCase(),
-          name: stockNames[symbol.toUpperCase()] || symbol.toUpperCase(),
-          price: "—",
-          change: 0,
-          changePercent: 0,
-          volume: "—",
-          type: "stock",
-        });
-      }
-    } catch (err) {
-      console.error("Error fetching stock data:", err);
-      // Use fallback data on error
-      setStockData({
-        symbol: symbol.toUpperCase(),
-        name: stockNames[symbol.toUpperCase()] || symbol.toUpperCase(),
-        price: "—",
-        change: 0,
-        changePercent: 0,
-        volume: "—",
-        type: "stock",
-      });
-      toast({
-        title: "Limited data",
-        description: "Real-time price unavailable. Showing chart data only.",
-      });
+      const row = data?.data?.[0];
+      if (row?.symbol?.toUpperCase().replace(/\./g, "-") !== symbol.toUpperCase().replace(/\./g, "-"))
+        throw new Error("No matching quote");
+      setStockData(row);
+    } catch {
+      setStockData(null);
+      toast({title: "Limited data", description: "The current quote is unavailable."});
     } finally {
       setIsLoading(false);
     }
@@ -413,16 +408,23 @@ const Stock = () => {
     } finally {
       setIsLoadingAnalysis(false);
     }
-  }, [symbol, toast]);
+  }, [symbol]);
+
+  // The explanation endpoint reads the valuation again. Start it only after
+  // the model has saved a usable result, avoiding parallel cold calculations.
+  const explained = useRef<string | null>(null);
+  useEffect(() => {
+    const result = valuation.data;
+    if (kind !== "stock" || !result || result.fair_value == null ||
+        result.verdict.label === "Valuation under review" || explained.current === result.as_of) return;
+    explained.current = result.as_of;
+    void fetchStockAnalysis();
+  }, [valuation.data, kind, fetchStockAnalysis]);
 
   useEffect(() => {
-    // Kick off ALL independent requests in parallel — including the AI analysis,
-    // which fetches its own fundamentals server-side and doesn't need to wait
-    // for the quote/details round-trips to finish.
     fetchStockData();
     fetchStockDetails();
     fetchHistoricalData(activeRange);
-    fetchStockAnalysis();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol]);
 
@@ -740,7 +742,7 @@ const Stock = () => {
     return null;
   };
 
-  if (isLoading) {
+  if (!stockData && (isLoading || listing.isPending)) {
     return (
       <main className="r-page py-8">
         <div className="flex items-center justify-center h-96">
@@ -758,7 +760,7 @@ const Stock = () => {
           Back
         </Button>
         <div className="text-center py-12">
-          <h1 className="r-page-title mb-2">Stock Not Found</h1>
+          <h1 className="r-page-title mb-2">Security data unavailable</h1>
           <p className="text-muted-foreground">Unable to find data for {symbol}</p>
           <Button onClick={() => navigate("/markets")} className="mt-4">
             Browse Markets
@@ -845,14 +847,14 @@ const Stock = () => {
             </div>
             
             <div className="text-right">
-              <p className="text-4xl font-bold text-foreground">${stockData.price}</p>
-              <div className={cn(
+              <p className="text-4xl font-bold text-foreground">{quote ? "$" + quote.price : isLoading ? "Loading…" : "Quote unavailable"}</p>
+              {quote && <div className={cn(
                 "inline-flex items-center gap-1 px-3 py-1 rounded-lg text-sm font-medium mt-2",
                 isPositive ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
               )}>
                 {isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                 {isPositive ? "+" : ""}{stockData.change.toFixed(2)} ({isPositive ? "+" : ""}{stockData.changePercent.toFixed(2)}%)
-              </div>
+              </div>}
             </div>
           </div>
         </div>
@@ -864,9 +866,15 @@ const Stock = () => {
         </div>
 
         {/* Valuation: every number comes from the valuation engine's ValuationResult */}
-        {stockData.type === "stock" && symbol && (
+        {stockData.type === "stock" && !listing.isPending && symbol && (
           <div className="mb-6">
-            <ValuationSection ticker={symbol.toUpperCase()} week52={stockDetails?.week52Low && stockDetails?.week52High ? { low: stockDetails.week52Low, high: stockDetails.week52High } : null} />
+            <ValuationSection query={valuation} ticker={symbol.toUpperCase()} week52={stockDetails?.week52Low && stockDetails?.week52High ? { low: stockDetails.week52Low, high: stockDetails.week52High } : null} />
+          </div>
+        )}
+
+        {stockData.type === "etf" && (
+          <div className="glass-card p-4 mb-6 text-sm text-muted-foreground">
+            This ETF holds a portfolio. Company earnings multiples and individual stock price targets do not apply.
           </div>
         )}
 
@@ -878,7 +886,7 @@ const Stock = () => {
               "text-lg font-semibold",
               isPositive ? "text-success" : "text-destructive"
             )}>
-              {isPositive ? "+" : ""}{stockData.changePercent.toFixed(2)}%
+              {quote ? (isPositive ? "+" : "") + stockData.changePercent.toFixed(2) + "%" : "—"}
             </p>
           </div>
           <div className="glass-card p-4">
@@ -986,7 +994,7 @@ const Stock = () => {
         </div>
 
         {/* Our Recommendation */}
-        <div className="glass-card p-6 mb-6">
+        {stockData.type === "stock" && valuation.data?.fair_value != null && <div className="glass-card p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-foreground">AI analysis</h3>
           </div>
@@ -995,12 +1003,12 @@ const Stock = () => {
               <Loader2 className="w-6 h-6 animate-spin text-primary mr-2" />
               <span className="text-muted-foreground">Analyzing {stockData.symbol}...</span>
             </div>
-          ) : stockAnalysis ? (
+          ) : stockAnalysis && stockAnalysis.valuation_as_of === valuation.data.as_of ? (
             <AiAnalysis analysis={stockAnalysis} />
           ) : (
             <p className="text-muted-foreground text-center py-4">{analysisError ?? "Analysis unavailable"}</p>
           )}
-        </div>
+        </div>}
 
         {/* Actions */}
         <div className="glass-card p-6">
@@ -1020,4 +1028,8 @@ const Stock = () => {
   );
 };
 
-export default Stock;
+// Remount on navigation so late quote and AI responses stay with their issuer.
+export default function Stock() {
+  const { symbol } = useParams<{ symbol: string }>();
+  return <StockDetail key={symbol} />;
+}

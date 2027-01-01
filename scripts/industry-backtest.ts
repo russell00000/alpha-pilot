@@ -43,6 +43,12 @@ const positive = (n:unknown)=>typeof n==="number" && Number.isFinite(n) && n>0;
 export function backtest(rows:Row[], cutoff:string, revision:string) {
   if(!validDate(cutoff) || !revision) throw Error("Expected a cutoff day and a single model revision");
   const end = Date.parse(cutoff)+day;
+  // Five years including the 12-month outcome horizon. The end is exclusive.
+  const bounds=Array.from({length:6},(_,i)=>{
+    const d=new Date(end);
+    d.setUTCFullYear(d.getUTCFullYear()-5+i);
+    return d.toISOString().slice(0,10);
+  });
   const seen = new Set<string>();
   const bySic = new Map<number,Row[]>();
   const excluded:Record<string,number>={};
@@ -51,6 +57,7 @@ export function backtest(rows:Row[], cutoff:string, revision:string) {
     if(r.revision!==revision){skip("other_revision");continue}
     if(!validDate(r.origin)||r.origin>cutoff||!r.ticker||!/^\d{10}$/.test(r.cik)||
        !Number.isInteger(r.sic)||r.sic<=0||r.sic>9999){skip("invalid_identity_or_date");continue}
+    if(r.origin<bounds[0]){skip("before_five_year_window");continue}
     const k=[r.cik,r.ticker,r.origin.slice(0,7)].join(":");
     if(seen.has(k)) throw Error("Duplicate monthly forecast "+k);
     seen.add(k);
@@ -70,22 +77,20 @@ export function backtest(rows:Row[], cutoff:string, revision:string) {
     }
     bySic.get(r.sic)!.push(r);
   }
-  // Only complete calendar-year cohorts. One entire origin year is
-  // embargoed to prevent training outcomes spilling into the test period.
-  const lastYear = Number(cutoff.slice(0,4))-2;
-  return {cutoff,revision,records:rows.length,excluded,industries:[...bySic].map(([sic,all])=>{
-    const firstTest=lastYear-1;
-    const boundary=Date.UTC(firstTest,0,1);
-    const cohorts=Array.from({length:6},(_,i)=>lastYear-5+i).filter(y=>y!==firstTest-1);
-    const sets=cohorts.map(year=>{
-      const panel=all.filter(r=>Number(r.origin.slice(0,4))===year);
-      const scored=panel.filter(r=>r.actual!==null && (year>=firstTest || Date.parse(r.settled_at!)<boundary));
+  // Train on two years, embargo the third, validate forecasts made in
+  // year four against realized closes through year five.
+  return {start:bounds[0],cutoff,revision,records:rows.length,excluded,industries:[...bySic].map(([sic,all])=>{
+    const boundary=Date.parse(bounds[3]);
+    const sets=[0,1,3].map(i=>{
+      const from=bounds[i], until=bounds[i+1];
+      const panel=all.filter(r=>r.origin>=from && r.origin<until);
+      const scored=panel.filter(r=>r.actual!==null && (i===3 || Date.parse(r.settled_at!)<boundary));
       const issuers=new Set(scored.map(r=>r.cik)).size;
-      return {year,scored,issuers,eligible:panel.length,coverage:panel.length?scored.length/panel.length:0};
+      return {from,until,scored,issuers,eligible:panel.length,coverage:panel.length?scored.length/panel.length:0};
     });
     const summary={sic,cohorts:sets.map(({scored,...s})=>({...s,scored:scored.length}))};
     if(sets.some(s=>s.issuers<20 || s.coverage<0.9))return {...summary,decision:"insufficient_history"};
-    const train=sets.slice(0,3),test=sets.slice(3);
+    const train=sets.slice(0,2),test=sets.slice(2);
     const scores=weights.map(analyst=>({analyst,
       train:mean(train.map(s=>error(s.scored,analyst))),
       test:mean(test.map(s=>error(s.scored,analyst)))}));
