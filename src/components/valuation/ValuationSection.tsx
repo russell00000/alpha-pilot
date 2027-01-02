@@ -10,6 +10,7 @@ import HowWeValued from "./HowWeValued";
 import { FootballField, ScenarioCards, ScenarioCone } from "./ScenarioViews";
 import { Card } from "./parts";
 import Workings from "./Workings";
+import StreetCompare from "./StreetCompare";
 import { AiStamp, AiSummary, AiCases, AiWhatWouldChange, AiDetail, type Analysis } from "./AiAnalysis";
 
 export default function ValuationSection({ ticker, week52, query: q, analysis, analysisPending, analysisError }: {
@@ -86,11 +87,14 @@ export default function ValuationSection({ ticker, week52, query: q, analysis, a
         </Card>
       )}
 
-      {/* 2. The range, with the cases that argue for each end */}
+      {/* 2. Us against the consensus. The reason to use this page rather than a broker's. */}
+      <Reveal><StreetCompare v={v} /></Reveal>
+
+      {/* 3. The range, with the cases that argue for each end */}
       <Reveal><ScenarioCards v={v} /></Reveal>
       {aiReady && <Reveal><AiCases a={analysis} /></Reveal>}
 
-      {/* 3. What would move the verdict. The most decision-useful part, so it stays open. */}
+      {/* 4. What would move the verdict. The most decision-useful part, so it stays open. */}
       {aiReady && (
         <Reveal>
           <Card title="What would change our view">
@@ -99,7 +103,7 @@ export default function ValuationSection({ ticker, week52, query: q, analysis, a
         </Reveal>
       )}
 
-      {/* 4. The evidence. All of it, one click away. */}
+      {/* 5. The evidence. All of it, one click away. */}
       <Workings id="target" title="How we estimated the 12-month target"
         subtitle="Peer model, sensitivity trials and the peers used">
         <TargetSummary v={v} />
