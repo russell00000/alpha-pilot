@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { securityType } from "@/lib/securityType";
+import { securityType, instrumentLabel, type AssetKind } from "@/lib/securityType";
 import { useValuation } from "@/lib/valuation";
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { PRICE_RANGES } from "@/components/charts/priceRanges";
@@ -33,7 +33,7 @@ interface StockData {
   change: number;
   changePercent: number;
   volume: string;
-  type: "stock" | "crypto" | "etf" | "mutual_fund";
+  type: AssetKind;
   high?: string;
   low?: string;
   open?: string;
@@ -132,13 +132,15 @@ const StockDetail = () => {
   const listing = useQuery({
     queryKey: ["security-type", ticker], enabled: !!ticker, staleTime: 3600000, retry: false,
     queryFn: async () => {
-      const { data, error } = await supabase.from("securities_universe").select("name,asset_type")
-        .eq("symbol", ticker).eq("is_active", true).maybeSingle();
+      const query = supabase.from("securities_universe").select("name,asset_type").eq("is_active", true);
+      const bySymbol = ticker.includes("-") ? query.in("symbol", [ticker, ticker.replace(/-/g, ".")]) : query.eq("symbol", ticker);
+      const { data, error } = await bySymbol.maybeSingle();
       if (error) throw error;
       return data;
     },
   });
   const kind = securityType(ticker, listing.data?.asset_type, quote?.type);
+  const instrument = instrumentLabel(kind);
   const stockData: StockData | null = kind ? {
     symbol:ticker, name:listing.data?.name ?? stockNames[ticker] ?? ticker,
     price:"—", change:0, changePercent:0, volume:"—", ...quote, type:kind,
@@ -415,11 +417,11 @@ const StockDetail = () => {
   const explained = useRef<string | null>(null);
   useEffect(() => {
     const result = valuation.data;
-    if (kind !== "stock" || !result || result.fair_value == null ||
+    if (listing.isPending || kind !== "stock" || !result || result.fair_value == null ||
         result.verdict.label === "Valuation under review" || explained.current === result.as_of) return;
     explained.current = result.as_of;
     void fetchStockAnalysis();
-  }, [valuation.data, kind, fetchStockAnalysis]);
+  }, [valuation.data, kind, listing.isPending, fetchStockAnalysis]);
 
   useEffect(() => {
     fetchStockData();
@@ -839,7 +841,7 @@ const StockDetail = () => {
                     stockData.type === "etf" ? "bg-accent/10 text-accent-foreground" :
                     "bg-secondary text-muted-foreground"
                   )}>
-                    {stockData.type.toUpperCase()}
+                    {(instrument ?? stockData.type).toUpperCase()}
                   </span>
                 </div>
                 <p className="text-muted-foreground">{stockData.name}</p>
@@ -869,6 +871,12 @@ const StockDetail = () => {
         {stockData.type === "stock" && !listing.isPending && symbol && (
           <div className="mb-6">
             <ValuationSection query={valuation} ticker={symbol.toUpperCase()} week52={stockDetails?.week52Low && stockDetails?.week52High ? { low: stockDetails.week52Low, high: stockDetails.week52High } : null} />
+          </div>
+        )}
+
+        {instrument && (
+          <div className="glass-card p-4 mb-6 text-sm text-muted-foreground">
+            {instrument} pricing depends on the terms of this security. We show market data here and reserve company price targets for common shares.
           </div>
         )}
 
@@ -994,7 +1002,7 @@ const StockDetail = () => {
         </div>
 
         {/* Our Recommendation */}
-        {stockData.type === "stock" && valuation.data?.fair_value != null && <div className="glass-card p-6 mb-6">
+        {stockData.type === "stock" && !listing.isPending && valuation.data?.fair_value != null && <div className="glass-card p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-foreground">AI analysis</h3>
           </div>

@@ -7,6 +7,7 @@ const NAMES: ScenarioName[] = ["bear", "base", "bull"];
 const TITLE: Record<ScenarioName, string> = { bear: "Bear", base: "Base", bull: "Bull" };
 
 export function ScenarioCards({ v }: { v: ValuationResult }) {
+  if (!NAMES.every(n => v.scenarios?.[n])) return null;
   return (
     <Card title="Scenarios">
       <div className="grid gap-3 md:grid-cols-3">
@@ -47,7 +48,8 @@ export function FootballField({ v, week52 }: { v: ValuationResult; week52: { low
   const rows: Range[] = [];
   for (const m of v.methods) {
     if (m.status === "dropped" || m.value_per_share == null) continue;
-    const vals = [m.scenarios.bear, m.scenarios.base, m.scenarios.bull].filter((x): x is number => x != null);
+    const vals = [m.scenarios?.bear, m.scenarios?.base, m.scenarios?.bull].filter((x): x is number => Number.isFinite(x));
+    if (vals.length < 2) continue;
     rows.push({ label: m.label, lo: Math.min(...vals), hi: Math.max(...vals), mid: m.value_per_share, kind: "method" });
   }
   const t = v.analyst.targets;
@@ -116,6 +118,7 @@ function niceStep(raw: number) {
 }
 
 export function ScenarioCone({ v }: { v: ValuationResult }) {
+  if (!NAMES.every(n => v.scenarios?.[n])) return null;
   const p = v.price.value, b = v.scenarios.bear.value, m = v.scenarios.base.value, u = v.scenarios.bull.value;
   if (b == null || m == null || u == null) return null;
   const vals = [p, b, m, u], min = Math.min(...vals) * 0.97, max = Math.max(...vals) * 1.03;

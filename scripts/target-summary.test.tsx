@@ -22,3 +22,16 @@ test("peer-only and legacy responses do not imply a blend", () => {
   expect(render({peer_target_12m:null})).not.toContain("Balanced target");
   expect(render({analyst_score:null})).not.toContain("Analyst sentiment");
 });
+
+import { FootballField, ScenarioCards, ScenarioCone } from "../src/components/valuation/ScenarioViews";
+test("partial scenario payloads cannot crash a usable target page",()=>{
+  for(const scenarios of [{},{base:{value:200}},undefined]){
+    const v={scenarios,price:{value:180}} as unknown as ValuationResult;
+    expect(renderToStaticMarkup(<ScenarioCards v={v}/>)).toBe("");
+    expect(renderToStaticMarkup(<ScenarioCone v={v}/>)).toBe("");
+  }
+});
+test("no chart range is inferred from missing method scenarios",()=>{
+  const v={methods:[{status:"used",value_per_share:200}],analyst:{targets:null}} as unknown as ValuationResult;
+  expect(renderToStaticMarkup(<FootballField v={v} week52={null}/>)).toBe("");
+});

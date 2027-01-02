@@ -1,3 +1,4 @@
+import { instrumentLabel } from "@/lib/securityType";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Filter, Loader2, RefreshCw, Search, SlidersHorizontal, TrendingDown, TrendingUp, X } from "lucide-react";
@@ -424,7 +425,7 @@ const Screener = () => {
                 ) : (
                   rows.map((r) => {
                     const positive = (r.change_pct ?? 0) >= 0;
-                    const v = r.valuation;
+                    const v = r.asset_type === "stock" ? r.valuation : null;
                     return (
                       <tr
                         key={r.symbol}
@@ -433,7 +434,7 @@ const Screener = () => {
                       >
                         <td className="p-3 pl-4"><span className="font-mono font-semibold text-foreground">{r.symbol}</span></td>
                         <td className="p-3"><span className="text-sm text-foreground line-clamp-1">{r.name}</span></td>
-                        <td className="p-3"><span className="text-xs text-muted-foreground">{r.sector || (r.asset_type === "etf" ? "ETF" : "—")}</span></td>
+                        <td className="p-3"><span className="text-xs text-muted-foreground">{instrumentLabel(r.asset_type) || r.sector || (r.asset_type === "etf" ? "ETF" : "—")}</span></td>
                         <td className="p-3 text-right font-mono text-foreground">{formatPrice(r.price)}</td>
                         <td className="p-3 text-right">
                           {r.change_pct == null ? <span className="text-muted-foreground">—</span> : (
@@ -445,7 +446,7 @@ const Screener = () => {
                           )}
                         </td>
                         <td className="p-3 text-right font-mono text-foreground">{formatCap(r.market_cap)}</td>
-                        <td className="p-3 text-right font-mono text-muted-foreground">{r.pe_ratio != null ? r.pe_ratio.toFixed(1) : "—"}</td>
+                        <td className="p-3 text-right font-mono text-muted-foreground">{r.asset_type === "stock" && r.pe_ratio != null ? r.pe_ratio.toFixed(1) : "—"}</td>
                         <td className="p-3 text-right font-mono text-muted-foreground">{r.dividend_yield != null ? `${r.dividend_yield.toFixed(2)}%` : "—"}</td>
                         <td className="p-3 text-right font-mono text-xs">
                           {v?.upside != null ? <span className={v.upside > 0 ? "text-success" : v.upside < 0 ? "text-destructive" : "text-muted-foreground"}>{fmtSignedPct(v.upside)}</span> : <span className="text-muted-foreground">—</span>}
@@ -453,7 +454,7 @@ const Screener = () => {
                         <td className="p-3 text-left text-xs">
                           {v?.verdict ? (
                             <span className="whitespace-nowrap"><span className="text-foreground">{v.verdict}</span><span className="text-muted-foreground"> · {v.confidence} confidence</span></span>
-                          ) : <span className="text-muted-foreground">Not yet valued</span>}
+                          ) : <span className="text-muted-foreground">{r.asset_type === "stock" ? "Not yet valued" : "Not applicable"}</span>}
                         </td>
                         <td className="p-3 pr-4 text-right font-mono text-muted-foreground">{formatVolume(r.volume)}</td>
                       </tr>

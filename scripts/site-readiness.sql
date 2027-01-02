@@ -13,7 +13,7 @@ with inputs as (
  select symbol,asset_type,case
  when asset_type is distinct from 'stock' then 'outside_company_model'
  when r is null then 'missing'
- when r->>'ticker' is distinct from replace(symbol,'.','-') or
+ when r->>'listed_peers_version' is distinct from '1' or r->>'ticker' is distinct from replace(symbol,'.','-') or
       r->>'target_revision' is distinct from 'balanced-1' or r->>'engine_version' is distinct from 'valuation-v5.2' then 'verify_snapshot'
  when as_of is null or as_of not between now()-interval '24 hours' and now() then 'stale_or_future'
  when r#>'{review,required}' is distinct from 'false'::jsonb then 'check_review'

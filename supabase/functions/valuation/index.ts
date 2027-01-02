@@ -1,3 +1,4 @@
+import { listedPeers, peerSymbols } from "../_shared/listed-peers.ts";
 import { freshSiteResult, SITE_TTL } from "../_shared/valuation/site-cache.ts";
 import { outcomeWindow } from "../_shared/valuation/outcome.ts";
 import { reusableRoster } from "../_shared/peer-roster.ts";
@@ -106,18 +107,22 @@ Deno.serve(async (req) => {
   const finnhub = (path: string) => market.get(path);
   const listingSymbol=scheduled ? parsed.data.ticker.toUpperCase() : ticker.replace("-", ".");
   const normalRead = !scheduled && !parsed.data.refresh && !parsed.data.peers;
-  const [consensusRow, eventRow, cachedRow] = await Promise.all([
+  const [consensusRow, eventRow, cachedRow, listingRow] = await Promise.all([
     db.from("target_consensus").select("mean,low,high,analysts,fetched_at")
       .eq("symbol",listingSymbol).gte("fetched_at", new Date(Date.now()-48*3600000).toISOString()).maybeSingle(),
     db.from("validation_inputs").select("invalidated_at").eq("ticker",ticker).maybeSingle(),
     normalRead ? db.from("valuations").select("as_of,inputs_hash,result").eq("ticker",ticker).maybeSingle() : null,
+    db.from("securities_universe").select("asset_type,is_active").in("symbol",[ticker,ticker.replace(/-/g,".")]),
   ]);
+  if (listingRow.error) return reply({error:"Could not verify this listing. Please retry."},503);
+  if (!listingRow.data?.some(row=>row.is_active && row.asset_type==="stock"))
+    return reply({error:"Company valuations are only available for active stock listings."},422);
   let consensus = consensusRow.data;
   const invalidatedAt = eventRow.data?.invalidated_at ?? null;
 
   try {
     const cached = cachedRow?.data;
-    if (normalRead && !consensusRow.error && !eventRow.error && cached &&
+    if (normalRead && !consensusRow.error && !eventRow.error && cached && cached.result?.listed_peers_version === 1 &&
         Date.parse(cached.as_of) === Date.parse(cached.result?.as_of) &&
         freshSiteResult(cached.result,ticker,Date.now(),consensus?.fetched_at ?? null,invalidatedAt)) {
       return reply(await shape({ ...cached.result, cache: { hit:true, as_of:cached.as_of,
@@ -139,7 +144,7 @@ Deno.serve(async (req) => {
     const latestFiling = financials.history?.revenue?.[0]?.accession_number ?? financials.extraction_audit?.annual_period?.accession_number ?? null;
     // Prices refresh the cache when they move ≥ 0.5% (log bucket); filings when the latest 10-K changes; otherwise daily.
     const priceBucket = Math.round(Math.log(price) / Math.log(1.005));
-    const makeHash = () => sha256(JSON.stringify({ v: MODEL_VERSION, revision: TARGET_REVISION, ticker, invalidatedAt, eventLookupFailed: !!eventRow.error, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
+    const makeHash = () => sha256(JSON.stringify({ listedPeers: 1, v: MODEL_VERSION, revision: TARGET_REVISION, ticker, invalidatedAt, eventLookupFailed: !!eventRow.error, consensus: consensus?.fetched_at ?? null, latestFiling, priceBucket, peers: parsed.data.peers?.map(s => s.toUpperCase()) ?? null }));
     let inputs_hash = await makeHash();
     let eventTime: number | null = null;
     if (normalRead && !eventRow.error && !consensusRow.error) {
@@ -294,7 +299,16 @@ Deno.serve(async (req) => {
         await db.from("validation_inputs").upsert({ticker,roster,roster_at:at});
       }
     }
-    const symbols = [...new Set([...companyList.slice(0,10),...industryList.slice(0,6),...sectorList.slice(0,10)])];
+    const groups = peerSymbols(ticker,[companyList.slice(0,10),industryList.slice(0,6),sectorList.slice(0,10)]);
+    const aliases = [...new Set(groups.flat().flatMap(s=>[s,s.replace(/-/g,".")]))];
+    if (aliases.length) {
+      const registry = await db.from("securities_universe").select("symbol,asset_type,is_active").in("symbol",aliases);
+      if (registry.error) return reply({error:"Could not verify peer listings. Please retry."},503);
+      [companyList,industryList,sectorList] = listedPeers(groups,registry.data);
+    } else {
+      [companyList,industryList,sectorList] = groups;
+    }
+    const symbols = [...companyList,...industryList,...sectorList];
     const snapshots = scheduled && symbols.length
       ? (await db.from("validation_inputs").select("*").in("ticker",[...symbols,BETA.market_index])).data ?? [] : [];
     const cachedInputs = new Map(snapshots.map(row=>[row.ticker as string,row] as const));
@@ -516,7 +530,7 @@ Deno.serve(async (req) => {
         { name: "Finnhub annual metric series", used_for: "Own-history multiples and peers' through-cycle multiples", as_of },
       ],
     });
-    const full = { ...result,
+    const full = { ...result, listed_peers_version: 1,
       site_cache: override || eventRow.error || consensusRow.error ? null :
         { consensus: consensus?.fetched_at ?? null, invalidated: invalidatedAt },
       calculation_started_at: startedAt, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };

@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { MODEL_VERSION, TARGET_REVISION } from "../_shared/valuation/config.ts";
 import { validationStatus } from "./check.ts";
 test("only the requested security and current target revision qualify", () => {
-  const v = {ticker:"BRK-B",engine_version:MODEL_VERSION,target_revision:TARGET_REVISION,
+  const v = {listed_peers_version:1,ticker:"BRK-B",engine_version:MODEL_VERSION,target_revision:TARGET_REVISION,
     review:{required:false},peer_target_12m:500};
+  expect(validationStatus("BRK.B",{...v,listed_peers_version:undefined})).toBe("wrong_version");
   expect(validationStatus("BRK.B",v)).toBe("evaluated");
   expect(validationStatus("BRK.B",{...v,target_revision:"old"})).toBe("wrong_version");
   expect(validationStatus("BRK.A",v)).toBe("provider_error");

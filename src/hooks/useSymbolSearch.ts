@@ -1,10 +1,11 @@
+import { securityType, type AssetKind } from "@/lib/securityType";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 export interface SymbolSearchResult {
   symbol: string;
   name: string;
-  type: "stock" | "etf" | "mutual_fund" | "crypto" | "index" | "future" | "currency";
+  type: AssetKind | "index" | "future" | "currency";
   exchange?: string | null;
 }
 
@@ -17,13 +18,13 @@ export function useSymbolSearch(query: string, minLength = 1, debounceMs = 200) 
 
   useEffect(() => {
     const q = query.trim();
+    const myReq = ++reqIdRef.current;
     if (q.length < minLength) {
       setResults([]);
       setLoading(false);
       return;
     }
 
-    const myReq = ++reqIdRef.current;
     setLoading(true);
     const t = setTimeout(async () => {
       try {
@@ -31,12 +32,23 @@ export function useSymbolSearch(query: string, minLength = 1, debounceMs = 200) 
           body: { symbolSearch: q },
         });
         if (myReq !== reqIdRef.current) return; // stale
-        if (error) {
-          setResults([]);
-        } else {
-          const arr = Array.isArray((data as any)?.data) ? (data as any).data : [];
-          setResults(arr as SymbolSearchResult[]);
-        }
+        const remote: SymbolSearchResult[] = !error && Array.isArray(data?.data) ? data.data : [];
+        const exact = q.toUpperCase();
+        const symbols = [...new Set([exact,...remote.map(r=>r.symbol)].filter(s=>s && /^[A-Z0-9.-]{1,15}$/.test(s)))];
+        if (!symbols.length) { setResults(remote); return; }
+        const { data: listings } = await supabase.from("securities_universe")
+          .select("symbol,name,asset_type").eq("is_active",true).in("symbol",symbols);
+        if (myReq !== reqIdRef.current) return;
+        const matches = new Map((listings ?? []).map(r=>[r.symbol,r]));
+        const results = remote.map(r=>{
+          const type = securityType(r.symbol,matches.get(r.symbol)?.asset_type);
+          return type && r.type === "stock" ? {...r,type} : r;
+        });
+        const listing = matches.get(exact);
+        const kind = listing && securityType(exact,listing.asset_type);
+        if (listing && kind && !results.some(r=>r.symbol===exact))
+          results.unshift({symbol:exact,name:listing.name,type:kind});
+        setResults(results);
       } catch {
         if (myReq === reqIdRef.current) setResults([]);
       } finally {

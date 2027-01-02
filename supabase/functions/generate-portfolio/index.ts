@@ -91,7 +91,7 @@ serve(async (req) => {
     // Fetch the creator's investing philosophy
     // Philosophy is admin-only in the database; read it with the service role.
     const admin = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-    const { data: cachedVals } = await admin.from("valuations").select("ticker,result").order("as_of", { ascending: false }).limit(60);
+    const { data: cachedVals } = await admin.from("valuations").select("ticker,result").eq("result->>listed_peers_version","1").order("as_of", { ascending: false }).limit(60);
     const { data: approvals } = await admin.from("valuation_reviews").select("ticker,status,approved_fair_value");
     const approvalBy = new Map((approvals ?? []).map((a: Approval & { ticker: string }) => [a.ticker, a]));
     // Results held for admin review are never cited.

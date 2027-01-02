@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
 
     // Verdict-only mode for the Markets tables: cached engine verdict + upside per ticker, nothing else.
     if (body?.verdicts_only === true) {
-      const { data: vals0, error: valError } = await service.from("valuations").select("ticker,as_of,verdict:result->verdict->>label,upside:result->upside,fair_value:result->fair_value,price:result->price->value,review_required:result->review->required");
+      const { data: vals0, error: valError } = await service.from("valuations").select("ticker,as_of,verdict:result->verdict->>label,upside:result->upside,fair_value:result->fair_value,price:result->price->value,review_required:result->review->required").eq("result->>listed_peers_version","1");
       if (valError) throw valError;
       const vals = await gateReviews(vals0 ?? []);
       const map = Object.fromEntries((vals ?? []).filter((v: any) => v.verdict && v.verdict !== "Insufficient data").map((v: any) => [v.ticker, { verdict: v.verdict, upside: typeof v.upside === "number" ? v.upside : null, fair_value: typeof v.fair_value === "number" ? v.fair_value : null, price: typeof v.price === "number" ? v.price : null, as_of: v.as_of }]));
@@ -124,7 +124,7 @@ Deno.serve(async (req) => {
     if (maxChange != null) query = query.lte("change_pct", maxChange);
     if (minDivYield != null) query = query.gte("dividend_yield", minDivYield);
     let { data: vals, error: valError } = await service.from("valuations")
-      .select("ticker,as_of,verdict:result->verdict->>label,upside:result->upside,confidence:result->confidence->>level,fair_value:result->fair_value,review_required:result->review->required");
+      .select("ticker,as_of,verdict:result->verdict->>label,upside:result->upside,confidence:result->confidence->>level,fair_value:result->fair_value,review_required:result->review->required").eq("result->>listed_peers_version","1");
     if (valError) throw valError;
     vals = await gateReviews(vals ?? []);
     const valuations = new Map<string, ValuationSummary>((vals ?? []).map((v: any) => [v.ticker, { verdict: v.verdict, upside: typeof v.upside === "number" ? v.upside : null,
@@ -133,14 +133,14 @@ Deno.serve(async (req) => {
     // Verdict filters and upside sorting only include tickers the engine has valued.
     if (verdict || sortUpside) {
       const syms = valued.flatMap(([t]) => [t, t.replace(/-/g, ".")]);
-      query = query.in("symbol", syms.length ? syms : ["__none__"]);
+      query = query.eq("asset_type","stock").in("symbol", syms.length ? syms : ["__none__"]);
     }
 
     let rows: any[], total: number;
     if (sortUpside) {
       const { data, error } = await query.limit(1000);
       if (error) throw error;
-      const sorted = (data ?? []).map((r: any) => ({ ...r, valuation: valuations.get(norm(r.symbol)) ?? null }))
+      const sorted = (data ?? []).map((r: any) => ({ ...r, valuation: r.asset_type === "stock" ? valuations.get(norm(r.symbol)) ?? null : null }))
         .sort((x: any, y: any) => (dir === "asc" ? 1 : -1) * ((x.valuation?.upside ?? 0) - (y.valuation?.upside ?? 0)));
       total = sorted.length;
       rows = sorted.slice(from, to + 1);
@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
       if (sort !== "symbol") query = query.order("symbol", { ascending: true });
       const { data, error, count } = await query.range(from, to);
       if (error) throw error;
-      rows = (data ?? []).map((r: any) => ({ ...r, valuation: valuations.get(norm(r.symbol)) ?? null }));
+      rows = (data ?? []).map((r: any) => ({ ...r, valuation: r.asset_type === "stock" ? valuations.get(norm(r.symbol)) ?? null : null }));
       total = count ?? 0;
     }
 

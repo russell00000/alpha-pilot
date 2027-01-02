@@ -1,3 +1,4 @@
+import { instrumentLabel } from "@/lib/securityType";
 import { BarChart3, Bitcoin, Briefcase, PieChart, SearchX } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
@@ -170,7 +171,7 @@ export function SearchSuggestions({
                 "group-hover:bg-secondary group-hover:text-foreground/80"
               )}
             >
-              {config.label}
+              {instrumentLabel(asset.type) ?? config.label}
             </span>
           </button>
         );
