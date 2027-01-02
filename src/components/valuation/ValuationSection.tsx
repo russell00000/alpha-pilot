@@ -9,8 +9,16 @@ import ValuationCard from "./ValuationCard";
 import HowWeValued from "./HowWeValued";
 import { FootballField, ScenarioCards, ScenarioCone } from "./ScenarioViews";
 import { Card } from "./parts";
+import Workings from "./Workings";
+import StreetCompare from "./StreetCompare";
+import { AiStamp, AiSummary, AiCases, AiWhatWouldChange, AiDetail, type Analysis } from "./AiAnalysis";
 
-export default function ValuationSection({ ticker, week52, query: q }: { query: ReturnType<typeof useValuation>; ticker: string; week52: { low: number; high: number } | null }) {
+export default function ValuationSection({ ticker, week52, query: q, analysis, analysisPending, analysisError }: {
+  query: ReturnType<typeof useValuation>; ticker: string; week52: { low: number; high: number } | null;
+  /** The AI explanation, once it arrives. It is fetched after the valuation, so everything
+      here renders and reads completely without it, and it slots in beside the numbers. */
+  analysis?: Analysis | null; analysisPending?: boolean; analysisError?: string | null;
+}) {
   if (q.isPending) {
     return (
       <div className="space-y-6" aria-busy="true" aria-label="Loading valuation">
@@ -46,13 +54,58 @@ export default function ValuationSection({ ticker, week52, query: q }: { query: 
       </Card>
     );
   }
+  /* Order is the whole point of this layout. The conclusion leads, the AI explains it in
+     plain English directly underneath, the range comes next, and the evidence folds away.
+     It used to run the other way round: fair value, then two dozen blocks of peer sensitivity
+     and fiscal-alignment notes, then three more charts of the same range, and only then --
+     ninth down the page -- the sentence telling the reader what any of it meant. */
+  const aiReady = analysis != null;
   return (
     <div className="space-y-6">
       {v.peer_target_12m === undefined && (
         <p role="status" className="text-sm text-muted-foreground">An earlier valuation service is responding. The 12-month peer model is pending deployment.</p>
       )}
-      <Reveal><ValuationCard v={v} /></Reveal>
-      <Card title="How we estimated the 12-month target">
+
+      {/* 1. The answer, and what it means */}
+      <Reveal>
+        <ValuationCard v={v} />
+      </Reveal>
+      {(aiReady || analysisPending || analysisError) && (
+        <Card title={`What this means for ${v.ticker}`}>
+          {aiReady ? (
+            <div className="space-y-4">
+              <AiSummary a={analysis} />
+              <AiStamp a={analysis} />
+            </div>
+          ) : analysisPending ? (
+            <div className="space-y-2" aria-busy="true">
+              <Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-11/12" /><Skeleton className="h-4 w-8/12" />
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">{analysisError}</p>
+          )}
+        </Card>
+      )}
+
+      {/* 2. Us against the consensus. The reason to use this page rather than a broker's. */}
+      <Reveal><StreetCompare v={v} /></Reveal>
+
+      {/* 3. The range, with the cases that argue for each end */}
+      <Reveal><ScenarioCards v={v} /></Reveal>
+      {aiReady && <Reveal><AiCases a={analysis} /></Reveal>}
+
+      {/* 4. What would move the verdict. The most decision-useful part, so it stays open. */}
+      {aiReady && (
+        <Reveal>
+          <Card title="What would change our view">
+            <AiWhatWouldChange a={analysis} />
+          </Card>
+        </Reveal>
+      )}
+
+      {/* 5. The evidence. All of it, one click away. */}
+      <Workings id="target" title="How we estimated the 12-month target"
+        subtitle="Peer model, sensitivity trials and the peers used">
         <TargetSummary v={v} />
         {v.target_steps && v.peer_target_12m != null && (
           <div className="mt-4 border-y border-border py-3 text-sm">
@@ -104,11 +157,29 @@ export default function ValuationSection({ ticker, week52, query: q }: { query: 
           href={`https://stockanalysis.com/stocks/${encodeURIComponent(v.ticker.toLowerCase().split(".").join("-"))}/forecast/`}>
           Check {v.ticker} forecasts on Stock Analysis ↗
         </a>
-      </Card>
-      <Reveal><HowWeValued v={v} /></Reveal>
-      <Reveal><ScenarioCards v={v} /></Reveal>
-      <Reveal><FootballField v={v} week52={week52} /></Reveal>
-      <Reveal><ScenarioCone v={v} /></Reveal>
+      </Workings>
+
+      <Workings id="method" title={`How we valued ${v.ticker}`}
+        subtitle="Methods, weights, confidence and what would improve it">
+        <HowWeValued v={v} />
+      </Workings>
+
+      <Workings id="range" title="The range in full"
+        subtitle="Valuation range against the 52-week range, and the scenario cone">
+        <div className="space-y-6">
+          <FootballField v={v} week52={week52} />
+          <ScenarioCone v={v} />
+        </div>
+      </Workings>
+
+      {aiReady && (
+        <Workings id="drivers" title="Drivers, risks and the headlines considered"
+          subtitle="What the analysis read before writing the summary above">
+          <AiDetail a={analysis} />
+        </Workings>
+      )}
+
+      <p className="text-xs text-muted-foreground">Scenarios, not predictions. For educational purposes only. Not investment advice.</p>
     </div>
   );
 }
