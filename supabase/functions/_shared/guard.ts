@@ -27,7 +27,7 @@
  * Set ALLOWED_ORIGINS in the Supabase function secrets to a comma-separated
  * list, e.g.
  *
- *     ALLOWED_ORIGINS=https://vantageportfolio.com,http://localhost:8080
+ *     ALLOWED_ORIGINS=https://vantage-portfolio-solutions.lovable.app,http://localhost:8080
  *
  * While it is UNSET these helpers stay permissive (`*`) and log a warning, so
  * deploying this file cannot take a working site down. Set it to switch the
