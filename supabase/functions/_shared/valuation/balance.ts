@@ -50,13 +50,22 @@ export function balancedTarget(peer: number | null, price: number, analyst: Anal
       (high !== null && (!isNum(high) || high < mean)))
     return fallback("The analyst range is inconsistent with its mean.");
   const gap = Math.abs(peer / mean - 1);
-  if (gap > REVIEW.max_gap) return fallback("The estimates differ too much to blend.");
-  const reason = t.count < B.fullOpinions ? "Analyst coverage is limited."
+  // Two different doubts, which used to be conflated. A thin or ragged analyst series is
+  // a reason to lean on it LESS. Disagreeing with a solid one is a reason to lean on it
+  // MORE: on a well-covered name, a gap that wide is more often our model's error than
+  // the street's. Previously both pushed the weight down, and beyond wideGap the blend
+  // was dropped entirely -- so the estimates furthest from consensus were published raw.
+  const thinData = t.count < B.fullOpinions ? "Analyst coverage is limited."
     : low === null || high === null ? "The analyst range is incomplete."
     : (high - low) / mean > B.maxRange ? "The analyst range spans more than half the mean."
-    : gap > B.cautionGap ? "The peer estimate differs from the analyst mean by over 25%."
     : null;
-  const weight = reason ? B.cautious : industryWeight(sic, asOf);
+  const reason = thinData
+    ?? (gap > B.wideGap ? "The peer estimate differs from the analyst mean by over 40%, so the mean carries more weight."
+      : gap > B.cautionGap ? "The peer estimate differs from the analyst mean by over 25%."
+      : null);
+  const weight = thinData ? B.cautious
+    : gap > B.wideGap ? B.wide
+    : industryWeight(sic, asOf);
   const target = guardedBlend(peer, mean, price, weight);
   // Never create or amplify a move beyond the model's review threshold.
   if (target === null)

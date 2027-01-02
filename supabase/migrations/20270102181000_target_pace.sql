@@ -1,0 +1,34 @@
+-- Keep one valuation in flight, and say why, so this is not "optimised" again by raising it.
+--
+-- The obvious reading of the queue is that it is too slow: 3,312 active stocks, a 22-hour
+-- refresh, and one check at a time. The obvious fix is to run several at once. That fix is
+-- wrong, and this comment exists to record the measurement.
+--
+-- Every upstream request is claimed against a shared rolling budget in
+-- claim_validation_call: 48 market calls a minute across the whole system, not per worker.
+-- A cold valuation spends roughly 38 of them -- the subject's quote, metrics,
+-- recommendations and peer groups, then screening metrics for up to 26 peer candidates,
+-- fetched six at a time. One run therefore very nearly consumes the entire window.
+--
+-- Six concurrent runs would ask for about 228 calls a minute against that 48. They would
+-- not run six times faster; they would starve each other, and before the accompanying
+-- change to budgetGuard a starved run was discarded outright while the calls it had
+-- already made stayed in the window. Concurrency here converts a slow queue into a queue
+-- that burns its provider budget and completes nothing.
+--
+-- Throughput comes from spending fewer calls per valuation instead. The peer input cache
+-- now outlives a full refresh pass (PEER_INPUT_TTL_MS, 26 hours, up from 6), so peers
+-- fetched for one stock are still warm for the next stock that shares them -- and most do,
+-- being drawn from the same industry and sector. A warm run costs about ten calls rather
+-- than thirty-eight, which lifts capacity from roughly 1,800 valuations a day to about
+-- 6,900, against demand of 3,613.
+--
+-- So the dispatcher is unchanged in pace and concurrency. What changes here is only which
+-- symbol is picked next -- see the size-priority migration -- and this note.
+--
+-- If the queue ever does need to go faster, the order to try things in is: raise the peer
+-- TTL, cut the peer candidate count (PEERS.max_peers and the sector/industry fallbacks),
+-- lengthen the 22-hour refresh in validate-stock, and only then touch concurrency, which
+-- needs the market budget in claim_validation_call raised with it and must stay under the
+-- provider's own 60-a-minute limit.
+select 1;

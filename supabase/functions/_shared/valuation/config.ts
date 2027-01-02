@@ -284,6 +284,21 @@ export const PROJECTED = {
 export const BALANCE = {
   analyst: 0.40, cautious: 0.20, minOpinions: 3, fullOpinions: 5,
   maxRange: 0.50, cautionGap: 0.25, maxAgeHours: 48, ratingAgeDays: 62,
+  /**
+   * Weight on the analyst mean when our peer estimate is far from it but the analyst
+   * data itself is sound: many opinions, a complete and reasonably tight range, fresh.
+   *
+   * Disagreement and bad data are different things, and the blend used to treat them
+   * the same -- both pushed the weight down, and past `wideGap` the blend was abandoned
+   * altogether in favour of the raw peer estimate. So the further our model strayed from
+   * the street, the less the street was allowed to correct it, and the single worst case
+   * published with no correction at all.
+   *
+   * A wide gap against well-covered consensus is more often our error than theirs, so
+   * the weight rises instead. `guardedBlend` still refuses any blend that would push the
+   * estimate further from the price than the peer estimate already was.
+   */
+  wideGap: 0.40, wide: 0.60,
 } as const;
 
 // Reviewed backtest winners only. No SIC-specific policy qualified at launch.
