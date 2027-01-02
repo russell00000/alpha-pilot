@@ -2,7 +2,7 @@
 with active as (
   select s.symbol, q.status, q.material_at, q.attempted_at, q.completed_at, v.as_of,
     (v.result->>'calculation_started_at')::timestamptz as started_at,
-    v.result->>'target_revision' as revision, v.result->>'engine_version' as model,
+    v.result->>'listed_peers_version' as roster_version, v.result->>'target_revision' as revision, v.result->>'engine_version' as model,
     v.result->'balanced_12m'->>'analyst_weight' as analyst_weight,
     (v.result->'review'->>'required') = 'false' and
       jsonb_typeof(v.result->'peer_target_12m')='number' as available
@@ -12,7 +12,7 @@ with active as (
   where s.is_active and s.asset_type='stock'
 ), audited as (
   select *,coalesce(as_of between now()-interval '24 hours' and now()
-    and revision='balanced-1' and model='valuation-v5.2',false) as fresh from active
+    and roster_version='1' and revision='balanced-1' and model='valuation-v5.2',false) as fresh from active
 )
 select count(*) as active,
  count(*) filter(where fresh) as refreshed_24h,

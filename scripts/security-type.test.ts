@@ -12,3 +12,8 @@ test("failed lookups never default to a company", () => {
   expect(securityType("QQQ", null, "stock")).toBe("etf");
   expect(securityType("BTC", null, "crypto")).toBe("crypto");
 });
+
+test("registered instrument types override generic stock quotes",()=>{
+  for(const type of ["right","warrant","acquisition_unit","partnership_unit","equity_unit","unit","trust_unit"])
+    expect(securityType("XYZ",type,"stock")).toBe(type);
+});
