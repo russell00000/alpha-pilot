@@ -204,6 +204,70 @@ export type Database = {
         }
         Relationships: []
       }
+      forecast_archive: {
+        Row: {
+          actual: number | null
+          analyst: number | null
+          analyst_weight: number | null
+          cik: string
+          close_date: string | null
+          due: string
+          observed: string
+          origin: string
+          peer: number | null
+          published_target: number | null
+          revision: string
+          settled_at: string | null
+          sic: number | null
+          spot: number
+          status: string
+          ticker: string
+          tier: string | null
+          vintage: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual?: number | null
+          analyst?: number | null
+          analyst_weight?: number | null
+          cik: string
+          close_date?: string | null
+          due: string
+          observed: string
+          origin: string
+          peer?: number | null
+          published_target?: number | null
+          revision: string
+          settled_at?: string | null
+          sic?: number | null
+          spot: number
+          status: string
+          ticker: string
+          tier?: string | null
+          vintage: string
+        }
+        Update: {
+          actual?: number | null
+          analyst?: number | null
+          analyst_weight?: number | null
+          cik?: string
+          close_date?: string | null
+          due?: string
+          observed?: string
+          origin?: string
+          peer?: number | null
+          published_target?: number | null
+          revision?: string
+          settled_at?: string | null
+          sic?: number | null
+          spot?: number
+          status?: string
+          ticker?: string
+          tier?: string | null
+          vintage?: string
+        }
+        Relationships: []
+      }
       fundamentals: {
         Row: {
           debt_to_equity: number | null
@@ -742,6 +806,8 @@ export type Database = {
           due_at: string
           http_status: number | null
           lease: string | null
+          material_at: string | null
+          priority_run: boolean
           sample_date: string | null
           sample_mean: number | null
           status: string
@@ -756,6 +822,8 @@ export type Database = {
           due_at?: string
           http_status?: number | null
           lease?: string | null
+          material_at?: string | null
+          priority_run?: boolean
           sample_date?: string | null
           sample_mean?: number | null
           status?: string
@@ -769,6 +837,8 @@ export type Database = {
           due_at?: string
           http_status?: number | null
           lease?: string | null
+          material_at?: string | null
+          priority_run?: boolean
           sample_date?: string | null
           sample_mean?: number | null
           status?: string
@@ -916,6 +986,62 @@ export type Database = {
         }
         Relationships: []
       }
+      validation_calls: {
+        Row: {
+          feed: string
+          requested: string
+        }
+        ComputedFields: never
+        Insert: {
+          feed: string
+          requested: string
+        }
+        Update: {
+          feed?: string
+          requested?: string
+        }
+        Relationships: []
+      }
+      validation_inputs: {
+        Row: {
+          forecast: Json | null
+          forecast_at: string | null
+          invalidated_at: string | null
+          monthly: Json | null
+          monthly_at: string | null
+          peer: Json | null
+          peer_at: string | null
+          roster: Json | null
+          roster_at: string | null
+          ticker: string
+        }
+        ComputedFields: never
+        Insert: {
+          forecast?: Json | null
+          forecast_at?: string | null
+          invalidated_at?: string | null
+          monthly?: Json | null
+          monthly_at?: string | null
+          peer?: Json | null
+          peer_at?: string | null
+          roster?: Json | null
+          roster_at?: string | null
+          ticker: string
+        }
+        Update: {
+          forecast?: Json | null
+          forecast_at?: string | null
+          invalidated_at?: string | null
+          monthly?: Json | null
+          monthly_at?: string | null
+          peer?: Json | null
+          peer_at?: string | null
+          roster?: Json | null
+          roster_at?: string | null
+          ticker?: string
+        }
+        Relationships: []
+      }
       valuation_reviews: {
         Row: {
           approved_at: string | null
@@ -1047,6 +1173,7 @@ export type Database = {
       }
     }
     Functions: {
+      claim_validation_call: { Args: { provider: string }; Returns: boolean }
       dispatch_target_check: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -1058,6 +1185,11 @@ export type Database = {
         }
         Returns: boolean
       }
+      listing_instrument: {
+        Args: { label: string; supplied: string }
+        Returns: string
+      }
+      record_target_news: { Args: { events: Json }; Returns: number }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

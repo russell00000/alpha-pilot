@@ -64,6 +64,13 @@
       "when": 1798031716751,
       "tag": "0008_target_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798906017666,
+      "tag": "0009_priority_budget_peers_archive_instruments",
+      "breakpoints": true
     }
   ]
 }
