@@ -1,8 +1,8 @@
-import CountUp from "@/components/motion/CountUp";
-import { fmtPct, fmtPerShare, fmtSignedPct } from "@/lib/format";
+import ValueComparison from "./ValueComparison";
+import { fmtPct, fmtPerShare } from "@/lib/format";
 import type { ValuationResult } from "@/lib/valuation";
 import { cn } from "@/lib/utils";
-import { Card, Chip, SHADES, tone } from "./parts";
+import { Card, Chip, SHADES } from "./parts";
 
 type Tone = "positive" | "negative" | "neutral" | "warning";
 const verdictTone = (l: string): Tone => (l === "Undervalued" ? "positive" : l === "Overvalued" ? "negative" : "neutral");
@@ -13,17 +13,8 @@ export default function ValuationCard({ v }: { v: ValuationResult }) {
   const used = v.methods.filter((m) => m.status === "used" && m.weight > 0);
   return (
     <Card title="Our valuation" action={<span className="text-xs text-muted-foreground">As of {new Date(v.as_of).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</span>}>
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs uppercase tracking-wider text-muted-foreground">Fair value per share</p>
-          <p className="hero-number mt-1 text-4xl font-semibold tabular-nums sm:text-5xl" data-testid="fair-value">
-            <CountUp value={v.fair_value} format={fmtPerShare} />
-          </p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            <span className={cn("font-semibold tabular-nums", tone(v.upside))} data-testid="upside">{fmtSignedPct(v.upside)}</span>{" "}
-            {v.upside != null && (v.upside >= 0 ? "upside" : "downside")} vs current price {fmtPerShare(v.price.value)}
-          </p>
-        </div>
+      <div className="space-y-3">
+        <ValueComparison v={v}/>
         <div className="flex flex-wrap gap-2">
           <Chip tone={verdictTone(v.verdict.label)}><span data-testid="verdict">{v.verdict.label}</span></Chip>
           <Chip tone={levelTone(v.confidence.level)} tip={<ul className="list-disc space-y-1 pl-4">{v.confidence.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}>
@@ -42,7 +33,7 @@ export default function ValuationCard({ v }: { v: ValuationResult }) {
       </p>}
       {used.length > 0 && (
         <div className="mt-6">
-          <p className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">How the blend is built</p>
+          <p className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">How we estimated fair value</p>
           <div className="flex h-3 w-full overflow-hidden rounded-full bg-secondary" role="img" aria-label="Method weights">
             {used.map((m, i) => <div key={m.id} className={cn("h-full border-r border-background last:border-r-0", SHADES[i % SHADES.length])} style={{ width: `${m.weight * 100}%` }} />)}
           </div>
