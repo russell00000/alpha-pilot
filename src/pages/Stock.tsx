@@ -10,7 +10,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import AiAnalysis from "@/components/valuation/AiAnalysis";
 import { useToast } from "@/hooks/use-toast";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import ValuationSection from "@/components/valuation/ValuationSection";
@@ -870,7 +869,11 @@ const StockDetail = () => {
         {/* Valuation: every number comes from the valuation engine's ValuationResult */}
         {stockData.type === "stock" && !listing.isPending && symbol && (
           <div className="mb-6">
-            <ValuationSection query={valuation} ticker={symbol.toUpperCase()} week52={stockDetails?.week52Low && stockDetails?.week52High ? { low: stockDetails.week52Low, high: stockDetails.week52High } : null} />
+            <ValuationSection query={valuation} ticker={symbol.toUpperCase()}
+            week52={stockDetails?.week52Low && stockDetails?.week52High ? { low: stockDetails.week52Low, high: stockDetails.week52High } : null}
+            analysis={stockAnalysis && valuation.data?.as_of && stockAnalysis.valuation_as_of === valuation.data.as_of ? stockAnalysis : null}
+            analysisPending={isLoadingAnalysis}
+            analysisError={analysisError} />
           </div>
         )}
 
@@ -1002,21 +1005,6 @@ const StockDetail = () => {
         </div>
 
         {/* Our Recommendation */}
-        {stockData.type === "stock" && !listing.isPending && valuation.data?.fair_value != null && <div className="glass-card p-6 mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold text-foreground">AI analysis</h3>
-          </div>
-          {isLoadingAnalysis ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="w-6 h-6 animate-spin text-primary mr-2" />
-              <span className="text-muted-foreground">Analyzing {stockData.symbol}...</span>
-            </div>
-          ) : stockAnalysis && stockAnalysis.valuation_as_of === valuation.data.as_of ? (
-            <AiAnalysis analysis={stockAnalysis} />
-          ) : (
-            <p className="text-muted-foreground text-center py-4">{analysisError ?? "Analysis unavailable"}</p>
-          )}
-        </div>}
 
         {/* Actions */}
         <div className="glass-card p-6">
