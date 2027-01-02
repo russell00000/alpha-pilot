@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blume, regressBeta, relever, selectBeta, usableLeverage, unlever } from "./beta.ts";
+import { decisiveRawBeta, blume, regressBeta, relever, selectBeta, usableLeverage, unlever } from "./beta.ts";
 
 const raw = (beta: number, se = 0.1) => ({ beta, standard_error: se, r_squared: 0.5, observations: 60 });
 const peers = [{ ticker: "A", beta: 1.2, debt_to_equity: 0.1 }, { ticker: "B", beta: 1.5, debt_to_equity: 0 }, { ticker: "C", beta: 1.0, debt_to_equity: 0.5 }];
@@ -41,4 +41,15 @@ test("skipping unavailable leverage preserves both beta methods and diagnostics"
       expect(selectBeta({...params,peers:eligible})).toEqual(selectBeta({...params,peers:candidates}));
     }
   }
+});
+
+test("skip scheduled peer charts only when the same beta wins with or without peers",()=>{
+  for(const b of [raw(0.4,0.25),raw(1.2),raw(2,0.25)]){
+    expect(decisiveRawBeta(b)).toBe(true);
+    const args={raw:b,raw_source:"sample",peers,company_debt_to_equity:0.3};
+    expect(selectBeta(args)?.used).toBe("blume_adjusted");
+    expect(selectBeta(args)?.value).toBe(selectBeta({...args,peers:[]})?.value);
+  }
+  for(const b of [null,raw(0.39),raw(2.01),raw(1.2,0.251),raw(NaN),raw(1.1,NaN)])
+    expect(decisiveRawBeta(b)).toBe(false);
 });

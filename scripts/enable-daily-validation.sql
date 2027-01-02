@@ -1,5 +1,8 @@
 -- Operator step only after budget migration, worker deployment and smoke tests.
 -- Run as the existing cron owner. Never install a second dispatcher.
+-- Reapplying this script also rolls back the optional cold-start ordering.
+alter table public.target_checks add column if not exists cold_position bigint;
+update public.target_checks set cold_position=null where cold_position is not null;
 create or replace function public.dispatch_target_check() returns void
 language plpgsql security invoker set search_path='' as $$
 declare sym text; token uuid := gen_random_uuid(); last_priority boolean; urgent boolean; low_room boolean;
@@ -8,7 +11,7 @@ begin
   -- At most three leased jobs and one start per tick. Leave enough room
   -- for a normal valuation before starting. Every upstream call is gated too.
   if (select count(*) from public.target_checks where status in ('running','dispatched') and due_at>now())>=3
-    or (select count(*) from public.validation_calls where feed='market' and requested>now()-interval '61 seconds')>40
+    or (select count(*) from public.validation_calls where feed='market' and requested>now()-interval '61 seconds')>38
     or (select count(*) from public.validation_calls where feed='estimates' and requested>now()-interval '61 seconds')>25
     or (select count(*) from public.validation_calls where feed='chart' and requested>now()-interval '61 seconds')>25
     then return; end if;
@@ -46,7 +49,7 @@ begin
      -- Keep older deadlines first. Within a cohort process comparable stocks
      -- together so their candidate inputs can be shared across isolates.
      date_trunc('hour',q.due_at), (q.sample_mean is not null) desc,
-     (q.symbol in ('AAPL','MSFT','NVDA')) desc, f.sector nulls last, t.market_cap desc nulls last, q.due_at, q.symbol
+     (q.symbol in ('AAPL','MSFT','NVDA')) desc, q.cold_position nulls last, f.sector nulls last, t.market_cap desc nulls last, q.due_at, q.symbol
   limit 1 for update of q skip locked;
   if sym is null or (urgent and low_room and not last_priority) then return; end if;
   update public.target_checks set ticket=token,lease=null,attempted_at=now(),priority_run=urgent,

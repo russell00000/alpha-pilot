@@ -11,7 +11,7 @@ const avg = (e?: Estimate) => (n(e?.numberOfAnalysts) ?? 0) >= PROJECTED.minAnal
 
 export async function loadEstimates(symbols: string[], beforeRequest?: () => Promise<void>,
   onBenchmark?: (ticker:string, value:NonNullable<ReturnType<typeof matchedConsensus>>) => void): Promise<Forecast[]> {
-  const auth = await getYahooCrumb();
+  const auth = await getYahooCrumb(beforeRequest);
   if (!auth) return [];
   const signal = AbortSignal.timeout(8500);
   let throttled = false;

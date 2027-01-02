@@ -19,7 +19,7 @@ import type { DcfData, FinancialValue } from "../_shared/dcf/math.ts";
 import { buildValuation, type PeerMetrics } from "../_shared/valuation/engine.ts";
 import { classifyWithHysteresis, type YearRow } from "../_shared/valuation/classify.ts";
 import { createDcfRunner, midCycleMargin } from "../_shared/valuation/dcf-runner.ts";
-import { alignCloses, regressBeta, selectBeta, usableLeverage } from "../_shared/valuation/beta.ts";
+import { alignCloses, decisiveRawBeta, regressBeta, selectBeta, usableLeverage } from "../_shared/valuation/beta.ts";
 import { ANALYST_TARGETS_UNAVAILABLE, BETA, ERP, PEERS, RELATIVE, REVIEW, SANITY } from "../_shared/valuation/config.ts";
 import { seriesMedian, type SeriesPoint } from "../_shared/valuation/relative.ts";
 import { parseDamodaranErp } from "../_shared/valuation/erp.ts";
@@ -454,11 +454,16 @@ Deno.serve(async (req) => {
     const betaPeers = usableLeverage(companyDe)
       ? peers.slice(0,8).filter(p=>usableLeverage(p.debt_to_equity_market)) : [];
     const marketMonthlyP = soft(monthly(BETA.market_index));
-    const [rawBeta, peerBetas] = await Promise.all([betaFor(ticker), pool(betaPeers, 4, async (p) => {
+    const fetchPeerBetas = () => pool(betaPeers, 4, async (p) => {
       const r = await betaFor(p.ticker);
       return { ticker: p.ticker, beta: r?.beta ?? p.finnhub_beta ?? null, beta_source: r ? `${BETA.lookback_years}y monthly regression` : "Finnhub basic financials (lookback not disclosed)", debt_to_equity: p.debt_to_equity_market ?? null };
-    })]);
+    });
+    const [rawBeta, diagnostics] = await Promise.all([betaFor(ticker), scheduled ? null : fetchPeerBetas()]);
+    const skipPeerCharts = scheduled && decisiveRawBeta(rawBeta);
+    const peerBetas = diagnostics ?? (skipPeerCharts ? [] : await fetchPeerBetas());
     const beta_detail = selectBeta({ raw: rawBeta, raw_source: rawBeta ? rawSource : "Finnhub basic financials beta (fallback; lookback not disclosed)", fallback_raw: pos(m.beta), peers: peerBetas, company_debt_to_equity: companyDe });
+    if (skipPeerCharts && beta_detail)
+      beta_detail.bottom_up_unavailable_reason = "Peer beta calculation skipped because the raw regression passed both checks.";
     const beta = beta_detail?.value ?? null;
     let dcf = null, dcf_unavailable_reason: string | null = null;
     if (!beta) dcf_unavailable_reason = "Company beta unavailable (regression and Finnhub)";
