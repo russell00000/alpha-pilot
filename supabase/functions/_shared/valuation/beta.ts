@@ -47,6 +47,14 @@ export const blume = (raw: number) => BETA.blume_raw_weight * raw + (1 - BETA.bl
 export const unlever = (beta: number, de: number, t: number) => beta / (1 + (1 - t) * de);
 export const relever = (bu: number, de: number, t: number) => bu * (1 + (1 - t) * de);
 
+// A scheduled run can skip the peer chart requests only if the raw
+// regression is already decisive. Keep full diagnostics for manual runs.
+export function decisiveRawBeta(raw: RawBeta | null) {
+  const [lo, hi] = BETA.raw_range;
+  return raw !== null && isNum(raw.beta) && raw.beta >= lo && raw.beta <= hi &&
+    isNum(raw.standard_error) && raw.standard_error >= 0 && raw.standard_error <= BETA.max_standard_error;
+}
+
 export function selectBeta(input: { raw: RawBeta | null; raw_source: string; fallback_raw?: number | null; peers: PeerBetaInput[]; company_debt_to_equity: number | null }): BetaSelection | null {
   const t = BETA.marginal_tax_rate, [lo, hi] = BETA.raw_range;
   const rawValue = input.raw?.beta ?? (isNum(input.fallback_raw) ? input.fallback_raw : null);

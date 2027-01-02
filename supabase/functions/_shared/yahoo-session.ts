@@ -7,37 +7,47 @@ let yahooCookie: string | null = null;
 let yahooCrumbFetchedAt = 0;
 const YAHOO_CRUMB_TTL = 30 * 60 * 1000;
 
-export async function getYahooCrumb(): Promise<{ crumb: string; cookie: string } | null> {
+// Charge both setup requests on scheduled cache misses. Keep budget errors
+// separate from ordinary transport failures so the job is deferred.
+export async function getYahooCrumb(beforeRequest?: () => Promise<void>): Promise<{ crumb: string; cookie: string } | null> {
   const now = Date.now();
   if (yahooCrumb && yahooCookie && now - yahooCrumbFetchedAt < YAHOO_CRUMB_TTL) {
     return { crumb: yahooCrumb, cookie: yahooCookie };
   }
-  try {
-    const seed = await fetch("https://fc.yahoo.com/", {
-      signal: AbortSignal.timeout(3500),
-      headers: { "User-Agent": YAHOO_UA, "Accept": "*/*" },
-      redirect: "manual",
-    });
-    const setCookie = seed.headers.get("set-cookie") || "";
-    const cookie = setCookie
-      .split(/,(?=[^ ]+=)/)
-      .map((c) => c.split(";")[0].trim())
-      .filter(Boolean)
-      .join("; ");
-    if (!cookie) return null;
-    const crumbResp = await fetch("https://query2.finance.yahoo.com/v1/test/getcrumb", {
-      signal: AbortSignal.timeout(3500),
-      headers: { "User-Agent": YAHOO_UA, "Cookie": cookie, "Accept": "*/*" },
-    });
-    if (!crumbResp.ok) return null;
-    const crumb = (await crumbResp.text()).trim();
-    if (!crumb || crumb.length > 32) return null;
-    yahooCrumb = crumb;
-    yahooCookie = cookie;
-    yahooCrumbFetchedAt = now;
-    return { crumb, cookie };
-  } catch (e) {
-    console.error("getYahooCrumb error", e);
+  const request = async (url: string, options: RequestInit) => {
+    await beforeRequest?.();
+    const response = await fetch(url,options).catch(()=>null);
+    if (beforeRequest && (response?.status === 429 || response?.status === 403)) {
+      await response.body?.cancel().catch(()=>{});
+      throw new Error("Estimates session 429 or access denied");
+    }
+    return response;
+  };
+  const seed = await request("https://fc.yahoo.com/", {
+    signal: AbortSignal.timeout(3500),
+    headers: { "User-Agent": YAHOO_UA, "Accept": "*/*" },
+    redirect: "manual",
+  });
+  if (!seed) return null;
+  await seed.body?.cancel().catch(()=>{});
+  const cookie = (seed.headers.get("set-cookie") || "")
+    .split(/,(?=[^ ]+=)/)
+    .map((c) => c.split(";")[0].trim())
+    .filter(Boolean)
+    .join("; ");
+  if (!cookie) return null;
+  const crumbResp = await request("https://query2.finance.yahoo.com/v1/test/getcrumb", {
+    signal: AbortSignal.timeout(3500),
+    headers: { "User-Agent": YAHOO_UA, "Cookie": cookie, "Accept": "*/*" },
+  });
+  if (!crumbResp?.ok) {
+    await crumbResp?.body?.cancel().catch(()=>{});
     return null;
   }
+  const crumb = (await crumbResp.text().catch(()=>"")).trim();
+  if (!crumb || crumb.length > 32) return null;
+  yahooCrumb = crumb;
+  yahooCookie = cookie;
+  yahooCrumbFetchedAt = now;
+  return { crumb, cookie };
 }
