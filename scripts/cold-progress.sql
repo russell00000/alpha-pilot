@@ -5,6 +5,8 @@ with timing as (
   select $1::timestamptz as since,now() as stamp
 ), inputs as (
   select s.symbol, q.status,q.priority_run,q.completed_at,q.attempted_at,t.since,t.stamp,
+    v.result->>'reused_forecast_at' is not null as reused,
+    extract(epoch from q.completed_at-q.attempted_at) as seconds,
     coalesce(v.as_of between t.since and t.stamp and
       v.result->>'ticker'=replace(s.symbol,'.','-') and
       v.result->>'engine_version'='valuation-v5.2' and
@@ -23,6 +25,11 @@ with timing as (
     count(*) filter(where not checked) as remaining,
     count(*) filter(where checked and completed_at>=stamp-interval '1 hour') as verified_last_hour,
     count(*) filter(where checked and priority_run) as news_checked,
+    count(*) filter(where checked and reused) as reused_forecasts,
+    count(*) filter(where checked and reused and priority_run) as unexpected_news_reuse,
+    percentile_cont(0.95) within group(order by seconds)
+      filter(where checked and completed_at>=stamp-interval '1 hour') as p95_worker_seconds,
+    count(*) filter(where checked and seconds>32) as over_32_seconds,
     count(*) filter(where status='budget_wait' and completed_at>=since) as waiting_budget,
     count(*) filter(where status='rate_limited' and completed_at>=stamp-interval '1 hour') as recent_throttles
   from inputs

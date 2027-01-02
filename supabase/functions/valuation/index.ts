@@ -1,3 +1,5 @@
+import { checkEstimateRoom, recentSubject, stripComparison, type Benchmark } from "../_shared/forecast-reuse.ts";
+import { sessionSetupCost } from "../_shared/yahoo-session.ts";
 import { listedPeers, peerSymbols } from "../_shared/listed-peers.ts";
 import { freshSiteResult, SITE_TTL } from "../_shared/valuation/site-cache.ts";
 import { outcomeWindow } from "../_shared/valuation/outcome.ts";
@@ -310,7 +312,7 @@ Deno.serve(async (req) => {
     }
     const symbols = [...companyList,...industryList,...sectorList];
     const snapshots = scheduled && symbols.length
-      ? (await db.from("validation_inputs").select("*").in("ticker",[...symbols,BETA.market_index])).data ?? [] : [];
+      ? (await db.from("validation_inputs").select("*").in("ticker",[ticker,...symbols,BETA.market_index])).data ?? [] : [];
     const cachedInputs = new Map(snapshots.map(row=>[row.ticker as string,row] as const));
     const observed = startedAt;
     const peerData = (symbol:string, source:PeerCandidate["source"], data:typeof metricRes.data):PeerCandidate => {
@@ -359,25 +361,44 @@ Deno.serve(async (req) => {
     if (skipFallback && (industryList.length || sectorList.length))
       selection.notes.push("Company peers filled all slots. Broader lists did not require metric lookups.");
     let peers: PeerMetrics[] = selection.peers;
-    const benchmark: { value?: {mean:number;low:number|null;high:number|null;analysts:number} } = {};
-    const getForecasts = async () => {
-      if (!profileFor(type,sic) || peers.length<PEERS.min_multiples) return [];
+    const benchmark: { value?: Benchmark; stamp?:string } = {};
+    const prepareForecasts = async () => {
+      if (!profileFor(type,sic) || peers.length<PEERS.min_multiples) return async () => [];
       const names = [ticker,...peers.map(p=>p.ticker)];
-      if (!scheduled) return loadEstimates(names).catch(()=>[]);
+      if (!scheduled) return () => loadEstimates(names).catch(()=>[]);
       const reusable = names.slice(1).flatMap(name=>{
         const row=cachedInputs.get(name);
-        return row?.forecast?.ticker===name && freshInput(row.forecast_at,Date.now(),row.invalidated_at) ? [row.forecast] : [];
+        return row?.forecast?.ticker===name && freshInput(row.forecast_at,Date.now(),row.invalidated_at) ? [stripComparison(row.forecast)] : [];
       });
-      // Always fetch the subject afresh, even when it was recently used as a peer.
-      const fetched = await loadEstimates(names.filter(name=>!reusable.some(f=>f.ticker===name)),()=>reserve("estimates"),
-        (symbol,value)=>{ if (symbol===ticker) benchmark.value=value; });
-      if (fetched.length) await db.from("validation_inputs").upsert(fetched.map(forecast=>({
-        ticker:forecast.ticker,forecast,forecast_at:observed,
-      })));
-      return [...fetched,...reusable];
+      const recent=recentSubject(cachedInputs.get(ticker),ticker,price,Date.now(),invalidatedAt,
+        priority || !!eventRow.error || !!consensusRow.error || !!override);
+      if(recent){
+        reusable.push(recent.forecast);
+        benchmark.stamp=recent.stamp;
+        benchmark.value=recent.benchmark ?? undefined;
+      }
+      const missing=names.filter(name=>!reusable.some(f=>f.ticker===name));
+      if(!missing.length) return async () => reusable;
+      const room=await db.from("validation_calls").select("feed",{head:true,count:"exact"})
+        .eq("feed","estimates").gt("requested",new Date(Date.now()-61000).toISOString());
+      checkEstimateRoom(room.error ? null : room.count,missing.length,sessionSetupCost());
+      return async () => {
+        const comparisons=new Map<string,Benchmark>();
+        const fetched=await loadEstimates(missing,()=>reserve("estimates"),(symbol,value)=>{
+          comparisons.set(symbol,value);
+          if(symbol===ticker) benchmark.value=value;
+        });
+        if (fetched.length) await db.from("validation_inputs").upsert(fetched.map(forecast=>({
+          ticker:forecast.ticker,forecast:{...forecast,comparison:{
+            ticker:forecast.ticker,value:comparisons.get(forecast.ticker)??null,
+          }},forecast_at:observed,
+        })));
+        return [...fetched,...reusable];
+      };
     };
     if (scheduled && Object.keys(m).length)
       await db.from("validation_inputs").upsert({ticker,peer:peerData(ticker,"company",metricRes.data),peer_at:observed});
+    const getForecasts = await prepareForecasts();
     const forecasts = getForecasts().then(data=>({data,error:null}),error=>({data:[],error}));
     const peer_notes: string[] = [override ? "Peer source: user override." : curatedList ? `Peer source: curated peer set — ${curated!.rationale}.` : `Peer source: Finnhub company peers (${companyList.join(", ") || "none"}), then industry peers (${industryList.join(", ") || "none"})${megaCap ? `, then sector peers (${sectorList.slice(0, 10).join(", ") || "none"})` : ""}.`, ...selection.notes,
       ...(peerLoadFailures.length ? [`Peer metrics unavailable for: ${peerLoadFailures.join(", ")}.`] : [])];
@@ -484,7 +505,7 @@ Deno.serve(async (req) => {
     if (scheduled && benchmark.value && (!consensus || priority || !afterEvent(consensus.fetched_at, invalidatedAt))) {
       const symbol=listingSymbol;
       const saved=await db.from("target_consensus").upsert({
-        symbol,...benchmark.value,fetched_at:as_of,
+        symbol,...benchmark.value,fetched_at:benchmark.stamp ?? as_of,
       },{onConflict:"symbol"}).select("mean,low,high,analysts,fetched_at").maybeSingle();
       if (saved.data) {
         consensus=saved.data;
@@ -522,7 +543,7 @@ Deno.serve(async (req) => {
         targets, targets_reason: targets ? null : ANALYST_TARGETS_UNAVAILABLE, source: consensus ? "Yahoo Finance targets retrieved " + consensus.fetched_at + " · Finnhub recommendations" : "Finnhub analyst data" },
       warnings,
       data_sources: [
-        ...(projectedRows.length ? [{name:"Yahoo Finance earningsTrend",used_for:"Fiscal EPS and revenue estimates, EBITDA and cash flow margins",as_of}] : []),
+        ...(projectedRows.length ? [{name:"Yahoo Finance earningsTrend",used_for:"Fiscal EPS and revenue estimates, EBITDA and cash flow margins",as_of:benchmark.stamp ?? as_of}] : []),
         { name: "SEC EDGAR companyfacts (10-K)", used_for: "Classification history, DCF inputs, equity bridge, FFO", as_of: financials.fetched_at ?? null },
         { name: "Finnhub quote", used_for: "Current price", as_of: priceAsOf },
         { name: "Finnhub basic financials", used_for: "Beta, trailing/forward multiples, peer multiples", as_of },
@@ -535,7 +556,7 @@ Deno.serve(async (req) => {
         { name: "Finnhub annual metric series", used_for: "Own-history multiples and peers' through-cycle multiples", as_of },
       ],
     });
-    const full = { ...result, listed_peers_version: 1,
+    const full = { ...result, listed_peers_version: 1, reused_forecast_at:benchmark.stamp ?? null,
       site_cache: override || eventRow.error || consensusRow.error ? null :
         { consensus: consensus?.fetched_at ?? null, invalidated: invalidatedAt },
       calculation_started_at: startedAt, risk_free_rate, news_trigger_at: eventTime === null ? null : new Date(eventTime).toISOString() };

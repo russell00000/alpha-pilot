@@ -3,20 +3,28 @@
 -- Reapplying this script also rolls back the optional cold-start ordering.
 alter table public.target_checks add column if not exists cold_position bigint;
 update public.target_checks set cold_position=null where cold_position is not null;
+create index if not exists validation_active_leases on public.target_checks(due_at)
+  where status in ('running','dispatched');
+create index if not exists validation_last_throttle on public.target_checks(completed_at)
+  where status='rate_limited';
 create or replace function public.dispatch_target_check() returns void
 language plpgsql security invoker set search_path='' as $$
 declare sym text; token uuid := gen_random_uuid(); last_priority boolean; urgent boolean; low_room boolean;
 begin
   if not pg_try_advisory_xact_lock(9562315) then return; end if;
-  -- At most three leased jobs and one start per tick. Leave enough room
+  -- The recent-attempt index lets most short polls return immediately.
+  -- At two-second polling this allows a start every fourth tick with
+  -- half a second of scheduling tolerance. Never relax the feed budgets.
+  if exists(select 1 from public.target_checks where attempted_at>now()-interval '7.5 seconds')
+    then return; end if;
+  -- At most three leased jobs. Leave enough room
   -- for a normal valuation before starting. Every upstream call is gated too.
   if (select count(*) from public.target_checks where status in ('running','dispatched') and due_at>now())>=3
     or (select count(*) from public.validation_calls where feed='market' and requested>now()-interval '61 seconds')>38
     or (select count(*) from public.validation_calls where feed='estimates' and requested>now()-interval '61 seconds')>25
     or (select count(*) from public.validation_calls where feed='chart' and requested>now()-interval '61 seconds')>25
     then return; end if;
-  if exists(select 1 from public.target_checks where attempted_at>now()-interval '7.5 seconds'
-        or (status='rate_limited' and completed_at>now()-interval '2 minutes')) then return; end if;
+  if exists(select 1 from public.target_checks where status='rate_limited' and completed_at>now()-interval '2 minutes') then return; end if;
   if exists(select 1 from public.target_checks where status='rate_limited' and completed_at>now()-interval '1 hour')
     and exists(select 1 from public.target_checks where attempted_at>now()-interval '59 seconds') then return; end if;
   -- Leave room for larger news jobs. If fewer than 16/8/9 calls remain,

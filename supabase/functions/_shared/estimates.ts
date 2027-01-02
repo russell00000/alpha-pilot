@@ -11,6 +11,7 @@ const avg = (e?: Estimate) => (n(e?.numberOfAnalysts) ?? 0) >= PROJECTED.minAnal
 
 export async function loadEstimates(symbols: string[], beforeRequest?: () => Promise<void>,
   onBenchmark?: (ticker:string, value:NonNullable<ReturnType<typeof matchedConsensus>>) => void): Promise<Forecast[]> {
+  if (!symbols.length) return [];
   const auth = await getYahooCrumb(beforeRequest);
   if (!auth) return [];
   const signal = AbortSignal.timeout(8500);
@@ -34,7 +35,7 @@ export async function loadEstimates(symbols: string[], beforeRequest?: () => Pro
       const quoteSeconds = listingTime(ticker, v);
       if (quoteSeconds === null) return;
       const fd = v.financialData, price = n(v.price.regularMarketPrice);
-      if (onBenchmark && ticker===symbols[0]) {
+      if (onBenchmark) {
         const benchmark=matchedConsensus(ticker,v.price,fd,price);
         if (benchmark) onBenchmark(ticker,benchmark);
       }

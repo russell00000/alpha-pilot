@@ -7,11 +7,15 @@ let yahooCookie: string | null = null;
 let yahooCrumbFetchedAt = 0;
 const YAHOO_CRUMB_TTL = 30 * 60 * 1000;
 
+export function sessionSetupCost(now=Date.now()) {
+  return yahooCrumb && yahooCookie && now-yahooCrumbFetchedAt<YAHOO_CRUMB_TTL ? 0 : 2;
+}
+
 // Charge both setup requests on scheduled cache misses. Keep budget errors
 // separate from ordinary transport failures so the job is deferred.
 export async function getYahooCrumb(beforeRequest?: () => Promise<void>): Promise<{ crumb: string; cookie: string } | null> {
   const now = Date.now();
-  if (yahooCrumb && yahooCookie && now - yahooCrumbFetchedAt < YAHOO_CRUMB_TTL) {
+  if (yahooCrumb && yahooCookie && sessionSetupCost(now) === 0) {
     return { crumb: yahooCrumb, cookie: yahooCookie };
   }
   const request = async (url: string, options: RequestInit) => {
